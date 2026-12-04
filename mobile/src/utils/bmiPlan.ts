@@ -33,6 +33,7 @@ export const PAIN_OPTIONS = [
   'Knee',
   'Lower back',
   'Shoulder',
+  'Hip',
   'Ankle',
   'Wrist',
 ] as const;

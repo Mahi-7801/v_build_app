@@ -71,7 +71,8 @@ const EXERCISE_BANK: Record<string, Array<{ name: string; action_id: number }>> 
 const PAIN_AVOID_RX: Record<string, RegExp> = {
   Knee: /jump|lunge|burpee|hop/i,
   'Lower back': /crunch|twist|v-up|sit-up/i,
-  Shoulder: /dip|pike|decline/i,
+  Shoulder: /push-up|push up|plank|dip|burpee|mountain climber|arm circle|arm raise|pike|decline/i,
+  Hip: /lunge|burpee|jump|hop|mountain climber|high stepping|butterfly|scissor|flutter|side leg|split/i,
   Ankle: /jump|hop|calf hop/i,
   Wrist: /push-up|mountain climber/i,
 };
@@ -79,7 +80,8 @@ const PAIN_AVOID_RX: Record<string, RegExp> = {
 const PAIN_SAFE_ADDS: Record<string, Array<{ name: string; action_id: number }>> = {
   Knee: [{ name: 'BUTT BRIDGE', action_id: 48 }, { name: 'WALL SIT', action_id: 36 }, { name: 'LEFT QUAD STRETCH WITH WALL', action_id: 218 }],
   'Lower back': [{ name: 'CAT COW POSE', action_id: 141 }, { name: 'BUTT BRIDGE', action_id: 48 }, { name: 'CHILD\'S POSE', action_id: 144 }],
-  Shoulder: [{ name: 'ARM CIRCLES', action_id: 61 }, { name: 'SHOULDER STRETCH', action_id: 155 }, { name: 'WALL PUSH-UPS', action_id: 17 }],
+  Shoulder: [{ name: 'SQUATS', action_id: 21 }, { name: 'WALL SIT', action_id: 36 }, { name: 'BUTT BRIDGE', action_id: 48 }, { name: 'ABDOMINAL CRUNCHES', action_id: 0 }, { name: 'LUNGES', action_id: 24 }, { name: 'CALF STRETCH LEFT', action_id: 201 }],
+  Hip: [{ name: 'WALL PUSH-UPS', action_id: 17 }, { name: 'ARM CIRCLES', action_id: 61 }, { name: 'TRICEPS DIPS', action_id: 18 }, { name: 'PLANK', action_id: 3 }, { name: 'SHOULDER STRETCH', action_id: 155 }, { name: 'CHEST STRETCH', action_id: 143 }],
   Ankle: [{ name: 'CALF STRETCH LEFT', action_id: 201 }, { name: 'BUTT BRIDGE', action_id: 48 }, { name: 'ABDOMINAL CRUNCHES', action_id: 0 }],
   Wrist: [{ name: 'WALL PUSH-UPS', action_id: 17 }, { name: 'SQUATS', action_id: 21 }, { name: 'BUTT BRIDGE', action_id: 48 }],
 };
@@ -216,6 +218,9 @@ export function buildLocalPlan(
     safetyNote: pains.length
       ? `Low-impact plan tailored to protect your ${pains.join(', ').toLowerCase()}.`
       : 'Joint-safe bodyweight pacing.',
+    painReport: pains.length
+      ? `AI Pain Report (${pains.join(', ')}): Excluded high-strain exercises affecting your ${pains.join(', ').toLowerCase()}; selected ${picked.slice(0, 3).map((x) => x.name).join(', ')} for safe relief and training.`
+      : `AI Report: No pain reported — full-range exercises calibrated for BMI ${bmiProfile.bmi || 'profile'} (${bmiProfile.category}).`,
     voiceSummary,
     stats: [
       { label: 'Daily Time', value: minutesText },

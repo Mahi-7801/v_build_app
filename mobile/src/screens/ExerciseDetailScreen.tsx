@@ -15,19 +15,39 @@ type Props = NativeStackScreenProps<RootStackParamList, 'ExerciseDetail'>;
 
 export default function ExerciseDetailScreen({ route }: Props) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { exerciseId, actionId, name } = route.params || {};
+  const { exerciseId, actionId, name, lottiePath } = route.params || {};
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (exerciseId || actionId) {
-      exercisesApi.detail(exerciseId || actionId!)
-        .then((r) => setData(r.data))
-        .catch(() => {})
-        .finally(() => setLoading(false));
-    } else {
+    let active = true;
+    const hasEx = exerciseId !== undefined && exerciseId !== null && Number(exerciseId) > 0 && Number(exerciseId) < 90000;
+    const hasAction = actionId !== undefined && actionId !== null;
+    if (!hasEx && !hasAction) {
       setLoading(false);
+      return;
     }
+    (async () => {
+      try {
+        if (hasEx) {
+          const r = await exercisesApi.detail(exerciseId!);
+          if (active && r.data?.exercise) {
+            setData(r.data);
+            return;
+          }
+        }
+      } catch { /* fall back to actionId lookup below */ }
+      try {
+        if (hasAction) {
+          const r2 = await exercisesApi.detail(actionId!);
+          if (active) setData(r2.data);
+        }
+      } catch { /* render graceful fallback with actionId animation & name */ }
+      finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
   }, [exerciseId, actionId]);
 
   const exercise = data?.exercise || {};
@@ -58,7 +78,7 @@ export default function ExerciseDetailScreen({ route }: Props) {
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.hero}>
-            <ExerciseArt actionId={exercise.action_id || actionId} uri={exercise.lottie_path} size={180} />
+            <ExerciseArt actionId={exercise.action_id ?? actionId} uri={exercise.lottie_path || lottiePath || undefined} size={180} />
             <View style={styles.unitBadge}>
               <Icon name="clock" size={13} color={colors.white} />
               <Text style={styles.unitText}>timed</Text>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal, Alert, Switch,
 } from 'react-native';
@@ -63,36 +63,45 @@ export default function AiPlanScreen() {
   const [todayDone, setTodayDone] = useState<{ count: number; calories: number }>({ count: 0, calories: 0 });
   const [schedule, setSchedule] = useState<DailyAiScheduleConfig>(DEFAULT_DAILY_AI_SCHEDULE);
   const [pickerSlot, setPickerSlot] = useState<'morning' | 'evening' | null>(null);
+  const painDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const weightKg = Math.max(25, Math.min(250, Number(weightInput) || 70));
   const heightCm = Math.max(100, Math.min(240, Number(heightInput) || 172));
   const bmiProfile = useMemo(() => computeBmiProfile(weightKg, heightCm), [weightKg, heightCm]);
 
-  const buildPayload = useCallback((nextVar: number, excludes: string[], targetSlot: AiCoachSlot = slot) => ({
-    gender: profile.gender || settings.gender || 'other',
-    goal: initialMode === 'bmi' ? bmiProfile.recommendedGoal : (profile.mainGoal || profile.goal || settings.goal_type || 'keep_fit'),
-    focusAreas: focusAreas.length ? focusAreas : ['Full Body'],
-    pushupLevel: level,
-    concerns: pains,
-    painAreas: normalizePainList(pains),
-    weeklyDays: profile.weeklyDays || 4,
-    firstDayOfWeek: profile.firstDayOfWeek || 'SUNDAY',
-    weight: weightKg,
-    weightKg,
-    weightUnit: 'kg' as const,
-    heightCm,
-    heightInches: Math.round(heightCm / 2.54),
-    heightUnit: 'cm' as const,
-    durationMin,
-    variation: nextVar,
-    excludeTitles: excludes,
-    slot: targetSlot,
-    completedToday: todayDone.count,
-    todayCalories: todayDone.calories,
-    localDate: localDateString(),
-    lang,
-    lockFocus: true,
-  }), [
+  const buildPayload = useCallback((
+    nextVar: number,
+    excludes: string[],
+    targetSlot: AiCoachSlot = slot,
+    painOverride?: string[],
+  ) => {
+    const activePainSel = painOverride || pains;
+    return {
+      gender: profile.gender || settings.gender || 'other',
+      goal: initialMode === 'bmi' ? bmiProfile.recommendedGoal : (profile.mainGoal || profile.goal || settings.goal_type || 'keep_fit'),
+      focusAreas: focusAreas.length ? focusAreas : ['Full Body'],
+      pushupLevel: level,
+      concerns: activePainSel,
+      painAreas: normalizePainList(activePainSel),
+      weeklyDays: profile.weeklyDays || 4,
+      firstDayOfWeek: profile.firstDayOfWeek || 'SUNDAY',
+      weight: weightKg,
+      weightKg,
+      weightUnit: 'kg' as const,
+      heightCm,
+      heightInches: Math.round(heightCm / 2.54),
+      heightUnit: 'cm' as const,
+      durationMin,
+      variation: nextVar,
+      excludeTitles: excludes,
+      slot: targetSlot,
+      completedToday: todayDone.count,
+      todayCalories: todayDone.calories,
+      localDate: localDateString(),
+      lang,
+      lockFocus: true,
+    };
+  }, [
     slot, profile, settings, initialMode, bmiProfile.recommendedGoal, focusAreas, level,
     pains, weightKg, heightCm, durationMin, todayDone.count, todayDone.calories, lang,
   ]);
@@ -102,9 +111,11 @@ export default function AiPlanScreen() {
     excludes = excludeTitles,
     speakAfter = false,
     targetSlot: AiCoachSlot = slot,
+    painOverride?: string[],
   ) => {
+    const painList = painOverride || pains;
     setLoading(true);
-    const payload = buildPayload(nextVar, excludes, targetSlot);
+    const payload = buildPayload(nextVar, excludes, targetSlot, painList);
     let nextPlan: any = null;
     try {
       const res = await aiApi.generate(payload);
@@ -134,7 +145,7 @@ export default function AiPlanScreen() {
         heightCm,
         focusAreas,
         level,
-        pains,
+        pains: painList,
         durationMin,
         variation: nextVar,
       }).catch(() => {});
@@ -144,7 +155,7 @@ export default function AiPlanScreen() {
     if (speakAfter) {
       const script = nextPlan.voiceSummary || buildVoiceCoachScript({
         bmiProfile,
-        painAreas: pains,
+        painAreas: painList,
         planTitle: nextPlan.title,
         firstExercise: nextPlan.exercises?.[0]?.name,
         exerciseNames: (nextPlan.exercises || []).map((e: any) => e.name),
@@ -233,6 +244,7 @@ export default function AiPlanScreen() {
     })();
     return () => {
       active = false;
+      if (painDebounceRef.current) clearTimeout(painDebounceRef.current);
       stopCoachSpeech();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -311,6 +323,18 @@ export default function AiPlanScreen() {
       lang,
       voiceRate: settings?.voice_rate,
     });
+  };
+
+  const handlePainSelect = (picked: string) => {
+    stopCoachSpeech();
+    setSpeaking(false);
+    const nextPains = togglePainSelection(pains, picked);
+    setPains(nextPains);
+    updateProfile({ concerns: nextPains }).catch(() => {});
+    if (painDebounceRef.current) clearTimeout(painDebounceRef.current);
+    painDebounceRef.current = setTimeout(() => {
+      generatePlan(variation, [], false, slot, nextPains);
+    }, 280);
   };
 
   const toggleVoice = () => {
@@ -416,6 +440,21 @@ export default function AiPlanScreen() {
   };
 
   const activePains = normalizePainList(pains);
+  const safeSwapExercises = useMemo(() => {
+    const avoidMap: Record<string, RegExp> = {
+      Knee: /jump|lunge|burpee|hop/i,
+      'Lower back': /sit-up|v-up|twist/i,
+      Shoulder: /push-up|push up|plank|dip|burpee|mountain climber|arm circle|arm raise|pike/i,
+      Hip: /lunge|burpee|jump|hop|mountain climber|high stepping|butterfly|scissor|flutter/i,
+      Ankle: /jump|hop|calf hop|burpee/i,
+      Wrist: /push-up|mountain climber|burpee/i,
+    };
+    const rxs = activePains.map((p) => avoidMap[p]).filter(Boolean);
+    const filtered = rxs.length
+      ? dbExercises.filter((ex) => !rxs.some((rx) => rx.test(`${ex.name || ''} ${ex.slug || ''}`)))
+      : dbExercises;
+    return (filtered.length ? filtered : dbExercises).slice(0, 60);
+  }, [dbExercises, activePains]);
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
@@ -508,7 +547,7 @@ export default function AiPlanScreen() {
               return (
                 <TouchableOpacity
                   key={p}
-                  onPress={() => setPains(togglePainSelection(pains, p))}
+                  onPress={() => handlePainSelect(p)}
                   style={[styles.chip, on && styles.chipOn]}
                 >
                   <Text style={[styles.chipText, on && styles.chipTextOn]}>{p}</Text>
@@ -516,6 +555,14 @@ export default function AiPlanScreen() {
               );
             })}
           </View>
+          <TouchableOpacity
+            onPress={() => generatePlan(variation, [], false, slot, pains)}
+            disabled={loading}
+            style={styles.analyzePainBtn}
+          >
+            <Icon name="heartPulse" size={14} color={colors.white} />
+            <Text style={styles.analyzePainBtnText}>Analyze BMI &amp; Pain Report</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Action Strip */}
@@ -670,21 +717,44 @@ export default function AiPlanScreen() {
               </TouchableOpacity>
             </GradientBox>
 
+            <View style={styles.painReportBox}>
+              <View style={styles.painReportHead}>
+                <Icon name="info" size={15} color={colors.primary} />
+                <Text style={styles.painReportTitle}>
+                  {activePains.length ? `AI Pain Report · ${activePains.join(', ')}` : 'AI Body & BMI Report'}
+                </Text>
+              </View>
+              <Text style={styles.painReportText}>
+                {plan.painReport || plan.safetyNote || plan.report?.assessment}
+              </Text>
+            </View>
+
             <View style={styles.exHeaderRow}>
               <Text style={styles.exTitle}>EXERCISES ({plan.exercises?.length || 0})</Text>
-              <Text style={styles.exSub}>Tap Swap to customize any move</Text>
+              <Text style={styles.exSub}>Tap exercise to view or Swap</Text>
             </View>
 
             {(plan.exercises || []).map((ex: any, i: number) => (
               <View key={`${ex.action_id}-${i}`} style={styles.exRow}>
-                <ExerciseArt actionId={ex.action_id} uri={ex.lottie_path} size={48} style={styles.exThumb} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.exName} numberOfLines={1}>{ex.name}</Text>
-                  <Text style={styles.exMeta}>
-                    {ex.time_sec || bmiProfile.timeSec}s work · {ex.rest_sec || bmiProfile.restSec}s rest
-                  </Text>
-                  {!!ex.note && <Text style={styles.exNote} numberOfLines={2}>{ex.note}</Text>}
-                </View>
+                <TouchableOpacity
+                  style={styles.exTouchArea}
+                  activeOpacity={0.75}
+                  onPress={() => nav.navigate('ExerciseDetail', {
+                    exerciseId: ex.exercise_id ? Number(ex.exercise_id) : (Number(ex.id) > 0 && Number(ex.id) < 90000 ? Number(ex.id) : undefined),
+                    actionId: Number(ex.action_id ?? 15),
+                    name: ex.name,
+                    lottiePath: ex.lottie_path || null,
+                  })}
+                >
+                  <ExerciseArt actionId={ex.action_id} uri={ex.lottie_path} size={48} style={styles.exThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.exName} numberOfLines={1}>{ex.name}</Text>
+                    <Text style={styles.exMeta}>
+                      {ex.time_sec || bmiProfile.timeSec}s work · {ex.rest_sec || bmiProfile.restSec}s rest
+                    </Text>
+                    {!!ex.note && <Text style={styles.exNote} numberOfLines={2}>{ex.note}</Text>}
+                  </View>
+                </TouchableOpacity>
                 <TouchableOpacity onPress={() => setSwapIndex(i)} style={styles.swapBtn}>
                   <Text style={styles.swapText}>Swap</Text>
                 </TouchableOpacity>
@@ -719,7 +789,7 @@ export default function AiPlanScreen() {
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 380 }}>
-              {dbExercises.slice(0, 60).map((ex) => (
+              {safeSwapExercises.map((ex) => (
                 <TouchableOpacity key={ex.id} style={styles.swapOption} onPress={() => replaceExercise(ex)}>
                   <ExerciseArt actionId={ex.action_id} uri={ex.lottie_path} size={38} />
                   <View style={{ flex: 1 }}>
@@ -850,6 +920,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.sm, marginBottom: spacing.sm, ...shadows.card,
   },
+  exTouchArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  analyzePainBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 9, marginTop: 12,
+  },
+  analyzePainBtnText: { color: colors.white, fontSize: 12, fontWeight: '800' },
+  painReportBox: {
+    backgroundColor: '#F3F7FF', borderRadius: radius.lg, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: '#CFE0FF',
+  },
+  painReportHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  painReportTitle: { ...typography.caption, color: colors.primary, fontWeight: '900' },
+  painReportText: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
   exThumb: { backgroundColor: '#EAF0FF', borderRadius: 10, overflow: 'hidden' },
   exName: { ...typography.caption, color: colors.text, fontWeight: '800' },
   exMeta: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },

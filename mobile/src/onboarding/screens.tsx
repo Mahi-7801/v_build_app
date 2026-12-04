@@ -270,6 +270,7 @@ export function BodyConcernsScreen({ answers, set, onNext, onBack, onSkip }: Ste
     { label: 'Knee', sub: 'Low-impact knee-safe alternatives', icon: 'walking' },
     { label: 'Lower back', sub: 'Gentle core & spine support', icon: 'lowerBack' },
     { label: 'Shoulder', sub: 'Joint-safe upper body pacing', icon: 'shoulder' },
+    { label: 'Hip', sub: 'Low-strain pelvic & hip mobility', icon: 'hip' },
     { label: 'Ankle', sub: 'No-hop stability exercises', icon: 'ankle' },
     { label: 'Wrist', sub: 'Forearm & standing substitutions', icon: 'wrist' },
   ];
@@ -773,7 +774,7 @@ export function PlanReadyScreen({
             </View>
             <Text style={s.customLabel}>Is there any pain?</Text>
             <View style={s.customPills}>
-              {['No pain', 'Knee', 'Lower back', 'Shoulder', 'Ankle', 'Wrist'].map((pn) => {
+              {['No pain', 'Knee', 'Lower back', 'Shoulder', 'Hip', 'Ankle', 'Wrist'].map((pn) => {
                 const on = editPain.includes(pn);
                 return (
                   <TouchableOpacity

@@ -41,7 +41,7 @@ export type RootStackParamList = {
   Onboarding: undefined;
   Auth: undefined;
   WorkoutDetail: { workoutId?: number; planCode?: string; planId?: number };
-  ExerciseDetail: { exerciseId?: number; actionId?: number; name?: string };
+  ExerciseDetail: { exerciseId?: number; actionId?: number; name?: string; lottiePath?: string | null };
   ExploreList: { listId: number; title: string };
   Player: { planId: number; planCode: string; title: string; items: any[]; voiceBrief?: string };
   Result: {

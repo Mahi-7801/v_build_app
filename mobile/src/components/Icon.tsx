@@ -14,7 +14,7 @@ export type IconName =
   | 'play' | 'pause' | 'skip' | 'check' | 'close' | 'flame' | 'clock'
   | 'dumbbell' | 'heart' | 'star' | 'crown' | 'bell' | 'user' | 'logout'
   | 'search' | 'filter' | 'share' | 'plus' | 'minus' | 'info' | 'trophy'
-  | 'lowerBack' | 'shoulder' | 'ankle' | 'wrist'
+  | 'lowerBack' | 'shoulder' | 'hip' | 'ankle' | 'wrist'
   | 'smile' | 'heartPulse' | 'lightning' | 'sedentary' | 'walking' | 'running'
   | 'veryActive' | 'beginner' | 'intermediate' | 'advanced'
   | 'target' | 'scale' | 'muscle' | 'calendar' | 'award'
@@ -51,6 +51,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   trophy: Trophy,
   lowerBack: Bone,
   shoulder: Accessibility,
+  hip: Bone,
   ankle: Footprints,
   wrist: Hand,
   smile: Smile,

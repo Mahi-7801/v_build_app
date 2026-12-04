@@ -12,7 +12,8 @@ const PAIN_AVOID = {
   knee: /jump|lunge|burpee|hop|skipping|split squat|plie/i,
   lower_back: /sit-up|v-up|windshield|hyperextension|twist/i,
   back: /sit-up|v-up|windshield|hyperextension|twist/i,
-  shoulder: /pike push|handstand|decline push|diamond push|dip/i,
+  shoulder: /push-up|push up|plank|dip|burpee|mountain climber|inchworm|handstand|arm circle|arm raise|punches|pike/i,
+  hip: /lunge|burpee|jump|hop|skipping|mountain climber|high stepping|butterfly|scissor|flutter|side leg|split squat/i,
   ankle: /jump|hop|skipping|calf hop|burpee/i,
   wrist: /push-up|mountain climber|burpee|inchworm|plank leg|spiderman plank/i,
   neck: /crunch|sit-up/i,
@@ -23,11 +24,21 @@ const PAIN_PREFER = {
   knee: /bridge|wall sit|quad stretch|calf stretch|side-lying|child/i,
   lower_back: /cat cow|child|bridge|cobra|knee to chest|lumbar twist/i,
   back: /cat cow|child|bridge|cobra|knee to chest/i,
-  shoulder: /arm circle|shoulder stretch|chest stretch|rhomboid|wall push|cat cow/i,
+  shoulder: /squat|lunge|wall sit|bridge|crunch|leg raise|calf stretch|bicycle|heel touch/i,
+  hip: /wall push|push-up|arm circle|triceps dip|plank|shoulder stretch|chest stretch|crunch/i,
   ankle: /calf stretch|bridge|crunch|plank|arm|squat/i,
   wrist: /squat|lunge|crunch|bridge|leg raise|calf|stretch|wall/i,
   neck: /cat cow|shoulder|chest stretch|arm circle|child/i,
 };
+
+function buildPainReport(pains, exercises = []) {
+  const names = (exercises || []).slice(0, 3).map((e) => e.name).filter(Boolean).join(', ');
+  if (!pains.length) {
+    return 'AI Pain Report: No joint pain selected — balanced full-range exercises assigned.';
+  }
+  const labels = pains.map((p) => p.label).join(' & ');
+  return `AI Pain Report (${labels}): Filtered out high-load movements stressing your ${labels.toLowerCase()} and assigned safe alternatives${names ? ` including ${names}` : ''}.`;
+}
 
 function canonicalPain(raw = []) {
   const out = [];
@@ -103,7 +114,7 @@ function buildVoiceSummary({
 }) {
   const topNames = (exercises || []).slice(0, 3).map((e) => String(e.name || '').toLowerCase()).filter(Boolean);
   const listText = topNames.length ? topNames.join(', ') : 'guided warm up moves';
-  const weightPart = bmiInfo.weightKg > 0 ? `your body weight is ${bmiInfo.weightKg} kilograms and ` : '';
+  const weightPart = bmiInfo.weightKg > 0 ? `your body weight of ${bmiInfo.weightKg} kilograms and ` : '';
 
   if (lang === 'te') {
     const greet = slot === 'morning' ? 'శుభోదయం!' : slot === 'evening' ? 'శుభ సాయంత్రం!' : '';
@@ -233,9 +244,9 @@ function toPlayableExercise(row, fallbackName, i, bmiInfo, pains, customNote) {
       ? `Safe joint-friendly pace — protect your ${pains[0].label.toLowerCase()}.`
       : 'Controlled movement with steady breathing.';
   return {
-    id: row ? Number(row.id) : 100000 + i,
-    exercise_id: row ? Number(row.id) : null,
-    action_id: row ? Number(row.action_id) : 15,
+    id: row?.id ? Number(row.id) : 100000 + i,
+    exercise_id: row?.id ? Number(row.id) : null,
+    action_id: row?.action_id !== undefined && row?.action_id !== null ? Number(row.action_id) : 15,
     sequence: i + 1,
     slug: row?.slug || `ai-${i + 1}`,
     name: row?.name || fallbackName,
@@ -277,13 +288,28 @@ function fallbackPlan(a, exRows = []) {
     || (slot === 'evening' && completedToday > 0 ? 10 : levelNum === 3 ? 20 : levelNum === 2 ? 15 : 10);
   const count = Math.min(9, Math.max(5, Math.round(durationMin / 2)));
 
-  const sortedPool = selectSafePool(exRows, areas, pains, bmiInfo.impactMode, levelNum, slot, a.excludeExerciseNames || []);
+  const staticPool = [
+    { name: 'BUTT BRIDGE', action_id: 48, primary_muscle: 'Legs' },
+    { name: 'WALL SIT', action_id: 36, primary_muscle: 'Legs' },
+    { name: 'SQUATS', action_id: 21, primary_muscle: 'Legs' },
+    { name: 'ABDOMINAL CRUNCHES', action_id: 0, primary_muscle: 'Abs' },
+    { name: 'HEEL TOUCH', action_id: 127, primary_muscle: 'Abs' },
+    { name: 'CALF STRETCH LEFT', action_id: 201, primary_muscle: 'Stretch' },
+    { name: 'CAT COW POSE', action_id: 141, primary_muscle: 'Stretch' },
+    { name: 'CHILD\'S POSE', action_id: 144, primary_muscle: 'Stretch' },
+    { name: 'COBRA STRETCH', action_id: 198, primary_muscle: 'Stretch' },
+    { name: 'CHEST STRETCH', action_id: 143, primary_muscle: 'Stretch' },
+    { name: 'WALL PUSH-UPS', action_id: 17, primary_muscle: 'Arm' },
+    { name: 'ARM CIRCLES', action_id: 61, primary_muscle: 'Arm' },
+    { name: 'TRICEPS DIPS', action_id: 18, primary_muscle: 'Arm' },
+    { name: 'PLANK', action_id: 3, primary_muscle: 'Abs' },
+  ];
+  const effectivePool = exRows.length ? exRows : staticPool;
+  const sortedPool = selectSafePool(effectivePool, areas, pains, bmiInfo.impactMode, levelNum, slot, a.excludeExerciseNames || []);
   const offset = sortedPool.length > count ? (variation * 3) % Math.max(1, sortedPool.length - count) : 0;
   const pickedRows = sortedPool.slice(offset, offset + count);
 
-  const staticFallback = ['BUTT BRIDGE', 'PLANK', 'WALL PUSH-UPS', 'SQUATS', 'ARM CIRCLES', 'CAT COW POSE', 'CHILD\'S POSE'];
-  const exercises = (pickedRows.length ? pickedRows : staticFallback.slice(0, count).map((n) => ({ name: n })))
-    .map((row, i) => toPlayableExercise(row.id ? row : null, row.name, i, bmiInfo, pains));
+  const exercises = pickedRows.map((row, i) => toPlayableExercise(row, row.name, i, bmiInfo, pains));
 
   const days = Math.min(7, Math.max(1, Number(a.weeklyDays || 3)));
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -322,6 +348,7 @@ function fallbackPlan(a, exRows = []) {
     safetyNote: pains.length
       ? `High-stress exercises affecting your ${pains.map((p) => p.label.toLowerCase()).join(', ')} were filtered out automatically.`
       : 'No pain restrictions active — standard joint-friendly pacing applied.',
+    painReport: buildPainReport(pains, exercises),
     voiceSummary,
     notificationTitle,
     notificationBody,
@@ -520,6 +547,7 @@ async function generateSlotPlan(answers, exRows) {
       bmi: bmiInfo.bmi,
       bmiCategory: bmiInfo.bmiCategory,
       painAreas: pains.map((p) => p.label),
+      painReport: plan.painReport || buildPainReport(pains, playable),
       voiceSummary: answers.lang === 'te' ? base.voiceSummary : (plan.voiceSummary || base.voiceSummary),
       notificationTitle,
       notificationBody,
