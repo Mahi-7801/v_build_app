@@ -12,6 +12,8 @@ import {
   syncReminders, cancelReminderIds, scheduledReminderCount, testNotification, checkNotifications,
   getScheduleError, canScheduleExactAlarms, requestExactAlarms, type NotificationCheck,
 } from '../notifications';
+import { saveDailyAiSchedule } from '../utils/bmiPlan';
+import { syncDailyAiCoach } from '../utils/dailyCoachSync';
 
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -121,6 +123,32 @@ export function ReminderModal({
             <Text style={styles.timeValue}>{time}</Text>
             <Text style={styles.timeHint}>Tap to set clock</Text>
           </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            {([
+              { slot: 'morning' as const, label: 'Morning AI (07:30)', t: '07:30' },
+              { slot: 'evening' as const, label: 'Evening AI (18:30)', t: '18:30' },
+            ]).map((preset) => (
+              <TouchableOpacity
+                key={preset.slot}
+                onPress={async () => {
+                  setTime(preset.t);
+                  const saved = await saveDailyAiSchedule(
+                    preset.slot === 'morning'
+                      ? { morningEnabled: true, morningTime: preset.t, autoSpeak: true }
+                      : { eveningEnabled: true, eveningTime: preset.t, autoSpeak: true }
+                  );
+                  syncDailyAiCoach({ scheduleOverride: saved, syncServerSlots: true }).catch(() => {});
+                  await load();
+                }}
+                style={{
+                  flex: 1, paddingVertical: 8, borderRadius: radius.pill,
+                  backgroundColor: '#EAF0FF', alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primary }}>{preset.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
           <Text style={styles.label}>Repeat on</Text>
           <View style={styles.days}>

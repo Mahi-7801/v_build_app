@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, StatusBar, AppState, Platform, TouchableOpacity, Text, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getInstalledAppVersion, isNewerVersion } from './src/version';
@@ -12,7 +12,10 @@ import { useAppStore } from './src/store/useAppStore';
 import type { RootStackParamList } from './src/navigation/RootNavigator';
 import {
   setupNotifications, syncReminders, notifyNow, checkDueReminders, getCachedReminders,
+  checkDueAiDailyReminders,
 } from './src/notifications';
+import { speakCoachText, stopCoachSpeech } from './src/utils/bmiPlan';
+import { syncDailyAiCoach } from './src/utils/dailyCoachSync';
 import { clearApiCache, configApi, getToken, remindersApi, setUnauthorizedHandler } from './src/api/client';
 import { navigationRef, resetTo } from './src/navigation/navigationRef';
 import { formatMoney } from './src/points';
@@ -55,20 +58,39 @@ type AdminAlertState = {
   isWorkout: boolean;
   planId?: number | null;
   planCode?: string | null;
+  aiSlot?: 'morning' | 'evening';
+  voiceScript?: string;
 };
 
 export default function App() {
-  const { ready, onboarded, user, init, refreshUser, refreshConfig, bumpCatalog, latestAppVersion, appUpdateUrl } = useAppStore();
+  const { ready, onboarded, user, settings, lang, init, refreshUser, refreshConfig, bumpCatalog, latestAppVersion, appUpdateUrl } = useAppStore();
   const [showSplash, setShowSplash] = useState(true);
   const [adminAlert, setAdminAlert] = useState<AdminAlertState | null>(null);
+  const pendingAiSlotRef = useRef<'morning' | 'evening' | null>(null);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const { version: installedVersion } = getInstalledAppVersion();
   const updateAvailable = !updateDismissed && !!appUpdateUrl && isNewerVersion(latestAppVersion, installedVersion);
 
+  const openAiSlotScreen = useCallback((slot: 'morning' | 'evening') => {
+    if (navigationRef.isReady()) {
+      navigationRef.navigate('AiPlan', { initialMode: 'ai', initialSlot: slot, autoSpeak: true });
+    } else {
+      pendingAiSlotRef.current = slot;
+    }
+  }, []);
+
   useEffect(() => {
     init().catch((err) => console.warn('[App] init error:', err));
-    setupNotifications().catch((err) => console.warn('[App] setupNotifications error:', err));
-  }, [init]);
+    setupNotifications((slot) => openAiSlotScreen(slot)).catch((err) => console.warn('[App] setupNotifications error:', err));
+  }, [init, openAiSlotScreen]);
+
+  useEffect(() => {
+    if (!ready || showSplash || !pendingAiSlotRef.current) return;
+    if (!navigationRef.isReady()) return;
+    const slot = pendingAiSlotRef.current;
+    pendingAiSlotRef.current = null;
+    navigationRef.navigate('AiPlan', { initialMode: 'ai', initialSlot: slot, autoSpeak: true });
+  }, [ready, showSplash]);
 
   // An expired / rotated token must send both users and admins back to login.
   useEffect(() => {
@@ -90,9 +112,11 @@ export default function App() {
     }
   }, [ready, user, showSplash]);
 
-  // Rebuild device alarms after login/app restart. Expo alarms can be lost
-  // after an app update or reinstall, so the server list is the source of truth.
+  // Rebuild device alarms + live AM/PM AI briefs after startup/login.
   const refreshReminders = useCallback(async () => {
+    if (!useAppStore.getState().user?.is_admin && useAppStore.getState().onboarded) {
+      syncDailyAiCoach().catch(() => { });
+    }
     if (!getToken()) return;
     try {
       const { data } = await remindersApi.list();
@@ -102,11 +126,22 @@ export default function App() {
   }, []);
 
   /**
-   * Backend-driven delivery: the server compares its clock to each reminder's
-   * saved time and day; when it reports a reminder due, show it here and tell
-   * the server so it doesn't repeat today.
+   * Backend + local minute check: fires regular PRO reminders AND checks if the
+   * user's Morning or Evening AI Voice Reminder minute has arrived.
    */
   const pollDueReminders = useCallback(async () => {
+    if (!useAppStore.getState().user?.is_admin) {
+      const dueAi = await checkDueAiDailyReminders();
+      if (dueAi) {
+        setAdminAlert({
+          title: dueAi.title,
+          body: dueAi.body,
+          isWorkout: false,
+          aiSlot: dueAi.slot,
+          voiceScript: dueAi.voiceScript,
+        });
+      }
+    }
     if (!getToken() || !useAppStore.getState().user) return;
     const localFired = await checkDueReminders(getCachedReminders());
     for (const id of localFired) {
@@ -123,15 +158,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (user) refreshReminders();
-  }, [user?.id, refreshReminders]);
+    if (ready && onboarded && !user?.is_admin) refreshReminders();
+  }, [ready, onboarded, user?.id, user?.is_admin, refreshReminders]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!ready || user?.is_admin) return;
     pollDueReminders();
     const timer = setInterval(pollDueReminders, 20_000);
     return () => clearInterval(timer);
-  }, [user?.id, pollDueReminders]);
+  }, [ready, user?.id, user?.is_admin, pollDueReminders]);
 
   // Refresh account state (e.g. PRO activated on the server) and check due
   // reminders whenever the app returns to the foreground.
@@ -292,7 +327,32 @@ export default function App() {
                           <Text style={styles.alertPrimaryText}>VIEW WORKOUT</Text>
                         </TouchableOpacity>
                       )}
-                      <TouchableOpacity onPress={() => setAdminAlert(null)} style={styles.alertCloseBtn}>
+                      {adminAlert.aiSlot && (
+                        <>
+                          <TouchableOpacity
+                            onPress={() => {
+                              const slot = adminAlert.aiSlot!;
+                              setAdminAlert(null);
+                              openAiSlotScreen(slot);
+                            }}
+                            style={styles.alertPrimaryBtn}
+                          >
+                            <Text style={styles.alertPrimaryText}>OPEN {adminAlert.aiSlot.toUpperCase()} PLAN</Text>
+                          </TouchableOpacity>
+                          {!!adminAlert.voiceScript && (
+                            <TouchableOpacity
+                              onPress={() => speakCoachText(adminAlert.voiceScript!, lang, settings?.voice_rate)}
+                              style={styles.alertCloseBtn}
+                            >
+                              <Text style={[styles.alertCloseText, { color: colors.primary }]}>Speak</Text>
+                            </TouchableOpacity>
+                          )}
+                        </>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => { stopCoachSpeech(); setAdminAlert(null); }}
+                        style={styles.alertCloseBtn}
+                      >
                         <Text style={styles.alertCloseText}>Dismiss</Text>
                       </TouchableOpacity>
                     </View>

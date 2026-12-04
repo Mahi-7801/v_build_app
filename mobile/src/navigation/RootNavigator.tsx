@@ -55,7 +55,7 @@ export type RootStackParamList = {
   };
   Pro: undefined;
   Admin: undefined;
-  AiPlan: { initialMode?: 'ai' | 'bmi' | 'pain'; autoSpeak?: boolean } | undefined;
+  AiPlan: { initialMode?: 'ai' | 'bmi' | 'pain'; initialSlot?: 'morning' | 'evening' | 'daily'; autoSpeak?: boolean } | undefined;
   CustomWorkoutBuilder: { initialName?: string; initialExerciseIds?: number[] } | undefined;
   WorkoutSettings: undefined;
   GeneralSettings: undefined;

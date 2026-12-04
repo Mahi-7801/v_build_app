@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal, Alert,
+  View, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal, Alert, Switch,
 } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,14 +12,19 @@ import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/Button';
 import { ExerciseArt } from '../components/ExerciseArt';
+import { TimePickerModal } from '../components/TimePickerModal';
 import { GradientBox } from '../onboarding/design';
 import { aiApi, exercisesApi, healthApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { buildLocalPlan } from '../onboarding/plan';
+import { testAiSlotReminder } from '../notifications';
 import {
-  PAIN_OPTIONS, buildVoiceCoachScript, computeBmiProfile, loadActiveAiPlan,
-  normalizePainList, saveActiveAiPlan, speakCoachText, stopCoachSpeech, togglePainSelection,
+  DEFAULT_DAILY_AI_SCHEDULE, PAIN_OPTIONS, buildDailyReminderNotification, buildVoiceCoachScript,
+  computeBmiProfile, loadDailyAiSchedule, loadDailyBriefBundle, localDateString, normalizePainList,
+  saveActiveAiPlan, saveDailyAiSchedule, saveDailyBriefBundle, speakCoachText, stopCoachSpeech,
+  togglePainSelection, type AiCoachSlot, type DailyAiScheduleConfig,
 } from '../utils/bmiPlan';
+import { loadTodayWorkoutActivity, syncDailyAiCoach } from '../utils/dailyCoachSync';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AiPlan'>;
 
@@ -30,9 +35,11 @@ const DURATION_CHOICES = [7, 12, 15, 20, 25] as const;
 export default function AiPlanScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<Props['route']>();
-  const { initialMode = 'ai', autoSpeak = false } = route.params || {};
+  const { initialMode = 'ai', initialSlot, autoSpeak = false } = route.params || {};
   const { user, profile, settings, lang, updateProfile, updateSettings } = useAppStore();
 
+  const defaultSlot: AiCoachSlot = initialSlot || (new Date().getHours() < 14 ? 'morning' : 'evening');
+  const [slot, setSlot] = useState<AiCoachSlot>(defaultSlot);
   const [weightInput, setWeightInput] = useState(String(profile.weightKg || settings.weight_kg || '70'));
   const [heightInput, setHeightInput] = useState(String(profile.heightCm || settings.height_cm || '172'));
   const [focusAreas, setFocusAreas] = useState<string[]>(
@@ -44,6 +51,7 @@ export default function AiPlanScreen() {
     profile.concerns?.length ? profile.concerns : ['No pain']
   );
 
+  const [bundle, setBundle] = useState<any>(null);
   const [plan, setPlan] = useState<any>(null);
   const [dbExercises, setDbExercises] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -52,12 +60,15 @@ export default function AiPlanScreen() {
   const [customizeOpen, setCustomizeOpen] = useState(initialMode === 'pain');
   const [swapIndex, setSwapIndex] = useState<number | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [todayDone, setTodayDone] = useState<{ count: number; calories: number }>({ count: 0, calories: 0 });
+  const [schedule, setSchedule] = useState<DailyAiScheduleConfig>(DEFAULT_DAILY_AI_SCHEDULE);
+  const [pickerSlot, setPickerSlot] = useState<'morning' | 'evening' | null>(null);
 
   const weightKg = Math.max(25, Math.min(250, Number(weightInput) || 70));
   const heightCm = Math.max(100, Math.min(240, Number(heightInput) || 172));
   const bmiProfile = useMemo(() => computeBmiProfile(weightKg, heightCm), [weightKg, heightCm]);
 
-  const buildPayload = useCallback((nextVar: number, excludes: string[]) => ({
+  const buildPayload = useCallback((nextVar: number, excludes: string[], targetSlot: AiCoachSlot = slot) => ({
     gender: profile.gender || settings.gender || 'other',
     goal: initialMode === 'bmi' ? bmiProfile.recommendedGoal : (profile.mainGoal || profile.goal || settings.goal_type || 'keep_fit'),
     focusAreas: focusAreas.length ? focusAreas : ['Full Body'],
@@ -75,12 +86,25 @@ export default function AiPlanScreen() {
     durationMin,
     variation: nextVar,
     excludeTitles: excludes,
+    slot: targetSlot,
+    completedToday: todayDone.count,
+    todayCalories: todayDone.calories,
+    localDate: localDateString(),
+    lang,
     lockFocus: true,
-  }), [profile, settings, initialMode, bmiProfile.recommendedGoal, focusAreas, level, pains, weightKg, heightCm, durationMin]);
+  }), [
+    slot, profile, settings, initialMode, bmiProfile.recommendedGoal, focusAreas, level,
+    pains, weightKg, heightCm, durationMin, todayDone.count, todayDone.calories, lang,
+  ]);
 
-  const generatePlan = useCallback(async (nextVar = variation, excludes = excludeTitles, speakAfter = false) => {
+  const generatePlan = useCallback(async (
+    nextVar = variation,
+    excludes = excludeTitles,
+    speakAfter = false,
+    targetSlot: AiCoachSlot = slot,
+  ) => {
     setLoading(true);
-    const payload = buildPayload(nextVar, excludes);
+    const payload = buildPayload(nextVar, excludes, targetSlot);
     let nextPlan: any = null;
     try {
       const res = await aiApi.generate(payload);
@@ -90,49 +114,121 @@ export default function AiPlanScreen() {
     } catch { /* fallback locally */ }
 
     if (!nextPlan) {
-      nextPlan = buildLocalPlan(payload as any, { variation: nextVar, durationMin, lang });
+      nextPlan = buildLocalPlan(payload as any, {
+        variation: nextVar,
+        durationMin,
+        lang,
+        slot: targetSlot,
+        completedToday: todayDone.count,
+        todayCalories: todayDone.calories,
+      });
     }
     setPlan(nextPlan);
     await saveActiveAiPlan(nextPlan);
+    if (targetSlot === 'morning' || targetSlot === 'evening') {
+      const updatedBundle = { ...(bundle || {}), [targetSlot]: nextPlan };
+      setBundle(updatedBundle);
+      await saveDailyBriefBundle(updatedBundle);
+      syncDailyAiCoach({
+        weightKg,
+        heightCm,
+        focusAreas,
+        level,
+        pains,
+        durationMin,
+        variation: nextVar,
+      }).catch(() => {});
+    }
     setLoading(false);
 
     if (speakAfter) {
-      const script = buildVoiceCoachScript({
+      const script = nextPlan.voiceSummary || buildVoiceCoachScript({
         bmiProfile,
         painAreas: pains,
         planTitle: nextPlan.title,
         firstExercise: nextPlan.exercises?.[0]?.name,
+        exerciseNames: (nextPlan.exercises || []).map((e: any) => e.name),
         exerciseCount: nextPlan.exercises?.length,
+        slot: targetSlot,
+        weightKg,
+        completedToday: todayDone.count,
+        todayCalories: todayDone.calories,
         lang,
       });
       setSpeaking(true);
       speakCoachText(script, lang, settings?.voice_rate, () => setSpeaking(false));
     }
-  }, [variation, excludeTitles, buildPayload, durationMin, lang, bmiProfile, pains, settings?.voice_rate]);
+  }, [
+    variation, excludeTitles, slot, buildPayload, durationMin, lang, todayDone.count, todayDone.calories,
+    bundle, weightKg, heightCm, focusAreas, level, pains, bmiProfile, settings?.voice_rate,
+  ]);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [exRes, healthRes, saved] = await Promise.all([
+        const [exRes, healthRes, savedSched, act, savedBrief] = await Promise.all([
           exercisesApi.list({ limit: 200 }).catch(() => ({ data: { items: [] } })),
           user ? healthApi.list().catch(() => ({ data: { records: [] } })) : Promise.resolve({ data: { records: [] } }),
-          loadActiveAiPlan(),
+          loadDailyAiSchedule(),
+          loadTodayWorkoutActivity(),
+          loadDailyBriefBundle(),
         ]);
         if (!active) return;
-        const rows = exRes.data?.items || [];
-        setDbExercises(rows);
+        setDbExercises(exRes.data?.items || []);
+        setSchedule(savedSched);
+        setTodayDone({ count: act.count, calories: act.calories });
+
         const recs = (healthRes.data?.records || []).filter((r: any) => Number(r.weight_kg) > 0);
-        if (recs.length) {
-          setWeightInput(String(Number(recs[recs.length - 1].weight_kg)));
+        const liveWeight = recs.length ? Number(recs[recs.length - 1].weight_kg) : weightKg;
+        if (recs.length) setWeightInput(String(liveWeight));
+
+        const freshBundle = await syncDailyAiCoach({
+          weightKg: liveWeight,
+          heightCm,
+          focusAreas,
+          level,
+          pains,
+          durationMin,
+          scheduleOverride: savedSched,
+        }).catch(() => savedBrief);
+        if (!active) return;
+
+        const chosenBundle = freshBundle || savedBrief;
+        if (chosenBundle) {
+          setBundle(chosenBundle);
+          if (chosenBundle.snapshot) {
+            setTodayDone({
+              count: Number(chosenBundle.snapshot.completedToday ?? act.count),
+              calories: Number(chosenBundle.snapshot.todayCalories ?? act.calories),
+            });
+          }
+          const initialPlan = chosenBundle[defaultSlot] || chosenBundle.morning || chosenBundle.evening;
+          if (initialPlan) {
+            setPlan(initialPlan);
+            if (autoSpeak) {
+              const spoken = initialPlan.voiceSummary || buildVoiceCoachScript({
+                bmiProfile: computeBmiProfile(liveWeight, heightCm),
+                painAreas: pains,
+                planTitle: initialPlan.title,
+                firstExercise: initialPlan.exercises?.[0]?.name,
+                exerciseNames: (initialPlan.exercises || []).map((e: any) => e.name),
+                exerciseCount: initialPlan.exercises?.length,
+                slot: defaultSlot,
+                weightKg: liveWeight,
+                completedToday: chosenBundle.snapshot?.completedToday ?? act.count,
+                todayCalories: chosenBundle.snapshot?.todayCalories ?? act.calories,
+                lang,
+              });
+              setSpeaking(true);
+              speakCoachText(spoken, lang, settings?.voice_rate, () => setSpeaking(false));
+            }
+            return;
+          }
         }
-        if (saved && initialMode === 'ai' && !autoSpeak) {
-          setPlan(saved);
-        } else {
-          await generatePlan(0, [], !!autoSpeak);
-        }
+        await generatePlan(0, [], !!autoSpeak, defaultSlot);
       } catch {
-        if (active) await generatePlan(0, [], !!autoSpeak);
+        if (active) await generatePlan(0, [], !!autoSpeak, defaultSlot);
       }
     })();
     return () => {
@@ -141,14 +237,81 @@ export default function AiPlanScreen() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const voiceScript = useMemo(() => buildVoiceCoachScript({
+  const voiceScript = useMemo(() => plan?.voiceSummary || buildVoiceCoachScript({
     bmiProfile,
     painAreas: pains,
     planTitle: plan?.title,
     firstExercise: plan?.exercises?.[0]?.name,
+    exerciseNames: (plan?.exercises || []).map((e: any) => e.name),
     exerciseCount: plan?.exercises?.length,
+    slot,
+    weightKg,
+    completedToday: todayDone.count,
+    todayCalories: todayDone.calories,
     lang,
-  }), [bmiProfile, pains, plan, lang]);
+  }), [bmiProfile, pains, plan, slot, weightKg, todayDone.count, todayDone.calories, lang]);
+
+  const switchSlot = async (nextSlot: AiCoachSlot) => {
+    stopCoachSpeech();
+    setSpeaking(false);
+    setSlot(nextSlot);
+    if ((nextSlot === 'morning' || nextSlot === 'evening') && bundle?.[nextSlot]) {
+      setPlan(bundle[nextSlot]);
+      await saveActiveAiPlan(bundle[nextSlot]);
+    } else {
+      await generatePlan(variation, [], false, nextSlot);
+    }
+  };
+
+  const updateSchedulePref = async (patch: Partial<DailyAiScheduleConfig>) => {
+    const saved = await saveDailyAiSchedule(patch);
+    setSchedule(saved);
+    syncDailyAiCoach({
+      weightKg,
+      heightCm,
+      focusAreas,
+      level,
+      pains,
+      durationMin,
+      scheduleOverride: saved,
+      syncServerSlots: true,
+    }).catch(() => {});
+  };
+
+  const previewSlotVoice = async (target: 'morning' | 'evening') => {
+    const targetPlan = bundle?.[target] || plan;
+    const targetVoice = targetPlan?.voiceSummary || buildVoiceCoachScript({
+      bmiProfile,
+      painAreas: pains,
+      planTitle: targetPlan?.title,
+      firstExercise: targetPlan?.exercises?.[0]?.name,
+      exerciseNames: (targetPlan?.exercises || []).map((e: any) => e.name),
+      exerciseCount: targetPlan?.exercises?.length,
+      slot: target,
+      weightKg,
+      completedToday: todayDone.count,
+      todayCalories: todayDone.calories,
+      lang,
+    });
+    const { title, body } = buildDailyReminderNotification({
+      slot: target,
+      plan: targetPlan,
+      bmiProfile,
+      painAreas: pains,
+      weightKg,
+      completedToday: todayDone.count,
+    });
+    setSpeaking(true);
+    speakCoachText(targetVoice, lang, settings?.voice_rate, () => setSpeaking(false));
+    await testAiSlotReminder({
+      slot: target,
+      title,
+      body,
+      voiceScript: targetVoice,
+      lang,
+      voiceRate: settings?.voice_rate,
+    });
+  };
 
   const toggleVoice = () => {
     if (speaking) {
@@ -276,6 +439,33 @@ export default function AiPlanScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* Morning / Evening / Custom Coach Switcher */}
+        <View style={styles.slotSwitch}>
+          {([
+            { key: 'morning' as const, label: 'Morning (AM)' },
+            { key: 'evening' as const, label: 'Evening (PM)' },
+            { key: 'daily' as const, label: 'Custom AI' },
+          ]).map((tab) => {
+            const on = slot === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                onPress={() => switchSlot(tab.key)}
+                style={[styles.slotTab, on && styles.slotTabOn]}
+              >
+                <Text style={[styles.slotTabText, on && styles.slotTabTextOn]}>{tab.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <View style={styles.todayBanner}>
+          <Text style={styles.todayBannerText}>
+            {todayDone.count > 0
+              ? `Done today: ${todayDone.count} workout${todayDone.count > 1 ? 's' : ''} · ${Math.round(todayDone.calories)} kcal — Evening plan adapted for recovery`
+              : `No workout logged yet today · ${slot === 'morning' ? 'Morning energy activation set' : 'Evening session ready'}`}
+          </Text>
+        </View>
+
         {/* BMI + Pain Status Strip */}
         <View style={styles.bmiCard}>
           <View style={styles.bmiTop}>
@@ -402,6 +592,53 @@ export default function AiPlanScreen() {
           </View>
         )}
 
+        {/* Morning & Evening Dynamic Voice Reminder Schedule */}
+        <View style={styles.voiceScheduleCard}>
+          <View style={styles.voiceScheduleHead}>
+            <View>
+              <Text style={styles.kicker}>DYNAMIC VOICE REMINDERS</Text>
+              <Text style={styles.customHead}>Morning &amp; Evening AI Check-In</Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={styles.exMeta}>Auto-speak</Text>
+              <Switch
+                value={schedule.autoSpeak}
+                onValueChange={(v) => updateSchedulePref({ autoSpeak: v })}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+          </View>
+          {(['morning', 'evening'] as const).map((slotKey) => {
+            const isAm = slotKey === 'morning';
+            const on = isAm ? schedule.morningEnabled : schedule.eveningEnabled;
+            const timeVal = isAm ? schedule.morningTime : schedule.eveningTime;
+            return (
+              <View key={slotKey} style={styles.voiceSlotRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.exName}>{isAm ? 'Morning Coach' : 'Evening Coach'}</Text>
+                  <Text style={styles.exMeta}>
+                    {isAm ? 'Checks weight, BMI & pain before morning sets' : 'Checks done exercises & BMI for evening routine'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setPickerSlot(slotKey)} style={styles.timePill}>
+                  <Icon name="clock" size={13} color={colors.primary} />
+                  <Text style={styles.timePillText}>{timeVal}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => previewSlotVoice(slotKey)} style={styles.testVoicePill}>
+                  <Icon name="bell" size={13} color={colors.primary} />
+                </TouchableOpacity>
+                <Switch
+                  value={on}
+                  onValueChange={(v) => updateSchedulePref(isAm ? { morningEnabled: v } : { eveningEnabled: v })}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor={colors.white}
+                />
+              </View>
+            );
+          })}
+        </View>
+
         {/* Active Generated Plan Card */}
         {loading ? (
           <View style={styles.loadingCard}>
@@ -496,6 +733,17 @@ export default function AiPlanScreen() {
           </View>
         </View>
       </Modal>
+      <TimePickerModal
+        visible={pickerSlot !== null}
+        initialTime={pickerSlot === 'evening' ? schedule.eveningTime : schedule.morningTime}
+        onClose={() => setPickerSlot(null)}
+        onConfirm={(t) => {
+          const target = pickerSlot;
+          setPickerSlot(null);
+          if (target === 'morning') updateSchedulePref({ morningTime: t, morningEnabled: true });
+          else if (target === 'evening') updateSchedulePref({ eveningTime: t, eveningEnabled: true });
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -621,5 +869,35 @@ const styles = StyleSheet.create({
   swapOption: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.divider,
+  },
+  slotSwitch: { flexDirection: 'row', gap: 8, marginBottom: spacing.sm },
+  slotTab: {
+    flex: 1, height: 38, borderRadius: radius.pill, backgroundColor: colors.white,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border,
+  },
+  slotTabOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  slotTabText: { fontSize: 12, fontWeight: '800', color: colors.textSecondary },
+  slotTabTextOn: { color: colors.white },
+  todayBanner: {
+    backgroundColor: '#EAF0FF', borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: spacing.md,
+  },
+  todayBannerText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  voiceScheduleCard: {
+    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: '#DCE7FF', ...shadows.card,
+  },
+  voiceScheduleHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  voiceSlotRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.divider,
+  },
+  timePill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5,
+  },
+  timePillText: { fontSize: 12, fontWeight: '900', color: colors.primary },
+  testVoicePill: {
+    width: 30, height: 30, borderRadius: 15, backgroundColor: '#EAF0FF',
+    alignItems: 'center', justifyContent: 'center',
   },
 });

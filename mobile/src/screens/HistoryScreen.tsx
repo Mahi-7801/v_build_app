@@ -21,6 +21,7 @@ import { BmiGauge } from '../components/FitnessExtras';
 import {
   buildVoiceCoachScript, computeBmiProfile, speakCoachText, stopCoachSpeech,
 } from '../utils/bmiPlan';
+import { syncDailyAiCoach } from '../utils/dailyCoachSync';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Progress'>,
@@ -145,6 +146,11 @@ export default function HistoryScreen() {
     try { await healthApi.sync([{ date, weightKg: w }], 'manual'); } catch { /* keep local value */ }
     const h = parseFloat(heightInput);
     if (Number.isFinite(h) && h > 0) await updateSettings({ height_cm: h } as any);
+    await useAppStore.getState().updateProfile({
+      weightKg: w,
+      ...(Number.isFinite(h) && h > 0 ? { heightCm: h } : {}),
+    }).catch(() => {});
+    syncDailyAiCoach({ weightKg: w, heightCm: Number.isFinite(h) && h > 0 ? h : undefined }).catch(() => {});
     setWeights((prev) => [...prev.filter((r: any) => r.record_date !== date), { record_date: date, weight_kg: w }]
       .sort((a: any, b: any) => String(a.record_date).localeCompare(String(b.record_date))));
     setMetricModal(false);

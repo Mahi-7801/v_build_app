@@ -137,6 +137,8 @@ export const aiApi = {
   // would fire the same generation several times. Keep one request, longer wait.
   generate: (answers: Record<string, any>) =>
     client.post('/ai/plan', answers, { timeout: 45000, __noRetry: true } as any),
+  dailyBrief: (payload: Record<string, any>) =>
+    client.post('/ai/daily-brief', payload, { timeout: 45000, __noRetry: true } as any),
 };
 
 export const authApi = {
@@ -225,6 +227,15 @@ export const remindersApi = {
     force: true,
   } as any),
   markNotified: (id: number) => client.post(`/reminders/${id}/notify`, {}),
+  syncDailySlots: (payload: {
+    morningEnabled: boolean;
+    morningTime: string;
+    eveningEnabled: boolean;
+    eveningTime: string;
+    voiceEnabled?: boolean;
+    morningTitle?: string;
+    eveningTitle?: string;
+  }) => client.post('/reminders/daily-slots', payload),
   create: (payload: any) => client.post('/reminders', payload),
   update: (id: number, patch: any) => client.put(`/reminders/${id}`, patch),
   remove: (id: number) => client.delete(`/reminders/${id}`),

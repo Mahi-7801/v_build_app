@@ -1,5 +1,5 @@
 /** Web has no local notification alarms — reminder alarms are native-only. */
-export async function setupNotifications() {}
+export async function setupNotifications(_onOpenAiSlot?: (slot: 'morning' | 'evening', voiceScript?: string) => void) {}
 export function getScheduleError(): string { return ''; }
 export function getCachedReminders(): any[] { return []; }
 export async function canScheduleExactAlarms(): Promise<boolean> { return false; }
@@ -10,6 +10,9 @@ export async function checkNotifications() {
 export async function ensureNotifications(): Promise<boolean> { return false; }
 export async function scheduleReminder(_r: any) {}
 export async function syncReminders(_list: any[]): Promise<boolean> { return false; }
+export async function syncAiRoutineReminders(_opts: any): Promise<boolean> { return false; }
+export async function testAiSlotReminder(_opts: any): Promise<boolean> { return false; }
+export async function checkDueAiDailyReminders(): Promise<any> { return null; }
 export async function scheduledReminderCount(): Promise<number> { return 0; }
 export async function testNotification(): Promise<boolean> { return false; }
 export async function notifyNow(_title?: string): Promise<boolean> { return false; }

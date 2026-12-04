@@ -8,6 +8,7 @@ import {
 } from '../onboarding/answers';
 import { buildLocalPlan } from '../onboarding/plan';
 import { saveActiveAiPlan } from '../utils/bmiPlan';
+import { syncDailyAiCoach } from '../utils/dailyCoachSync';
 import {
   GenderScreen, FocusAreaScreen, MainGoalsScreen, MotivationScreen, PushupTestScreen,
   BodyConcernsScreen, ActivityLevelScreen, WeeklyGoalScreen, BodyMetricsScreen,
@@ -128,9 +129,12 @@ export default function OnboardingScreen() {
         weightKg: answers.weightUnit === 'kg'
           ? answers.weight
           : Math.round((answers.weight / 2.20462) * 10) / 10,
-        heightCm: Math.round(answers.heightInches * 2.54),
+        heightCm: answers.heightUnit === 'cm'
+          ? Math.round(answers.heightInches)
+          : Math.round(answers.heightInches * 2.54),
       });
       await saveActiveAiPlan(shownPlan);
+      syncDailyAiCoach().catch(() => {});
       // An account is still required before the dashboard opens.
       resetTo('Auth');
     } finally {

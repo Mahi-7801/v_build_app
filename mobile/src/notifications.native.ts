@@ -1,7 +1,10 @@
 import * as Notifications from 'expo-notifications';
-import * as Speech from 'expo-speech';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import {
+  buildDailyReminderNotification, computeBmiProfile, loadDailyAiSchedule,
+  loadDailyBriefBundle, localDateString, speakCoachText, type DailyAiScheduleConfig,
+} from './utils/bmiPlan';
 
 const CHANNEL_BEEP = 'workout-reminders';
 const CHANNEL_VOICE = 'workout-reminders-voice';
@@ -10,6 +13,7 @@ const SETTINGS_KEY = '@homeworkout/settings';
 let lastScheduleError = '';
 let cachedRemindersList: any[] = [];
 let speechListenerRegistered = false;
+let openAiSlotHandler: ((slot: 'morning' | 'evening', voiceScript?: string) => void) | null = null;
 
 export function getScheduleError(): string { return lastScheduleError; }
 export function getCachedReminders(): any[] { return cachedRemindersList; }
@@ -124,16 +128,61 @@ export async function ensureNotifications(): Promise<boolean> {
   return (await checkNotifications()).ok;
 }
 
-export async function setupNotifications() {
+async function getVoiceSpeechPrefs(): Promise<{ lang: string; rate: number }> {
+  try {
+    const raw = await AsyncStorage.getItem(SETTINGS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      lang: String(parsed?.language || 'en'),
+      rate: Number(parsed?.voice_rate || 100),
+    };
+  } catch {
+    return { lang: 'en', rate: 100 };
+  }
+}
+
+export async function setupNotifications(
+  onOpenAiSlot?: (slot: 'morning' | 'evening', voiceScript?: string) => void,
+) {
+  if (onOpenAiSlot) openAiSlotHandler = onOpenAiSlot;
   await ensureNotifications();
   if (!speechListenerRegistered) {
     speechListenerRegistered = true;
-    Notifications.addNotificationReceivedListener(async () => {
+    Notifications.addNotificationReceivedListener(async (notification) => {
       try {
+        const data: any = notification?.request?.content?.data || {};
+        const sched = await loadDailyAiSchedule();
+        const prefs = await getVoiceSpeechPrefs();
+
+        if (data?.kind === 'ai_coach' && (data?.slot === 'morning' || data?.slot === 'evening')) {
+          if (!sched.autoSpeak) return;
+          const bundle = await loadDailyBriefBundle();
+          const liveScript = bundle?.[data.slot]?.voiceSummary || data.voiceScript;
+          if (liveScript) {
+            speakCoachText(liveScript, data.lang || prefs.lang, data.voiceRate || prefs.rate);
+          }
+          return;
+        }
+
         if (await getReminderSound() === 'voice') {
-          await Speech.speak('It is time to train. Your workout is ready!', { language: 'en', rate: 1 });
+          const bundle = await loadDailyBriefBundle();
+          const hr = new Date().getHours();
+          const slot = data?.slot === 'morning' || data?.slot === 'evening'
+            ? data.slot
+            : (hr < 13 ? 'morning' : 'evening');
+          const script = bundle?.[slot]?.voiceSummary || 'It is time to train. Your workout is ready!';
+          speakCoachText(script, prefs.lang, prefs.rate);
         }
       } catch { /* voice is best-effort */ }
+    });
+
+    Notifications.addNotificationResponseReceivedListener((response) => {
+      try {
+        const data: any = response?.notification?.request?.content?.data || {};
+        if (data?.slot === 'morning' || data?.slot === 'evening') {
+          openAiSlotHandler?.(data.slot, data.voiceScript);
+        }
+      } catch { /* ignore */ }
     });
   }
 }
@@ -266,7 +315,192 @@ export async function syncReminders(list: any[]): Promise<boolean> {
       console.warn('[reminders] failed to schedule one reminder', e);
     }
   }
+  await restoreAiRoutineRemindersFromCache().catch(() => {});
   return allowed;
+}
+
+export async function syncAiRoutineReminders(opts: {
+  schedule: DailyAiScheduleConfig;
+  morning?: any;
+  evening?: any;
+  weightKg?: number;
+  heightCm?: number;
+  painAreas?: string[];
+  completedToday?: number;
+  lang?: string;
+  voiceRate?: number;
+}): Promise<boolean> {
+  try {
+    await ensureNotifications();
+    await Notifications.cancelScheduledNotificationAsync('ai-coach-morning').catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync('ai-coach-evening').catch(() => {});
+
+    const bmiProfile = computeBmiProfile(opts.weightKg, opts.heightCm);
+    const channelId = channelFor(opts.schedule.autoSpeak ? 'voice' : await getReminderSound());
+
+    const scheduleOne = async (slot: 'morning' | 'evening', enabled: boolean, rawTime: string, plan: any) => {
+      if (!enabled) return;
+      const parsed = parseTimeOfDay(rawTime);
+      if (!parsed) return;
+      const { title, body } = buildDailyReminderNotification({
+        slot,
+        plan,
+        bmiProfile,
+        painAreas: opts.painAreas,
+        weightKg: opts.weightKg,
+        completedToday: opts.completedToday,
+      });
+      await scheduleWithDelivery({
+        identifier: `ai-coach-${slot}`,
+        content: {
+          title,
+          body,
+          sound: 'default' as const,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          sticky: false,
+          data: {
+            kind: 'ai_coach',
+            slot,
+            voiceScript: plan?.voiceSummary || body,
+            lang: opts.lang || 'en',
+            voiceRate: Number(opts.voiceRate || 100),
+          },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          channelId,
+          hour: parsed.hour,
+          minute: parsed.minute,
+        },
+      });
+    };
+
+    await scheduleOne('morning', opts.schedule.morningEnabled, opts.schedule.morningTime, opts.morning);
+    await scheduleOne('evening', opts.schedule.eveningEnabled, opts.schedule.eveningTime, opts.evening);
+    return true;
+  } catch (e: any) {
+    lastScheduleError = String(e?.message || e);
+    return false;
+  }
+}
+
+async function restoreAiRoutineRemindersFromCache() {
+  const [schedule, bundle, prefs] = await Promise.all([
+    loadDailyAiSchedule(),
+    loadDailyBriefBundle(),
+    getVoiceSpeechPrefs(),
+  ]);
+  if (!bundle?.morning && !bundle?.evening) return;
+  await syncAiRoutineReminders({
+    schedule,
+    morning: bundle.morning,
+    evening: bundle.evening,
+    weightKg: bundle.snapshot?.weightKg,
+    heightCm: bundle.snapshot?.heightCm,
+    painAreas: bundle.snapshot?.painAreas,
+    completedToday: bundle.snapshot?.completedToday,
+    lang: prefs.lang,
+    voiceRate: prefs.rate,
+  });
+}
+
+export async function testAiSlotReminder(opts: {
+  slot: 'morning' | 'evening';
+  title: string;
+  body: string;
+  voiceScript: string;
+  lang?: string;
+  voiceRate?: number;
+}): Promise<boolean> {
+  try {
+    await checkNotifications();
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: opts.title,
+        body: opts.body,
+        sound: 'default' as const,
+        priority: Notifications.AndroidNotificationPriority.HIGH,
+        data: {
+          kind: 'ai_coach',
+          slot: opts.slot,
+          voiceScript: opts.voiceScript,
+          lang: opts.lang || 'en',
+          voiceRate: Number(opts.voiceRate || 100),
+        },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        channelId: CHANNEL_VOICE,
+        seconds: 2,
+        repeats: false,
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function checkDueAiDailyReminders(): Promise<{
+  slot: 'morning' | 'evening';
+  title: string;
+  body: string;
+  voiceScript: string;
+} | null> {
+  try {
+    const schedule = await loadDailyAiSchedule();
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const today = localDateString(now);
+    const hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+    const candidates: Array<{ slot: 'morning' | 'evening'; enabled: boolean; time: string }> = [
+      { slot: 'morning', enabled: schedule.morningEnabled, time: schedule.morningTime },
+      { slot: 'evening', enabled: schedule.eveningEnabled, time: schedule.eveningTime },
+    ];
+    for (const c of candidates) {
+      if (!c.enabled || c.time !== hhmm) continue;
+      const firedKey = `@homeworkout/ai-fired-${today}-${c.slot}`;
+      if (await AsyncStorage.getItem(firedKey)) continue;
+      await AsyncStorage.setItem(firedKey, '1');
+
+      const bundle = await loadDailyBriefBundle();
+      const plan = bundle?.[c.slot];
+      const bmiProfile = computeBmiProfile(bundle?.snapshot?.weightKg, bundle?.snapshot?.heightCm);
+      const { title, body } = buildDailyReminderNotification({
+        slot: c.slot,
+        plan,
+        bmiProfile,
+        painAreas: bundle?.snapshot?.painAreas,
+        weightKg: bundle?.snapshot?.weightKg,
+        completedToday: bundle?.snapshot?.completedToday,
+      });
+      const voiceScript = plan?.voiceSummary || body;
+      const prefs = await getVoiceSpeechPrefs();
+
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title,
+          body,
+          sound: 'default' as const,
+          priority: Notifications.AndroidNotificationPriority.HIGH,
+          data: { kind: 'ai_coach', slot: c.slot, voiceScript, lang: prefs.lang, voiceRate: prefs.rate },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          channelId: CHANNEL_VOICE,
+          seconds: 1,
+          repeats: false,
+        },
+      }).catch(() => {});
+
+      if (schedule.autoSpeak) {
+        speakCoachText(voiceScript, prefs.lang, prefs.rate);
+      }
+      return { slot: c.slot, title, body, voiceScript };
+    }
+  } catch { /* non-fatal */ }
+  return null;
 }
 
 export async function scheduledReminderCount(): Promise<number> {

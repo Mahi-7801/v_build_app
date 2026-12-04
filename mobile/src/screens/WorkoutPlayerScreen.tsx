@@ -17,6 +17,7 @@ import * as KeepAwake from 'expo-keep-awake';
 import { historyApi, resolveAssetUrl } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { pointsForSession } from '../points';
+import { recordTodayWorkoutCompletion, syncDailyAiCoach } from '../utils/dailyCoachSync';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 type Phase = 'countdown' | 'exercise' | 'rest' | 'done';
@@ -245,6 +246,10 @@ export default function WorkoutPlayerScreen({ route }: Props) {
         exercisesDone: items?.length || 0,
       }).catch(() => { });
     }
+    recordTodayWorkoutCompletion({
+      calories,
+      exerciseNames: (items || []).map((it: any) => String(it.name || '')),
+    }).then(() => syncDailyAiCoach().catch(() => { })).catch(() => { });
     nav.replace('Result', {
       durationSec: elapsed,
       calories,

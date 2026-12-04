@@ -3,7 +3,7 @@
     "name": "V_build",
     "slug": "v-build",
     "scheme": "homeworkout",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -17,7 +17,7 @@
     ],
     "android": {
       "package": "homeworkout.homeworkouts.noequipment.rebuild",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "POST_NOTIFICATIONS",
         "SCHEDULE_EXACT_ALARM",
@@ -32,7 +32,7 @@
     },
     "ios": {
       "bundleIdentifier": "homeworkout.homeworkouts.noequipment.rebuild",
-      "buildNumber": "4",
+      "buildNumber": "5",
       "supportsTablet": false
     },
     "plugins": [

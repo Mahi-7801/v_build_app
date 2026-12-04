@@ -324,23 +324,38 @@ export default function HomeScreen() {
             </View>
           </Pressable>
 
-          {/* Smart AI Coach · Pain Check · BMI Plan + Voice */}
+          {/* Smart AI Coach · Morning & Evening · Pain Check · BMI Plan + Voice */}
           <View style={styles.coachCard}>
             <View style={styles.coachHead}>
               <View style={styles.coachIcon}><Icon name="star" size={16} color={colors.white} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.coachKicker}>AI &amp; BMI COACH</Text>
-                <Text style={styles.coachTitle}>Pain-safe workouts + Voice plan</Text>
+                <Text style={styles.coachKicker}>AI MORNING &amp; EVENING COACH</Text>
+                <Text style={styles.coachTitle}>Weight, BMI &amp; Pain-safe Voice Plan</Text>
               </View>
             </View>
             <View style={styles.coachBtns}>
-              <TouchableOpacity style={styles.coachBtn} onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
-                <Text style={styles.coachBtnText}>AI Plan</Text>
+              <TouchableOpacity
+                style={styles.coachBtn}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'morning', autoSpeak: true })}
+              >
+                <Text style={styles.coachBtnText}>Morning AM</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.coachBtn} onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}>
-                <Text style={styles.coachBtnText}>Any Pain?</Text>
+              <TouchableOpacity
+                style={styles.coachBtn}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'evening', autoSpeak: true })}
+              >
+                <Text style={styles.coachBtnText}>Evening PM</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.coachBtn, styles.coachBtnPrimary]} onPress={() => nav.navigate('AiPlan', { initialMode: 'bmi', autoSpeak: true })}>
+              <TouchableOpacity
+                style={styles.coachBtn}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}
+              >
+                <Text style={styles.coachBtnText}>Pain Check</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.coachBtn, styles.coachBtnPrimary]}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'bmi', autoSpeak: true })}
+              >
                 <Text style={[styles.coachBtnText, { color: colors.white }]}>BMI + Voice</Text>
               </TouchableOpacity>
             </View>
@@ -592,9 +607,9 @@ const styles = StyleSheet.create({
   },
   coachKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1 },
   coachTitle: { ...typography.bodyBold, color: colors.text, marginTop: 1 },
-  coachBtns: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  coachBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   coachBtn: {
-    flex: 1, height: 36, borderRadius: radius.pill, backgroundColor: '#EAF0FF',
+    width: '48%', height: 36, borderRadius: radius.pill, backgroundColor: '#EAF0FF',
     alignItems: 'center', justifyContent: 'center',
   },
   coachBtnPrimary: { backgroundColor: colors.primary },

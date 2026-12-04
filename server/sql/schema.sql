@@ -293,7 +293,8 @@ CREATE TABLE IF NOT EXISTS reminders (
   time_of_day  TIME            NOT NULL,
   days_of_week JSON            NOT NULL,          -- [1,2,3,4,5,6,7] ISO
   enabled      TINYINT(1)      NOT NULL DEFAULT 1,
-  reminder_type ENUM('daily','weekday','custom','snooze') NOT NULL DEFAULT 'daily',
+  voice_enabled TINYINT(1)     NOT NULL DEFAULT 1,
+  reminder_type VARCHAR(32)    NOT NULL DEFAULT 'daily',
   last_notified_at DATETIME     NULL,
   created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

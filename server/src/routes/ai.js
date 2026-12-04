@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const config = require('../config');
+const { optionalAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -96,20 +97,65 @@ function computeBmiInfo(a = {}) {
   return { weightKg, heightCm, bmi, bmiCategory, goalBias, timeSec, restSec, sets, reps, impactMode };
 }
 
-function buildVoiceSummary({ title, bmiInfo, pains, minutesText, focusLabel, exercises }) {
+function buildVoiceSummary({
+  title, bmiInfo, pains, minutesText, focusLabel, exercises, slot = 'daily',
+  completedToday = 0, todayCalories = 0, lang = 'en',
+}) {
+  const topNames = (exercises || []).slice(0, 3).map((e) => String(e.name || '').toLowerCase()).filter(Boolean);
+  const listText = topNames.length ? topNames.join(', ') : 'guided warm up moves';
+  const weightPart = bmiInfo.weightKg > 0 ? `your body weight is ${bmiInfo.weightKg} kilograms and ` : '';
+
+  if (lang === 'te') {
+    const greet = slot === 'morning' ? 'శుభోదయం!' : slot === 'evening' ? 'శుభ సాయంత్రం!' : '';
+    const donePart = slot === 'evening' && completedToday > 0
+      ? `ఈరోజు మీరు ${completedToday} వర్కౌట్ పూర్తి చేసి ${Math.round(todayCalories)} కేలరీలు బర్న్ చేశారు. రాత్రికి రికవరీ వ్యాయామాలు సిద్ధంగా ఉన్నాయి.`
+      : '';
+    const bmiPart = bmiInfo.bmi > 0
+      ? `మీ బరువు ${bmiInfo.weightKg || ''} కిలోలు, బి ఎం ఐ ${bmiInfo.bmi} (${bmiInfo.bmiCategory}).`
+      : '';
+    const painPart = pains.length
+      ? `${pains.map((p) => p.label).join(', ')} నొప్పిని రక్షించే సురక్షిత వ్యాయామాలు ఎంచుకున్నాము.`
+      : '';
+    return `${greet} ${bmiPart} ${donePart} ${painPart} మీ కోసం ${exercises.length} వ్యాయామాలు ఉన్నాయి: ${listText}.`
+      .replace(/\s+/g, ' ').trim();
+  }
+
   const parts = [];
+  if (slot === 'morning') {
+    parts.push('Good morning!');
+  } else if (slot === 'evening') {
+    if (completedToday > 0) {
+      parts.push(`Good evening! You completed ${completedToday} workout${completedToday > 1 ? 's' : ''} and burned ${Math.round(todayCalories)} calories today, so tonight shifts to targeted recovery and control.`);
+    } else {
+      parts.push('Good evening! You have not logged a session yet today, so here is a fresh evening routine to hit your goal.');
+    }
+  }
+
   if (bmiInfo.bmi > 0) {
-    parts.push(`Your B M I is ${bmiInfo.bmi}, in the ${bmiInfo.bmiCategory} range, so this plan focuses on ${bmiInfo.goalBias}.`);
+    parts.push(`Based on ${weightPart}your B M I is ${bmiInfo.bmi} in the ${bmiInfo.bmiCategory} range, prioritizing ${bmiInfo.goalBias}.`);
   } else {
     parts.push(`Here is your personalized workout plan: ${title.toLowerCase()}.`);
   }
   if (pains.length) {
     parts.push(`To protect your ${pains.map((p) => p.label.toLowerCase()).join(' and ')}, jumping and stressful movements were replaced with safer alternatives.`);
-  } else {
-    parts.push(`This session targets ${focusLabel} for about ${minutesText}, starting with ${exercises[0]?.name || 'your warm up'}.`);
   }
-  parts.push('Keep steady breathing and tap Start Workout whenever you are ready.');
-  return parts.join(' ');
+  parts.push(`Your ${exercises.length}-exercise ${slot === 'daily' ? '' : `${slot} `}set for ${focusLabel} takes ${minutesText}: ${listText}. Tap Start Workout whenever you are ready.`);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function buildNotificationText({ slot = 'daily', bmiInfo, pains, exercises = [], completedToday = 0 }) {
+  const top = exercises.slice(0, 2).map((e) => e.name).filter(Boolean).join(', ');
+  const more = exercises.length > 2 ? ` +${exercises.length - 2} more` : '';
+  const slotTitle = slot === 'morning'
+    ? (bmiInfo.bmi > 0 ? `Morning Coach · BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory})` : 'Morning AI Coach Ready')
+    : slot === 'evening'
+      ? (completedToday > 0 ? 'Evening Recovery & Core Check-In' : `Evening AI Coach · ${bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi}` : 'Daily Goal'}`)
+      : 'Smart Workout Coach';
+  const safeTag = pains.length ? `${pains[0].label}-safe: ` : '';
+  const body = top
+    ? `${safeTag}${top}${more}. Tap to hear your personalized voice brief.`
+    : 'Tap to hear your personalized BMI & pain-safe voice plan.';
+  return { notificationTitle: slotTitle, notificationBody: body };
 }
 
 let cachedExercises = { list: [], at: 0 };
@@ -142,10 +188,11 @@ function matchExerciseRow(exRows, rawName) {
   );
 }
 
-function selectSafePool(exRows, areas, pains, impactMode, levelNum) {
+function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'daily', excludeExerciseNames = []) {
   const avoidPatterns = pains.map((p) => PAIN_AVOID[p.key]).filter(Boolean);
   if (impactMode === 'low_impact') avoidPatterns.push(/jump|burpee|hop/i);
   const preferPatterns = pains.map((p) => PAIN_PREFER[p.key]).filter(Boolean);
+  const excludeSet = new Set((excludeExerciseNames || []).map((n) => norm(n)).filter(Boolean));
 
   const areaRegex = areas.length && !areas.includes('Full Body')
     ? new RegExp(areas.map((a) => norm(a)).join('|'), 'i')
@@ -154,11 +201,15 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum) {
   const safe = exRows.filter((ex) => {
     const label = `${ex.name} ${ex.slug || ''}`;
     if (avoidPatterns.some((rx) => rx.test(label))) return false;
+    if (excludeSet.has(norm(ex.name))) return false;
     return Number(ex.level || 1) <= Math.max(1, levelNum + 1);
   });
-  const pool = safe.length >= 6 ? safe : exRows;
+  const relaxedSafe = safe.length >= 5
+    ? safe
+    : exRows.filter((ex) => !avoidPatterns.some((rx) => rx.test(`${ex.name} ${ex.slug || ''}`)));
+  const pool = relaxedSafe.length >= 5 ? relaxedSafe : exRows;
 
-  // Score exercises so preferred pain-safe & focus-area matches bubble to top.
+  // Score exercises by pain safety, target muscle area, and Morning/Evening circadian suitability.
   return [...pool].sort((a, b) => {
     const aText = `${a.name} ${a.primary_muscle || ''}`;
     const bText = `${b.name} ${b.primary_muscle || ''}`;
@@ -166,7 +217,12 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum) {
     const bPref = preferPatterns.some((rx) => rx.test(bText)) ? 3 : 0;
     const aArea = areaRegex && areaRegex.test(aText) ? 2 : 0;
     const bArea = areaRegex && areaRegex.test(bText) ? 2 : 0;
-    return (bPref + bArea) - (aPref + aArea) || Number(a.level || 1) - Number(b.level || 1);
+    const morningRx = /warm|stretch|bridge|plank|arm circle|jack|squat|cat cow/i;
+    const eveningRx = /stretch|pose|cobra|bridge|plank|crunch|wall sit|calf|quad|shoulder/i;
+    const slotRx = slot === 'morning' ? morningRx : slot === 'evening' ? eveningRx : null;
+    const aSlot = slotRx && slotRx.test(aText) ? 2 : 0;
+    const bSlot = slotRx && slotRx.test(bText) ? 2 : 0;
+    return (bPref + bArea + bSlot) - (aPref + aArea + aSlot) || Number(a.level || 1) - Number(b.level || 1);
   });
 }
 
@@ -197,8 +253,11 @@ function toPlayableExercise(row, fallbackName, i, bmiInfo, pains, customNote) {
   };
 }
 
-/** Deterministic, BMI + pain + variation-aware plan builder using real DB exercises. */
+/** Deterministic, BMI + pain + slot + variation-aware plan builder using real DB exercises. */
 function fallbackPlan(a, exRows = []) {
+  const slot = a.slot === 'morning' || a.slot === 'evening' ? a.slot : 'daily';
+  const completedToday = Math.max(0, Number(a.completedToday || 0));
+  const todayCalories = Math.max(0, Number(a.todayCalories || 0));
   const level = String(a.pushupLevel || a.level || 'beginner').toLowerCase();
   const levelNum = level === 'advanced' ? 3 : level === 'intermediate' ? 2 : 1;
   const levelLabel = levelNum === 3 ? 'Advanced' : levelNum === 2 ? 'Intermediate' : 'Beginner';
@@ -208,14 +267,17 @@ function fallbackPlan(a, exRows = []) {
   const variation = Math.max(0, Number(a.variation || 0));
   const rawAreas = a.focusAreas?.length ? [...a.focusAreas] : ['Full Body'];
   const allFocusPool = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'];
-  const areas = variation > 0 && rawAreas.length === 1 && !a.lockFocus
-    ? [rawAreas[0], allFocusPool[(allFocusPool.indexOf(rawAreas[0]) + variation) % allFocusPool.length]]
-    : rawAreas;
+  const areas = slot === 'evening' && completedToday > 0 && !a.lockFocus
+    ? ['Stretch', 'Abs']
+    : variation > 0 && rawAreas.length === 1 && !a.lockFocus
+      ? [rawAreas[0], allFocusPool[(allFocusPool.indexOf(rawAreas[0]) + variation) % allFocusPool.length]]
+      : rawAreas;
 
-  const durationMin = Number(a.durationMin) || (levelNum === 3 ? 20 : levelNum === 2 ? 15 : 10);
+  const durationMin = Number(a.durationMin)
+    || (slot === 'evening' && completedToday > 0 ? 10 : levelNum === 3 ? 20 : levelNum === 2 ? 15 : 10);
   const count = Math.min(9, Math.max(5, Math.round(durationMin / 2)));
 
-  const sortedPool = selectSafePool(exRows, areas, pains, bmiInfo.impactMode, levelNum);
+  const sortedPool = selectSafePool(exRows, areas, pains, bmiInfo.impactMode, levelNum, slot, a.excludeExerciseNames || []);
   const offset = sortedPool.length > count ? (variation * 3) % Math.max(1, sortedPool.length - count) : 0;
   const pickedRows = sortedPool.slice(offset, offset + count);
 
@@ -228,15 +290,27 @@ function fallbackPlan(a, exRows = []) {
   const start = Math.max(0, dayNames.indexOf(a.firstDayOfWeek));
   const goalText = { lose_weight: 'fat loss', build_muscle: 'muscle gain', keep_fit: 'staying fit', stay_fit: 'staying fit' }[a.goal] || 'fitness';
 
+  const slotPrefix = slot === 'morning'
+    ? 'MORNING '
+    : slot === 'evening'
+      ? (completedToday > 0 ? 'EVENING RECOVERY ' : 'EVENING ')
+      : '';
   const variantPrefix = variation > 0 ? ['CUSTOM ', 'ALTERNATIVE ', 'FRESH ', 'BALANCED '][variation % 4] : '';
   const painTag = pains.length ? ` · ${pains[0].label.toUpperCase()} SAFE` : '';
   const bmiTag = bmiInfo.bmi > 0 ? ` (${bmiInfo.bmiCategory})` : '';
-  const title = `${variantPrefix}${goalText} PLAN FOR ${areas.join(' + ')}${painTag}`.toUpperCase();
+  const title = `${slotPrefix}${variantPrefix}${goalText} PLAN FOR ${areas.join(' + ')}${painTag}`.toUpperCase();
   const focusLabel = areas.join(', ');
   const minutesText = `${Math.max(4, Math.round(exercises.length * (bmiInfo.timeSec + bmiInfo.restSec) / 60))}–${durationMin} Min`;
-  const voiceSummary = buildVoiceSummary({ title, bmiInfo, pains, minutesText, focusLabel, exercises });
+  const voiceSummary = buildVoiceSummary({
+    title, bmiInfo, pains, minutesText, focusLabel, exercises,
+    slot, completedToday, todayCalories, lang: a.lang || 'en',
+  });
+  const { notificationTitle, notificationBody } = buildNotificationText({
+    slot, bmiInfo, pains, exercises, completedToday,
+  });
 
   return {
+    slot,
     title,
     subtitle: `${levelLabel} · ${days} days/wk${bmiTag}${pains.length ? ` · Safe for ${pains.map((p) => p.label).join(', ')}` : ''}`,
     summary: bmiInfo.bmi > 0
@@ -249,6 +323,10 @@ function fallbackPlan(a, exRows = []) {
       ? `High-stress exercises affecting your ${pains.map((p) => p.label.toLowerCase()).join(', ')} were filtered out automatically.`
       : 'No pain restrictions active — standard joint-friendly pacing applied.',
     voiceSummary,
+    notificationTitle,
+    notificationBody,
+    completedToday,
+    todayCalories: Math.round(todayCalories),
     stats: [
       { label: 'Daily Time', value: minutesText },
       { label: 'Level', value: levelLabel },
@@ -280,14 +358,19 @@ function fallbackPlan(a, exRows = []) {
 
 function buildPrompt(a, candidateNames, bmiInfo, pains) {
   const excludes = Array.isArray(a.excludeTitles) ? a.excludeTitles.slice(0, 6) : [];
+  const slot = a.slot === 'morning' || a.slot === 'evening' ? a.slot : 'daily';
+  const completedToday = Math.max(0, Number(a.completedToday || 0));
+  const todayCalories = Math.max(0, Number(a.todayCalories || 0));
   return `You are a certified personal trainer designing a safe, personalized home workout plan.
 
 USER PROFILE:
+- Time slot: ${slot} (${slot === 'morning' ? 'energizing morning activation' : slot === 'evening' ? (completedToday > 0 ? 'evening recovery/stretch after daytime workout' : 'evening catch-up session') : 'general daily session'})
 - Goal: ${a.goal || 'keep_fit'}
 - Level: ${a.pushupLevel || a.level || 'beginner'}
 - Focus areas: ${(a.focusAreas || ['Full Body']).join(', ')}
 - Pain / discomfort areas (MUST avoid aggravating moves): ${pains.length ? pains.map((p) => p.label).join(', ') : 'None (pain-free)'}
-- BMI: ${bmiInfo.bmi > 0 ? `${bmiInfo.bmi} (${bmiInfo.bmiCategory}) -> ${bmiInfo.goalBias}` : 'Not provided'}
+- Body Weight / BMI: ${bmiInfo.weightKg > 0 ? `${bmiInfo.weightKg} kg, ` : ''}${bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory}) -> ${bmiInfo.goalBias}` : 'Not provided'}
+- Completed workouts today: ${completedToday} (${Math.round(todayCalories)} kcal)
 - Variation number (pick fresh exercise variety if > 0): ${Number(a.variation || 0)}
 - Titles to avoid repeating: ${excludes.length ? excludes.join('; ') : 'None'}
 - Target duration minutes: ${Number(a.durationMin || 15)}
@@ -328,14 +411,56 @@ Rules:
 - Match weeklySchedule length to ${Number(a.weeklyDays || 3)} days.`;
 }
 
-router.post('/plan', async (req, res) => {
-  const answers = req.body || {};
-  const exRows = await loadDbExercises();
+async function loadUserSnapshot(req, body = {}) {
+  const out = {
+    weightKg: body.weightKg ?? body.weight ?? null,
+    heightCm: body.heightCm ?? null,
+    goal: body.goal || 'keep_fit',
+    level: body.pushupLevel || body.level || 'beginner',
+    completedToday: Number(body.completedToday || 0),
+    todayCalories: Number(body.todayCalories || 0),
+    weightTrendKg: Number(body.weightTrendKg || 0),
+    lang: body.lang || 'en',
+  };
+  if (!req.user?.id || req.user.is_admin) return out;
+  try {
+    const todayDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.localDate || ''))
+      ? String(body.localDate)
+      : new Date().toISOString().slice(0, 10);
+    const [settings, healthRows, todayRow] = await Promise.all([
+      db.one('SELECT weight_kg, height_cm, goal_type, difficulty, language FROM user_settings WHERE user_id = ?', [req.user.id]),
+      db.query('SELECT weight_kg FROM health_records WHERE user_id = ? AND weight_kg IS NOT NULL ORDER BY record_date DESC LIMIT 2', [req.user.id]),
+      db.one(
+        `SELECT COUNT(*) AS sessions_done, COALESCE(SUM(total_calories), 0) AS calories_done
+         FROM workout_sessions
+         WHERE user_id = ? AND status = 'completed' AND DATE(COALESCE(completed_at, started_at)) = ?`,
+        [req.user.id, todayDate]
+      ),
+    ]);
+    if (!out.weightKg && healthRows[0]?.weight_kg) out.weightKg = Number(healthRows[0].weight_kg);
+    if (!out.weightKg && settings?.weight_kg) out.weightKg = Number(settings.weight_kg);
+    if (!out.heightCm && settings?.height_cm) out.heightCm = Number(settings.height_cm);
+    if (healthRows.length >= 2) {
+      out.weightTrendKg = Math.round((Number(healthRows[0].weight_kg) - Number(healthRows[1].weight_kg)) * 10) / 10;
+    }
+    if (!body.goal && settings?.goal_type) out.goal = settings.goal_type;
+    if (!body.lang && settings?.language) out.lang = settings.language;
+    if (todayRow) {
+      out.completedToday = Math.max(out.completedToday, Number(todayRow.sessions_done || 0));
+      out.todayCalories = Math.max(out.todayCalories, Number(todayRow.calories_done || 0));
+    }
+  } catch {
+    /* non-fatal: fall back cleanly to client body parameters */
+  }
+  return out;
+}
+
+async function generateSlotPlan(answers, exRows) {
   const base = fallbackPlan(answers, exRows);
   const apiKey = (process.env.GROQ_API_KEY || config.groq.apiKey || '').trim();
   const model = (process.env.GROQ_MODEL || config.groq.model || 'openai/gpt-oss-20b').trim();
 
-  if (!apiKey) return res.json(base);
+  if (!apiKey) return base;
 
   try {
     const pains = canonicalPain(answers.concerns || answers.painAreas || []);
@@ -343,7 +468,10 @@ router.post('/plan', async (req, res) => {
     const levelNum = String(answers.pushupLevel || answers.level || 'beginner') === 'advanced'
       ? 3
       : String(answers.pushupLevel || answers.level || 'beginner') === 'intermediate' ? 2 : 1;
-    const safePool = selectSafePool(exRows, answers.focusAreas || ['Full Body'], pains, bmiInfo.impactMode, levelNum);
+    const slot = answers.slot === 'morning' || answers.slot === 'evening' ? answers.slot : 'daily';
+    const safePool = selectSafePool(
+      exRows, answers.focusAreas || ['Full Body'], pains, bmiInfo.impactMode, levelNum, slot, answers.excludeExerciseNames || []
+    );
     const candidateNames = safePool.slice(0, 45).map((e) => e.name);
 
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -365,14 +493,14 @@ router.post('/plan', async (req, res) => {
     if (!response.ok) {
       const text = await response.text();
       console.error('[ai] groq error', response.status, text.slice(0, 300));
-      return res.json(base);
+      return base;
     }
 
     const payload = await response.json();
     const content = payload?.choices?.[0]?.message?.content;
     const plan = JSON.parse(content || '{}');
     if (!plan.title || !Array.isArray(plan.exercises) || !plan.exercises.length) {
-      return res.json(base);
+      return base;
     }
 
     // Hydrate every AI-picked exercise against real DB exercise rows so animations & audio play.
@@ -380,21 +508,67 @@ router.post('/plan', async (req, res) => {
       const hit = matchExerciseRow(safePool, item.name) || safePool[i % Math.max(1, safePool.length)] || null;
       return toPlayableExercise(hit, item.name || hit?.name || `Exercise ${i + 1}`, i, bmiInfo, pains, item.note);
     });
+    const { notificationTitle, notificationBody } = buildNotificationText({
+      slot, bmiInfo, pains, exercises: playable, completedToday: answers.completedToday || 0,
+    });
 
-    return res.json({
+    return {
       ...base,
       ...plan,
+      slot,
       exercises: playable,
       bmi: bmiInfo.bmi,
       bmiCategory: bmiInfo.bmiCategory,
       painAreas: pains.map((p) => p.label),
-      voiceSummary: plan.voiceSummary || base.voiceSummary,
+      voiceSummary: answers.lang === 'te' ? base.voiceSummary : (plan.voiceSummary || base.voiceSummary),
+      notificationTitle,
+      notificationBody,
       generatedBy: 'groq',
-    });
+    };
   } catch (e) {
     console.error('[ai] generation failed:', e.message);
-    return res.json(base);
+    return base;
   }
+}
+
+router.post('/plan', optionalAuth, async (req, res) => {
+  const answers = req.body || {};
+  const snap = await loadUserSnapshot(req, answers);
+  const merged = { ...answers, ...snap };
+  const exRows = await loadDbExercises();
+  const plan = await generateSlotPlan(merged, exRows);
+  return res.json(plan);
+});
+
+/** Generate personalized Morning & Evening AI plans + dynamic voice reminder scripts. */
+router.post('/daily-brief', optionalAuth, async (req, res) => {
+  const body = req.body || {};
+  const snap = await loadUserSnapshot(req, body);
+  const exRows = await loadDbExercises();
+  const basePayload = { ...body, ...snap };
+
+  const morning = await generateSlotPlan({ ...basePayload, slot: 'morning' }, exRows);
+  const morningNames = (morning.exercises || []).map((e) => e.name);
+  const evening = await generateSlotPlan(
+    { ...basePayload, slot: 'evening', excludeExerciseNames: morningNames, excludeTitles: [morning.title] },
+    exRows
+  );
+  const bmiInfo = computeBmiInfo(basePayload);
+
+  return res.json({
+    snapshot: {
+      weightKg: bmiInfo.weightKg,
+      heightCm: bmiInfo.heightCm,
+      bmi: bmiInfo.bmi,
+      bmiCategory: bmiInfo.bmiCategory,
+      weightTrendKg: snap.weightTrendKg,
+      completedToday: snap.completedToday,
+      todayCalories: Math.round(snap.todayCalories),
+      painAreas: morning.painAreas || [],
+    },
+    morning,
+    evening,
+  });
 });
 
 module.exports = router;

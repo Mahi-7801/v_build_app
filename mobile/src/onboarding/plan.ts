@@ -1,5 +1,8 @@
 import type { OnboardingAnswers } from './answers';
-import { computeBmiProfile, buildVoiceCoachScript, normalizePainList } from '../utils/bmiPlan';
+import {
+  computeBmiProfile, buildVoiceCoachScript, buildDailyReminderNotification,
+  normalizePainList, type AiCoachSlot,
+} from '../utils/bmiPlan';
 
 const LEVELS: Record<string, string> = {
   beginner: 'Beginner',
@@ -92,19 +95,36 @@ function cm(a: OnboardingAnswers): number {
 }
 
 /**
- * Builds a complete, pain-aware & BMI-tailored playable plan on device.
+ * Builds a complete, pain-aware, BMI-tailored & AM/PM slot-aware playable plan on device.
  * Accepts `variation` to cycle alternatives for "Show another plan".
  */
-export function buildLocalPlan(a: OnboardingAnswers, opts?: { variation?: number; durationMin?: number; lang?: string }) {
+export function buildLocalPlan(
+  a: OnboardingAnswers,
+  opts?: {
+    variation?: number;
+    durationMin?: number;
+    lang?: string;
+    slot?: AiCoachSlot;
+    completedToday?: number;
+    todayCalories?: number;
+    excludeExerciseNames?: string[];
+  },
+) {
+  const slot: AiCoachSlot = opts?.slot || 'daily';
+  const completedToday = Math.max(0, Number(opts?.completedToday || 0));
+  const todayCalories = Math.max(0, Number(opts?.todayCalories || 0));
+  const excludeSet = new Set((opts?.excludeExerciseNames || []).map((n) => n.toUpperCase().trim()));
   const level = a.pushupLevel || 'beginner';
   const levelLabel = LEVELS[level] || 'Beginner';
   const pains = normalizePainList(a.concerns);
   const variation = Math.max(0, Number(opts?.variation || 0));
   const areaOrder = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'];
   const baseAreas = a.focusAreas?.length ? [...a.focusAreas] : ['Full Body'];
-  const areas = variation > 0 && baseAreas.length === 1
-    ? [baseAreas[0], areaOrder[(areaOrder.indexOf(baseAreas[0]) + variation) % areaOrder.length]]
-    : baseAreas;
+  const areas = slot === 'evening' && completedToday > 0
+    ? ['Stretch', 'Abs']
+    : variation > 0 && baseAreas.length === 1
+      ? [baseAreas[0], areaOrder[(areaOrder.indexOf(baseAreas[0]) + variation) % areaOrder.length]]
+      : baseAreas;
 
   const days = a.weeklyDays || 3;
   const goalText = GOALS[a.goal || ''] || 'better fitness';
@@ -116,9 +136,9 @@ export function buildLocalPlan(a: OnboardingAnswers, opts?: { variation?: number
 
   const sets = level === 'advanced' ? '4' : level === 'intermediate' ? '3' : '2';
   const reps = level === 'advanced' ? '15–20 reps' : level === 'intermediate' ? '10–15 reps' : '8–12 reps';
-  const targetMin = opts?.durationMin || (level === 'advanced' ? 22 : level === 'intermediate' ? 16 : 12);
+  const targetMin = opts?.durationMin || (slot === 'evening' && completedToday > 0 ? 10 : level === 'advanced' ? 22 : level === 'intermediate' ? 16 : 12);
 
-  // Combine focus exercises + pain-safe replacements, excluding high-stress movements.
+  // Combine focus exercises + pain-safe replacements, excluding high-stress movements & already-used AM exercises.
   const avoidPatterns = pains.map((p) => PAIN_AVOID_RX[p]).filter(Boolean);
   if (bmiProfile.category === 'Obese') avoidPatterns.push(/jump|burpee/i);
 
@@ -131,28 +151,61 @@ export function buildLocalPlan(a: OnboardingAnswers, opts?: { variation?: number
   for (const item of rawPool) {
     if (unique.some((x) => x.action_id === item.action_id)) continue;
     if (avoidPatterns.some((rx) => rx.test(item.name))) continue;
+    if (excludeSet.has(item.name.toUpperCase())) continue;
     unique.push(item);
+  }
+  if (unique.length < 4) {
+    for (const item of rawPool) {
+      if (unique.some((x) => x.action_id === item.action_id)) continue;
+      if (avoidPatterns.some((rx) => rx.test(item.name))) continue;
+      unique.push(item);
+    }
   }
 
   const desiredCount = Math.min(8, Math.max(5, Math.round(targetMin / 2)));
   const shift = unique.length > desiredCount ? (variation * 2) % (unique.length - desiredCount + 1) : 0;
   const picked = unique.slice(shift, shift + desiredCount);
 
+  const slotTag = slot === 'morning'
+    ? 'MORNING '
+    : slot === 'evening'
+      ? (completedToday > 0 ? 'EVENING RECOVERY ' : 'EVENING ')
+      : '';
   const variantTag = variation > 0 ? ['FRESH ', 'ALTERNATIVE ', 'BALANCED '][variation % 3] : '';
   const painTag = pains.length ? ` · ${pains[0].toUpperCase()} SAFE` : '';
-  const title = `${variantTag}${goalText} plan${painTag}`.toUpperCase();
+  const title = `${slotTag}${variantTag}${goalText} plan${painTag}`.toUpperCase();
   const minutesText = `${Math.max(5, targetMin - 3)}–${targetMin} Min`;
   const voiceSummary = buildVoiceCoachScript({
     bmiProfile,
     painAreas: pains,
     planTitle: title,
     firstExercise: picked[0]?.name,
+    exerciseNames: picked.map((p) => p.name),
     exerciseCount: picked.length,
+    slot,
+    weightKg: weight,
+    completedToday,
+    todayCalories,
     lang: opts?.lang,
   });
+  const notif = slot === 'morning' || slot === 'evening'
+    ? buildDailyReminderNotification({
+        slot,
+        plan: { exercises: picked },
+        bmiProfile,
+        painAreas: pains,
+        weightKg: weight,
+        completedToday,
+      })
+    : { title, body: voiceSummary };
 
   return {
+    slot,
     title,
+    notificationTitle: notif.title,
+    notificationBody: notif.body,
+    completedToday,
+    todayCalories: Math.round(todayCalories),
     subtitle: `${levelLabel} · ${areas.join(' + ')} · ${days} days/wk${bmiProfile.bmi ? ` · BMI ${bmiProfile.bmi} (${bmiProfile.category})` : ''}`,
     summary: bmiProfile.bmi
       ? `Tailored for BMI ${bmiProfile.bmi} (${bmiProfile.category}) with focus on ${bmiProfile.goalBias}${pains.length ? `, protecting ${pains.join(', ').toLowerCase()}` : ''}.`

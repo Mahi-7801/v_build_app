@@ -96,6 +96,16 @@ async function bootstrap() {
     }
   } catch (e) { console.error('[bootstrap] category column:', e.message); }
 
+  // Support AI morning/evening reminder types and voice flags cleanly.
+  await ensureColumn('reminders', 'voice_enabled', 'TINYINT(1) NOT NULL DEFAULT 1', 'enabled');
+  try {
+    const col = await db.one("SHOW COLUMNS FROM reminders LIKE 'reminder_type'");
+    if (col && /enum/i.test(col.Type || '')) {
+      await db.query("ALTER TABLE reminders MODIFY COLUMN reminder_type VARCHAR(32) NOT NULL DEFAULT 'daily'");
+      console.log('[bootstrap] reminders.reminder_type converted to VARCHAR');
+    }
+  } catch (e) { console.error('[bootstrap] reminders.reminder_type column:', e.message); }
+
   // Support details can be longer than the original VARCHAR(255).
   try {
     const col = await db.one("SHOW COLUMNS FROM app_config LIKE 'value'");

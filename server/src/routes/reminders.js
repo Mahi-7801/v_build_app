@@ -8,7 +8,7 @@ router.use(requireAuth);
 router.get('/', async (req, res, next) => {
   try {
     const rows = await db.query(
-      "SELECT id, title, TIME_FORMAT(time_of_day, '%H:%i') AS time_of_day, days_of_week, enabled, reminder_type, last_notified_at FROM reminders WHERE user_id = ? ORDER BY time_of_day",
+      "SELECT id, title, TIME_FORMAT(time_of_day, '%H:%i') AS time_of_day, days_of_week, enabled, voice_enabled, reminder_type, last_notified_at FROM reminders WHERE user_id = ? ORDER BY time_of_day",
       [req.user.id]
     );
     res.json({ reminders: rows });
@@ -17,14 +17,55 @@ router.get('/', async (req, res, next) => {
 
 router.post('/', async (req, res, next) => {
   try {
-    const { title = 'Workout reminder', timeOfDay, daysOfWeek = [1, 2, 3, 4, 5, 6, 7], enabled = true, reminderType = 'daily' } = req.body || {};
+    const {
+      title = 'Workout reminder',
+      timeOfDay,
+      daysOfWeek = [1, 2, 3, 4, 5, 6, 7],
+      enabled = true,
+      voiceEnabled = true,
+      reminderType = 'daily',
+    } = req.body || {};
     if (!timeOfDay) return res.status(400).json({ error: 'validation_error', message: 'timeOfDay required (HH:MM)' });
     const result = await db.query(
-      'INSERT INTO reminders (user_id, title, time_of_day, days_of_week, enabled, reminder_type) VALUES (?, ?, ?, ?, ?, ?)',
-      [req.user.id, title, timeOfDay, JSON.stringify(daysOfWeek), enabled ? 1 : 0, reminderType]
+      'INSERT INTO reminders (user_id, title, time_of_day, days_of_week, enabled, voice_enabled, reminder_type) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [req.user.id, title, timeOfDay, JSON.stringify(daysOfWeek), enabled ? 1 : 0, voiceEnabled ? 1 : 0, String(reminderType || 'daily').slice(0, 32)]
     );
     const row = await db.one('SELECT * FROM reminders WHERE id = ?', [result.insertId]);
     res.status(201).json({ reminder: row });
+  } catch (e) { next(e); }
+});
+
+/** Upsert smart Morning / Evening AI voice coach schedules for the signed-in user. */
+router.post('/daily-slots', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const slots = [
+      { type: 'morning', enabled: b.morningEnabled !== false, time: b.morningTime || '07:30', title: b.morningTitle || 'Morning AI Coach' },
+      { type: 'evening', enabled: b.eveningEnabled !== false, time: b.eveningTime || '18:30', title: b.eveningTitle || 'Evening AI Coach' },
+    ];
+    const voiceFlag = b.voiceEnabled !== false ? 1 : 0;
+    const saved = [];
+    for (const s of slots) {
+      if (!/^\d{2}:\d{2}$/.test(String(s.time))) continue;
+      const existing = await db.one(
+        'SELECT id FROM reminders WHERE user_id = ? AND reminder_type = ? ORDER BY id ASC LIMIT 1',
+        [req.user.id, s.type]
+      );
+      if (existing) {
+        await db.query(
+          'UPDATE reminders SET title = ?, time_of_day = ?, days_of_week = ?, enabled = ?, voice_enabled = ? WHERE id = ?',
+          [String(s.title).slice(0, 190), s.time, JSON.stringify([0, 1, 2, 3, 4, 5, 6]), s.enabled ? 1 : 0, voiceFlag, existing.id]
+        );
+        saved.push(await db.one('SELECT * FROM reminders WHERE id = ?', [existing.id]));
+      } else {
+        const ins = await db.query(
+          'INSERT INTO reminders (user_id, title, time_of_day, days_of_week, enabled, voice_enabled, reminder_type) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [req.user.id, String(s.title).slice(0, 190), s.time, JSON.stringify([0, 1, 2, 3, 4, 5, 6]), s.enabled ? 1 : 0, voiceFlag, s.type]
+        );
+        saved.push(await db.one('SELECT * FROM reminders WHERE id = ?', [ins.insertId]));
+      }
+    }
+    res.json({ reminders: saved });
   } catch (e) { next(e); }
 });
 
@@ -48,6 +89,7 @@ router.get('/due', async (req, res, next) => {
 
     const rows = await db.query(
       `SELECT id, title, TIME_FORMAT(time_of_day, '%H:%i') AS time_of_day, days_of_week,
+              voice_enabled, reminder_type,
               UNIX_TIMESTAMP(last_notified_at) AS last_notified_epoch
        FROM reminders
        WHERE user_id = ? AND enabled = 1 AND TIME_FORMAT(time_of_day, '%H:%i') = ?`,
@@ -89,11 +131,11 @@ router.put('/:id', async (req, res, next) => {
   try {
     const fields = [];
     const vals = [];
-    const map = { title: 'title', timeOfDay: 'time_of_day', enabled: 'enabled', reminderType: 'reminder_type' };
+    const map = { title: 'title', timeOfDay: 'time_of_day', enabled: 'enabled', voiceEnabled: 'voice_enabled', reminderType: 'reminder_type' };
     for (const [k, col] of Object.entries(map)) {
       if (!(k in (req.body || {}))) continue;
       fields.push(`${col} = ?`);
-      vals.push(k === 'enabled' ? (req.body[k] ? 1 : 0) : req.body[k]);
+      vals.push(k === 'enabled' || k === 'voiceEnabled' ? (req.body[k] ? 1 : 0) : req.body[k]);
     }
     if ('daysOfWeek' in (req.body || {})) {
       fields.push('days_of_week = ?');
