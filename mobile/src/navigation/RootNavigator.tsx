@@ -24,6 +24,7 @@ import ResultScreen from '../screens/ResultScreen';
 import ProScreen from '../screens/ProScreen';
 import AdminScreen from '../screens/AdminScreen';
 import CustomWorkoutBuilderScreen from '../screens/CustomWorkoutBuilderScreen';
+import AiPlanScreen from '../screens/AiPlanScreen';
 import {
   WorkoutSettingsScreen, GeneralSettingsScreen, VoiceOptionsScreen, SuggestFeaturesScreen,
 } from '../screens/SettingsSubScreens';
@@ -42,7 +43,7 @@ export type RootStackParamList = {
   WorkoutDetail: { workoutId?: number; planCode?: string; planId?: number };
   ExerciseDetail: { exerciseId?: number; actionId?: number; name?: string };
   ExploreList: { listId: number; title: string };
-  Player: { planId: number; planCode: string; title: string; items: any[] };
+  Player: { planId: number; planCode: string; title: string; items: any[]; voiceBrief?: string };
   Result: {
     durationSec: number;
     calories: number;
@@ -54,7 +55,8 @@ export type RootStackParamList = {
   };
   Pro: undefined;
   Admin: undefined;
-  CustomWorkoutBuilder: undefined;
+  AiPlan: { initialMode?: 'ai' | 'bmi' | 'pain'; autoSpeak?: boolean } | undefined;
+  CustomWorkoutBuilder: { initialName?: string; initialExerciseIds?: number[] } | undefined;
   WorkoutSettings: undefined;
   GeneralSettings: undefined;
   VoiceOptions: undefined;
@@ -139,6 +141,7 @@ export function RootNavigator({ initialRoute }: { initialRoute: keyof RootStackP
         <Stack.Screen name="Result" component={ResultScreen} />
         <Stack.Screen name="Pro" component={ProScreen} />
         <Stack.Screen name="Admin" component={AdminScreen} />
+        <Stack.Screen name="AiPlan" component={AiPlanScreen} />
         <Stack.Screen name="CustomWorkoutBuilder" component={CustomWorkoutBuilderScreen} />
         <Stack.Screen name="WorkoutSettings" component={WorkoutSettingsScreen} />
         <Stack.Screen name="GeneralSettings" component={GeneralSettingsScreen} />

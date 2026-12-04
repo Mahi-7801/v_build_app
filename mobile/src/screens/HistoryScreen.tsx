@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, TextInput } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +18,9 @@ import { ScreenEnter } from '../components/ScreenEnter';
 import type { HistorySession } from '../types';
 import { formatPoints } from '../points';
 import { BmiGauge } from '../components/FitnessExtras';
+import {
+  buildVoiceCoachScript, computeBmiProfile, speakCoachText, stopCoachSpeech,
+} from '../utils/bmiPlan';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Progress'>,
@@ -52,6 +55,9 @@ export default function HistoryScreen() {
   const [metricModal, setMetricModal] = useState(false);
   const [weightInput, setWeightInput] = useState('');
   const [heightInput, setHeightInput] = useState('');
+  const [speakingBmi, setSpeakingBmi] = useState(false);
+
+  useEffect(() => () => stopCoachSpeech(), []);
 
   const load = useCallback(async (force = false) => {
     const uid = user?.id ?? null;
@@ -253,6 +259,50 @@ export default function HistoryScreen() {
                 <Text style={styles.heightText}>Height {heightCm ? `${heightCm} cm` : '—'}</Text>
               </TouchableOpacity>
             </View>
+            {(() => {
+              const bp = computeBmiProfile(latestWeight, heightCm);
+              const voiceText = buildVoiceCoachScript({
+                bmiProfile: bp,
+                painAreas: profile.concerns,
+                lang,
+              });
+              const toggleBmiVoice = () => {
+                if (speakingBmi) {
+                  stopCoachSpeech();
+                  setSpeakingBmi(false);
+                } else {
+                  setSpeakingBmi(true);
+                  speakCoachText(voiceText, lang, settings?.voice_rate, () => setSpeakingBmi(false));
+                }
+              };
+              return (
+                <View style={styles.bmiCoachWrap}>
+                  <Text style={styles.bmiCoachHint}>Recommended focus: {bp.focusHint}</Text>
+                  <View style={styles.bmiCoachBtns}>
+                    <TouchableOpacity
+                      style={styles.bmiPlanBtn}
+                      onPress={() => {
+                        stopCoachSpeech();
+                        setSpeakingBmi(false);
+                        nav.navigate('AiPlan', { initialMode: 'bmi' });
+                      }}
+                    >
+                      <Icon name="star" size={14} color={colors.white} />
+                      <Text style={styles.bmiPlanBtnText}>BMI-Based Plan</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.bmiVoiceBtn, speakingBmi && styles.bmiVoiceBtnOn]}
+                      onPress={toggleBmiVoice}
+                    >
+                      <Icon name="bell" size={14} color={speakingBmi ? colors.white : colors.primary} />
+                      <Text style={[styles.bmiVoiceBtnText, speakingBmi && { color: colors.white }]}>
+                        {speakingBmi ? 'Stop Voice' : 'Voice Advice'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })()}
           </View>
 
           {!!badges.length && (
@@ -455,6 +505,22 @@ const styles = StyleSheet.create({
   bmiCaption: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
   heightBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7 },
   heightText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
+  bmiCoachWrap: {
+    marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.divider, gap: 10,
+  },
+  bmiCoachHint: { ...typography.tiny, color: colors.textSecondary, fontWeight: '700' },
+  bmiCoachBtns: { flexDirection: 'row', gap: 8 },
+  bmiPlanBtn: {
+    flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    height: 38, borderRadius: radius.pill, backgroundColor: colors.primary,
+  },
+  bmiPlanBtnText: { color: colors.white, fontSize: 12, fontWeight: '800' },
+  bmiVoiceBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    height: 38, borderRadius: radius.pill, backgroundColor: '#EAF0FF', borderWidth: 1, borderColor: '#C8D8FF',
+  },
+  bmiVoiceBtnOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  bmiVoiceBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalCard: { backgroundColor: colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: spacing.lg, paddingBottom: spacing.xl },

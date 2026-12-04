@@ -64,6 +64,18 @@ router.patch('/settings', async (req, res, next) => {
       envPatch.RAZORPAY_KEY_SECRET = kSec;
       values.push(['razorpay_key_secret', kSec]);
     }
+    if (b.groqApiKey !== undefined) {
+      const gKey = String(b.groqApiKey || '').trim().slice(0, 200);
+      envPatch.GROQ_API_KEY = gKey;
+      values.push(['groq_api_key', gKey]);
+    }
+    if (b.groqModel !== undefined) {
+      const gModel = String(b.groqModel || '').trim().slice(0, 120);
+      if (gModel) {
+        envPatch.GROQ_MODEL = gModel;
+        values.push(['groq_model', gModel]);
+      }
+    }
 
     for (const [key, value] of values) {
       await db.query(

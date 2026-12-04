@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Image, TouchableOpacity, ScrollView, Animated, Dimensions, LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import {
+  View, StyleSheet, Image, TouchableOpacity, ScrollView, Animated, Dimensions, LayoutChangeEvent, Modal,
+  ActivityIndicator, type ScrollViewInstance,
+} from 'react-native';
 import { Text } from '../components/LocalizedText';
 import Svg, { Circle, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { C, GradientBox, ScreenShell, SelectCard, SectionLabel, PillToggle } from './design';
@@ -7,6 +10,7 @@ import type { IconName } from '../components/Icon';
 import { IMG } from './images';
 import type { StepProps, OnboardingAnswers } from './answers';
 import { buildLocalPlan } from './plan';
+import { speakCoachText, stopCoachSpeech, togglePainSelection } from '../utils/bmiPlan';
 
 const { width: SW } = Dimensions.get('window');
 
@@ -258,36 +262,34 @@ export function PushupTestScreen({ answers, set, onNext, onBack, onSkip }: StepP
 }
 
 /* ------------------------------------------------------------------ */
-/* STEP 5 — Body Concerns                                              */
+/* STEP 5 — Is there any pain or discomfort?                           */
 /* ------------------------------------------------------------------ */
 export function BodyConcernsScreen({ answers, set, onNext, onBack, onSkip }: StepProps) {
-  const parts: Array<{ label: string; icon: IconName }> = [
-    { label: 'Lower back', icon: 'lowerBack' },
-    { label: 'Shoulder', icon: 'shoulder' },
-    { label: 'Ankle', icon: 'ankle' },
-    { label: 'Wrist', icon: 'wrist' },
+  const parts: Array<{ label: string; sub?: string; icon: IconName }> = [
+    { label: 'No pain', sub: 'Full range workouts enabled', icon: 'check' },
+    { label: 'Knee', sub: 'Low-impact knee-safe alternatives', icon: 'walking' },
+    { label: 'Lower back', sub: 'Gentle core & spine support', icon: 'lowerBack' },
+    { label: 'Shoulder', sub: 'Joint-safe upper body pacing', icon: 'shoulder' },
+    { label: 'Ankle', sub: 'No-hop stability exercises', icon: 'ankle' },
+    { label: 'Wrist', sub: 'Forearm & standing substitutions', icon: 'wrist' },
   ];
   const toggle = (label: string) => set({
-    concerns: answers.concerns.includes(label)
-      ? answers.concerns.filter((c) => c !== label)
-      : [...answers.concerns, label],
+    concerns: togglePainSelection(answers.concerns, label),
   });
   return (
     <ScreenShell
-      step={5} total={8} title={'Any discomfort or\nconcerns with your\nbody?'}
+      step={5} total={8} title={'Is there any pain\nor discomfort?'}
       onBack={onBack} onSkip={onSkip} onNext={onNext} cta="NEXT" ctaDisabled={answers.concerns.length === 0}
     >
       <View style={s.infoBanner}>
         <Image source={IMG.discomfort} resizeMode="contain" style={s.infoIcon} />
         <Text style={s.infoText}>
-          This helps us focus on areas needing extra care and customize your fitness journey.
+          We use your BMI and pain check to replace stressful moves with safer alternatives inside your plan.
         </Text>
       </View>
-      <View style={s.cutoffHint}><View style={s.cutoffCard} /></View>
-      <Text style={s.scrollHint}>Scroll to see all areas</Text>
       {parts.map((p) => (
         <SelectCard
-          key={p.label} icon={p.icon} label={p.label} compact
+          key={p.label} icon={p.icon} label={p.label} sub={p.sub} compact
           selected={answers.concerns.includes(p.label)} onPress={() => toggle(p.label)}
         />
       ))}
@@ -572,12 +574,18 @@ export function GeneratingPlanScreen({
 }
 
 /* ------------------------------------------------------------------ */
-/* SCREEN 10 — Plan Ready (no top nav)                                 */
+/* SCREEN 10 — Plan Ready (BMI + Pain + Voice + Customize + Another)   */
 /* ------------------------------------------------------------------ */
 export function PlanReadyScreen({
-  plan, answers, onFinish,
-}: { plan: any; answers: OnboardingAnswers; onFinish: () => void }) {
-  // Every value below comes from the user's answers — no hard-coded placeholders.
+  plan, answers, busy, onShowAnother, onCustomize, onFinish,
+}: {
+  plan: any;
+  answers: OnboardingAnswers;
+  busy?: boolean;
+  onShowAnother?: () => void;
+  onCustomize?: (patch: { focusAreas: string[]; pushupLevel: string; concerns: string[] }) => void;
+  onFinish: () => void;
+}) {
   const local = buildLocalPlan(answers);
   const stats: Array<{ icon: any; label: string; value: string }> =
     (plan?.stats?.length ? plan.stats : local.stats).map((st: any, i: number) => ({
@@ -588,6 +596,34 @@ export function PlanReadyScreen({
   const exercises: any[] = plan?.exercises?.length ? plan.exercises : local.exercises;
   const report = plan?.report?.assessment ? plan.report : local.report;
   const weekly: any[] = plan?.weeklySchedule?.length ? plan.weeklySchedule : local.weeklySchedule;
+  const voiceText = String(plan?.voiceSummary || report?.assessment || local.voiceSummary || '');
+  const [speaking, setSpeaking] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [editFocus, setEditFocus] = useState<string[]>(answers.focusAreas?.length ? answers.focusAreas : ['Full Body']);
+  const [editLevel, setEditLevel] = useState<string>(answers.pushupLevel || 'beginner');
+  const [editPain, setEditPain] = useState<string[]>(answers.concerns?.length ? answers.concerns : ['No pain']);
+
+  useEffect(() => () => stopCoachSpeech(), []);
+
+  const toggleVoice = () => {
+    if (speaking) {
+      stopCoachSpeech();
+      setSpeaking(false);
+    } else if (voiceText) {
+      setSpeaking(true);
+      speakCoachText(voiceText, 'en', 100, () => setSpeaking(false));
+    }
+  };
+
+  const applyCustom = () => {
+    setCustomOpen(false);
+    onCustomize?.({
+      focusAreas: editFocus.length ? editFocus : ['Full Body'],
+      pushupLevel: editLevel,
+      concerns: editPain.length ? editPain : ['No pain'],
+    });
+  };
+
   return (
     <View style={s.readyRoot}>
       <ScrollView contentContainerStyle={s.readyContent} showsVerticalScrollIndicator={false}>
@@ -596,6 +632,24 @@ export function PlanReadyScreen({
         </View>
         <Text style={s.readyTitle}>Your plan is ready!</Text>
         <Text style={s.readySub}>{plan?.subtitle || local.subtitle}</Text>
+
+        <View style={s.actionChipRow}>
+          <TouchableOpacity onPress={toggleVoice} style={[s.voicePill, speaking && s.voicePillOn]}>
+            <Text style={[s.voicePillText, speaking && s.voicePillTextOn]}>
+              {speaking ? 'Stop Voice Coach' : 'Voice Coach · BMI Plan'}
+            </Text>
+          </TouchableOpacity>
+          {!!onShowAnother && (
+            <TouchableOpacity onPress={onShowAnother} disabled={busy} style={s.altBtn}>
+              {busy ? <ActivityIndicator size="small" color={C.blue2} /> : <Text style={s.altBtnText}>Show another plan</Text>}
+            </TouchableOpacity>
+          )}
+          {!!onCustomize && (
+            <TouchableOpacity onPress={() => setCustomOpen(true)} style={s.altBtn}>
+              <Text style={s.altBtnText}>Customize</Text>
+            </TouchableOpacity>
+          )}
+        </View>
 
         <View style={s.planCard}>
           <Image source={IMG.planCardBg} resizeMode="cover" style={s.planCardBg} />
@@ -686,6 +740,63 @@ export function PlanReadyScreen({
         </GradientBox>
         <TouchableOpacity onPress={onFinish}><Text style={s.homeLink}>Go to homepage</Text></TouchableOpacity>
       </View>
+
+      <Modal visible={customOpen} transparent animationType="slide" onRequestClose={() => setCustomOpen(false)}>
+        <View style={s.customBackdrop}>
+          <View style={s.customSheet}>
+            <Text style={s.customTitle}>Customize your plan</Text>
+            <Text style={s.customLabel}>Focus area</Text>
+            <View style={s.customPills}>
+              {['Full Body', 'Abs', 'Arm', 'Chest', 'Leg'].map((area) => {
+                const on = editFocus.includes(area);
+                return (
+                  <TouchableOpacity
+                    key={area}
+                    onPress={() => setEditFocus(on ? editFocus.filter((x) => x !== area) : [...editFocus, area])}
+                    style={[s.cPill, on && s.cPillOn]}
+                  >
+                    <Text style={[s.cPillText, on && s.cPillTextOn]}>{area}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={s.customLabel}>Level</Text>
+            <View style={s.customPills}>
+              {['beginner', 'intermediate', 'advanced'].map((lv) => {
+                const on = editLevel === lv;
+                return (
+                  <TouchableOpacity key={lv} onPress={() => setEditLevel(lv)} style={[s.cPill, on && s.cPillOn]}>
+                    <Text style={[s.cPillText, on && s.cPillTextOn]}>{lv.charAt(0).toUpperCase() + lv.slice(1)}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={s.customLabel}>Is there any pain?</Text>
+            <View style={s.customPills}>
+              {['No pain', 'Knee', 'Lower back', 'Shoulder', 'Ankle', 'Wrist'].map((pn) => {
+                const on = editPain.includes(pn);
+                return (
+                  <TouchableOpacity
+                    key={pn}
+                    onPress={() => setEditPain(togglePainSelection(editPain, pn))}
+                    style={[s.cPill, on && s.cPillOn]}
+                  >
+                    <Text style={[s.cPillText, on && s.cPillTextOn]}>{pn}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <View style={s.customActions}>
+              <TouchableOpacity onPress={() => setCustomOpen(false)} style={s.cCancel}>
+                <Text style={s.cCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={applyCustom} style={s.cSave}>
+                <Text style={s.cSaveText}>Rebuild AI Plan</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -818,4 +929,31 @@ const s = StyleSheet.create({
   cta: { height: 56, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 1.2 },
   homeLink: { color: C.blue2, fontSize: 14, textDecorationLine: 'underline', fontWeight: '600' },
+  actionChipRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginBottom: 16 },
+  voicePill: {
+    paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999,
+    backgroundColor: '#EAF0FF', borderWidth: 1, borderColor: '#C8D8FF',
+  },
+  voicePillOn: { backgroundColor: C.blue2, borderColor: C.blue2 },
+  voicePillText: { color: C.blue2, fontSize: 12, fontWeight: '800' },
+  voicePillTextOn: { color: '#fff' },
+  altBtn: {
+    paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999,
+    backgroundColor: '#fff', borderWidth: 1, borderColor: C.border,
+  },
+  altBtnText: { color: C.heading, fontSize: 12, fontWeight: '700' },
+  customBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'flex-end' },
+  customSheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 28 },
+  customTitle: { color: C.heading, fontSize: 18, fontWeight: '800', marginBottom: 8 },
+  customLabel: { color: C.body, fontSize: 12, fontWeight: '800', marginTop: 12, marginBottom: 8, textTransform: 'uppercase' },
+  customPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cPill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: C.border },
+  cPillOn: { backgroundColor: C.blue2, borderColor: C.blue2 },
+  cPillText: { color: C.heading, fontSize: 12, fontWeight: '700' },
+  cPillTextOn: { color: '#fff' },
+  customActions: { flexDirection: 'row', gap: 10, marginTop: 22 },
+  cCancel: { flex: 1, height: 46, borderRadius: 12, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  cCancelText: { color: C.body, fontWeight: '700' },
+  cSave: { flex: 1.5, height: 46, borderRadius: 12, backgroundColor: C.blue2, alignItems: 'center', justifyContent: 'center' },
+  cSaveText: { color: '#fff', fontWeight: '800' },
 });

@@ -216,10 +216,12 @@ export default function AdminScreen() {
     pointsTarget: '5000', discountPercent: '40', proPriceCents: '2999',
     paymentCurrency: 'INR', supportEmail: '', supportAddress: '', supportPhone: '',
     razorpayKeyId: '', razorpayKeySecret: '', latestAppVersion: '', appUpdateUrl: '',
+    groqApiKey: '', groqModel: '',
   });
   // Only non-secret flags come back from the server — secret values never do.
   const [paymentFlags, setPaymentFlags] = useState({
     keyIdConfigured: false, secretConfigured: false, demoMode: false, keyIdPreview: '',
+    groqConfigured: false, groqModel: 'openai/gpt-oss-20b',
   });
   const [accountForm, setAccountForm] = useState({
     email: '', displayName: '', currentPassword: '', newPassword: '',
@@ -285,6 +287,8 @@ export default function AdminScreen() {
               secretConfigured: !!r.data.gateway.secretConfigured,
               demoMode: !!r.data.gateway.demoMode,
               keyIdPreview: String(r.data.gateway.keyIdPreview || ''),
+              groqConfigured: !!r.data.gateway.groqConfigured,
+              groqModel: String(r.data.gateway.groqModel || 'openai/gpt-oss-20b'),
             });
           }
         } catch (err: any) {
@@ -315,12 +319,16 @@ export default function AdminScreen() {
           razorpayKeySecret: '',
           latestAppVersion: String(s.latestAppVersion || ''),
           appUpdateUrl: String(s.appUpdateUrl || ''),
+          groqApiKey: '',
+          groqModel: String(r.data.payment?.groqModel || 'openai/gpt-oss-20b'),
         });
         setPaymentFlags({
           keyIdConfigured: !!r.data.payment?.keyIdConfigured,
           secretConfigured: !!r.data.payment?.secretConfigured,
           demoMode: !!r.data.payment?.demoMode,
           keyIdPreview: String(r.data.payment?.keyIdPreview || ''),
+          groqConfigured: !!r.data.payment?.groqConfigured,
+          groqModel: String(r.data.payment?.groqModel || 'openai/gpt-oss-20b'),
         });
       }
     } catch { /* keep previous state */ }
@@ -796,14 +804,18 @@ export default function AdminScreen() {
       // Blank inputs mean "keep the existing key" — keys are write-only.
       if (settingsForm.razorpayKeyId.trim()) payload.razorpayKeyId = settingsForm.razorpayKeyId.trim();
       if (settingsForm.razorpayKeySecret.trim()) payload.razorpayKeySecret = settingsForm.razorpayKeySecret.trim();
+      if (settingsForm.groqApiKey.trim()) payload.groqApiKey = settingsForm.groqApiKey.trim();
+      if (settingsForm.groqModel.trim()) payload.groqModel = settingsForm.groqModel.trim();
       const r = await adminApi.updateSettings(payload);
       setPaymentFlags({
         keyIdConfigured: !!r.data.payment?.keyIdConfigured,
         secretConfigured: !!r.data.payment?.secretConfigured,
         demoMode: !!r.data.payment?.demoMode,
         keyIdPreview: String(r.data.payment?.keyIdPreview || ''),
+        groqConfigured: !!r.data.payment?.groqConfigured,
+        groqModel: String(r.data.payment?.groqModel || settingsForm.groqModel || 'openai/gpt-oss-20b'),
       });
-      setSettingsForm((f) => ({ ...f, razorpayKeyId: '', razorpayKeySecret: '' }));
+      setSettingsForm((f) => ({ ...f, razorpayKeyId: '', razorpayKeySecret: '', groqApiKey: '' }));
       await refreshConfig();
       notify('Settings saved', 'Rewards, support details and payment gateway updated.', 'Settings saved successfully');
     } catch (err: any) {
@@ -2030,6 +2042,24 @@ export default function AdminScreen() {
                   ? 'Demo key is currently active. Paste your real Razorpay Key ID (rzp_test_... or rzp_live_...) and Secret above and tap SAVE SETTINGS to open the live Razorpay checkout sheet.'
                   : 'Persisted safely on the server. Leave blank to keep the active live Razorpay keys unchanged.'}
               </Text>
+            </View>
+
+            <View style={styles.card}>
+              <StepHeader step="I" title="AI Plan & Groq Engine" icon="star" />
+              <View style={styles.keyStatusRow}>
+                <View style={[styles.keyChip, paymentFlags.groqConfigured && styles.keyChipOn]}>
+                  <Icon name={paymentFlags.groqConfigured ? 'check' : 'info'} size={12}
+                    color={paymentFlags.groqConfigured ? colors.success : colors.primary} />
+                  <Text style={[styles.keyChipText, paymentFlags.groqConfigured && styles.keyChipTextOn]}>
+                    {paymentFlags.groqConfigured ? 'Groq AI connected' : 'Smart offline engine active'}
+                  </Text>
+                </View>
+              </View>
+              <Field label="Groq API key (gsk_... write only)" value={settingsForm.groqApiKey}
+                secure onChange={(v) => setSettingsForm({ ...settingsForm, groqApiKey: v })} />
+              <Field label="Groq model" value={settingsForm.groqModel}
+                onChange={(v) => setSettingsForm({ ...settingsForm, groqModel: v })} />
+              <Text style={styles.animHint}>Leave blank to keep the active key. Stored safely on the server and persisted across restarts.</Text>
             </View>
 
             <View style={styles.card}>

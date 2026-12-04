@@ -7,6 +7,7 @@ import {
   DEFAULT_ANSWERS, type OnboardingAnswers, type StepProps,
 } from '../onboarding/answers';
 import { buildLocalPlan } from '../onboarding/plan';
+import { saveActiveAiPlan } from '../utils/bmiPlan';
 import {
   GenderScreen, FocusAreaScreen, MainGoalsScreen, MotivationScreen, PushupTestScreen,
   BodyConcernsScreen, ActivityLevelScreen, WeeklyGoalScreen, BodyMetricsScreen,
@@ -33,12 +34,27 @@ export default function OnboardingScreen() {
   const [answers, setAnswers] = useState<OnboardingAnswers>(DEFAULT_ANSWERS);
   const [plan, setPlan] = useState<any>(null);
   const [aiDone, setAiDone] = useState(false);
+  const [variation, setVariation] = useState(0);
+  const [altBusy, setAltBusy] = useState(false);
+  const [excludeTitles, setExcludeTitles] = useState<string[]>([]);
   const finishing = useRef(false);
 
-  // A complete plan built from every answer is available immediately, so the
-  // user never sees generic placeholder data while the AI is working.
-  const localPlan = useMemo(() => buildLocalPlan(answers), [answers]);
+  const localPlan = useMemo(() => buildLocalPlan(answers, { variation }), [answers, variation]);
   const shownPlan = plan || localPlan;
+
+  const fetchPlan = async (nextAnswers: OnboardingAnswers, nextVar: number, excludes: string[]) => {
+    setAltBusy(true);
+    try {
+      const res = await aiApi.generate({ ...nextAnswers, variation: nextVar, excludeTitles: excludes });
+      const data = res?.data;
+      if (data?.title && Array.isArray(data.exercises) && data.exercises.length) {
+        setPlan(data);
+        return;
+      }
+    } catch { /* keep on-device variation */ }
+    finally { setAltBusy(false); }
+    setPlan(buildLocalPlan(nextAnswers, { variation: nextVar }));
+  };
 
   // Ask the server for the AI plan. The Groq key stays server-side. If the
   // request fails for any reason, the answer-based local plan remains in use.
@@ -114,11 +130,28 @@ export default function OnboardingScreen() {
           : Math.round((answers.weight / 2.20462) * 10) / 10,
         heightCm: Math.round(answers.heightInches * 2.54),
       });
+      await saveActiveAiPlan(shownPlan);
       // An account is still required before the dashboard opens.
       resetTo('Auth');
     } finally {
       finishing.current = false;
     }
+  };
+
+  const handleShowAnother = () => {
+    const nextVar = variation + 1;
+    const nextExcludes = shownPlan?.title ? [...excludeTitles, shownPlan.title].slice(-6) : excludeTitles;
+    setVariation(nextVar);
+    setExcludeTitles(nextExcludes);
+    fetchPlan(answers, nextVar, nextExcludes);
+  };
+
+  const handleCustomize = (patch: { focusAreas: string[]; pushupLevel: string; concerns: string[] }) => {
+    const nextAnswers = { ...answers, ...patch };
+    const nextVar = variation + 1;
+    setAnswers(nextAnswers);
+    setVariation(nextVar);
+    fetchPlan(nextAnswers, nextVar, []);
   };
 
   const common: StepProps = { answers, set, onNext: next, onBack: back, onSkip: finishAll };
@@ -139,7 +172,18 @@ export default function OnboardingScreen() {
       />
     );
   }
-  if (phase === 'ready') return <PlanReadyScreen plan={shownPlan} answers={answers} onFinish={finishAll} />;
+  if (phase === 'ready') {
+    return (
+      <PlanReadyScreen
+        plan={shownPlan}
+        answers={answers}
+        busy={altBusy}
+        onShowAnother={handleShowAnother}
+        onCustomize={handleCustomize}
+        onFinish={finishAll}
+      />
+    );
+  }
 
   const Screen = STEP_SCREENS[step];
   return <Screen {...common} />;

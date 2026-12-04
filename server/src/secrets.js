@@ -10,6 +10,7 @@ const ENV_PATH = path.resolve(__dirname, '..', '.env');
  */
 const WRITABLE = new Set([
   'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'PAYMENT_CURRENCY',
+  'GROQ_API_KEY', 'GROQ_MODEL',
   'ADMIN_EMAIL', 'ADMIN_DISPLAY_NAME', 'ADMIN_PASSWORD_HASH', 'ADMIN_PASSWORD',
 ]);
 
@@ -66,16 +67,20 @@ function setEnvValues(patch = {}) {
 
 const { configured, gatewayInfo } = require('./gateway');
 
-/** Public, non-sensitive status of the gateway — safe to send to any client. */
+/** Public, non-sensitive status of gateway & AI — safe to send to admin client. */
 function paymentEnv() {
   const info = gatewayInfo();
   const ready = configured();
+  const groqKey = (process.env.GROQ_API_KEY || '').trim();
+  const groqModel = (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim();
   return {
     keyIdConfigured: ready,
     secretConfigured: ready,
     demoMode: info.demoMode,
     keyIdPreview: info.keyIdPreview,
     currency: (process.env.PAYMENT_CURRENCY || 'INR').trim().toUpperCase() || 'INR',
+    groqConfigured: !!groqKey,
+    groqModel,
   };
 }
 

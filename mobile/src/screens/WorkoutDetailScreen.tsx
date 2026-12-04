@@ -24,6 +24,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
   const [workout, setWorkout] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [switchingAlt, setSwitchingAlt] = useState(false);
   const [selectedDay, setSelectedDay] = useState(0);
 
   const load = React.useCallback(async () => {
@@ -91,6 +92,37 @@ export default function WorkoutDetailScreen({ route }: Props) {
       title: workout?.name || detail.plan.name,
       items: dayItems,
     });
+  };
+
+  const customizePlan = () => {
+    const title = workout?.name || detail?.plan?.name || 'Custom Workout';
+    const exIds = Array.from(new Set(dayItems.map((it) => Number(it.exercise_id || 0)).filter(Boolean)));
+    nav.navigate('CustomWorkoutBuilder', {
+      initialName: `${title} (Custom)`,
+      initialExerciseIds: exIds,
+    });
+  };
+
+  const showAnotherPlan = async () => {
+    if (switchingAlt) return;
+    setSwitchingAlt(true);
+    try {
+      const cat = detail?.plan?.category || undefined;
+      const res = await plansApi.list({ category: cat, limit: 60 });
+      const candidates = (res.data?.items || []).filter(
+        (p: any) => p.id !== detail?.plan?.id && p.code !== detail?.plan?.code && (!p.is_pro || user?.is_pro)
+      );
+      if (candidates.length) {
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        nav.replace('WorkoutDetail', { planId: pick.id, planCode: pick.code });
+        return;
+      }
+      nav.navigate('AiPlan', { initialMode: 'ai' });
+    } catch {
+      nav.navigate('AiPlan', { initialMode: 'ai' });
+    } finally {
+      setSwitchingAlt(false);
+    }
   };
 
   if (loading) {
@@ -200,7 +232,19 @@ export default function WorkoutDetailScreen({ route }: Props) {
         {locked ? (
           <Button title="Unlock with PRO" onPress={() => nav.navigate('Pro')} full icon={<Icon name="crown" size={18} color={colors.white} />} />
         ) : (
-          <Button title="Start workout" onPress={start} loading={starting} full icon={<Icon name="play" size={16} color={colors.white} />} />
+          <>
+            <View style={styles.secondaryActions}>
+              <TouchableOpacity onPress={customizePlan} style={styles.secBtn}>
+                <Icon name="filter" size={14} color={colors.primary} />
+                <Text style={styles.secBtnText}>Customize</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={showAnotherPlan} disabled={switchingAlt} style={styles.secBtn}>
+                <Icon name="share" size={14} color={colors.primary} />
+                <Text style={styles.secBtnText}>{switchingAlt ? 'Loading...' : 'Show another plan'}</Text>
+              </TouchableOpacity>
+            </View>
+            <Button title="Start workout" onPress={start} loading={starting} full icon={<Icon name="play" size={16} color={colors.white} />} />
+          </>
         )}
       </View>
     </SafeAreaView>
@@ -254,5 +298,12 @@ const styles = StyleSheet.create({
   thumb: { backgroundColor: '#EAF0FF', borderRadius: 10, overflow: 'hidden' },
   exName: { ...typography.bodyBold, color: colors.text },
   exMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
-  footer: { padding: spacing.lg, backgroundColor: colors.canvas },
+  footer: { padding: spacing.lg, backgroundColor: colors.canvas, gap: 10 },
+  secondaryActions: { flexDirection: 'row', gap: 10 },
+  secBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    height: 40, borderRadius: radius.pill, backgroundColor: colors.white,
+    borderWidth: 1, borderColor: '#C8D8FF',
+  },
+  secBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
 });

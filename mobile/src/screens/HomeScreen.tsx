@@ -324,6 +324,28 @@ export default function HomeScreen() {
             </View>
           </Pressable>
 
+          {/* Smart AI Coach · Pain Check · BMI Plan + Voice */}
+          <View style={styles.coachCard}>
+            <View style={styles.coachHead}>
+              <View style={styles.coachIcon}><Icon name="star" size={16} color={colors.white} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.coachKicker}>AI &amp; BMI COACH</Text>
+                <Text style={styles.coachTitle}>Pain-safe workouts + Voice plan</Text>
+              </View>
+            </View>
+            <View style={styles.coachBtns}>
+              <TouchableOpacity style={styles.coachBtn} onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
+                <Text style={styles.coachBtnText}>AI Plan</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.coachBtn} onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}>
+                <Text style={styles.coachBtnText}>Any Pain?</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.coachBtn, styles.coachBtnPrimary]} onPress={() => nav.navigate('AiPlan', { initialMode: 'bmi', autoSpeak: true })}>
+                <Text style={[styles.coachBtnText, { color: colors.white }]}>BMI + Voice</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           {/* stats - light, no heavy boxes */}
           <View style={styles.stats}>
             <Stat icon="check" value={String(dashboard?.totals?.sessions || 0)} label="Workouts" />
@@ -558,6 +580,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white, borderRadius: radius.sm,
     paddingHorizontal: 8, paddingVertical: 4,
   },
+  coachCard: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md,
+    backgroundColor: colors.white, borderRadius: radius.xl,
+    padding: spacing.md, borderWidth: 1, borderColor: '#D6E4FF', ...shadows.card,
+  },
+  coachHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  coachIcon: {
+    width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primary,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  coachKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1 },
+  coachTitle: { ...typography.bodyBold, color: colors.text, marginTop: 1 },
+  coachBtns: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  coachBtn: {
+    flex: 1, height: 36, borderRadius: radius.pill, backgroundColor: '#EAF0FF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  coachBtnPrimary: { backgroundColor: colors.primary },
+  coachBtnText: { fontSize: 12, fontWeight: '800', color: colors.primary },
   quoteRefreshText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
   quoteText: { ...typography.body, color: colors.text, fontStyle: 'italic', lineHeight: 20 },
 

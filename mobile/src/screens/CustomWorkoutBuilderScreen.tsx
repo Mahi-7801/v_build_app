@@ -5,7 +5,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from '../components/Icon';
@@ -29,9 +29,11 @@ const LEVEL_NAMES: Record<number, string> = { 1: 'Beginner', 2: 'Intermediate', 
 
 export default function CustomWorkoutBuilderScreen() {
   const nav = useNavigation<any>();
+  const route = useRoute<any>();
+  const prefill = (route.params || {}) as { initialName?: string; initialExerciseIds?: number[] };
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loading, setLoading] = useState(true);
-  const [workoutName, setWorkoutName] = useState('');
+  const [workoutName, setWorkoutName] = useState(prefill.initialName || '');
   const [savedWorkouts, setSavedWorkouts] = useState<SavedCustomWorkout[]>([]);
   const [filters, setFilters] = useState<Record<FilterKey, string>>({
     FocusArea: 'All Areas',
@@ -39,18 +41,26 @@ export default function CustomWorkoutBuilderScreen() {
     Equipment: 'All Equipment',
   });
   const [openFilter, setOpenFilter] = useState<FilterKey | null>(null);
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectedIds, setSelectedIds] = useState<number[]>(
+    Array.isArray(prefill.initialExerciseIds) ? prefill.initialExerciseIds.filter(Boolean) : []
+  );
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const [exRes, rawSaved] = await Promise.all([
-          exercisesApi.list({ limit: 150 }).catch(() => ({ data: { items: [] } })),
+          exercisesApi.list({ limit: 200 }).catch(() => ({ data: { items: [] } })),
           AsyncStorage.getItem(CUSTOM_WORKOUTS_KEY),
         ]);
         if (!active) return;
-        setExercises(exRes.data?.items || []);
+        const loaded: Exercise[] = exRes.data?.items || [];
+        setExercises(loaded);
+        if (Array.isArray(prefill.initialExerciseIds) && prefill.initialExerciseIds.length) {
+          const valid = new Set(loaded.map((e) => Number(e.id)));
+          const filteredIds = prefill.initialExerciseIds.filter((id) => valid.has(Number(id)));
+          if (filteredIds.length) setSelectedIds(filteredIds);
+        }
         if (rawSaved) {
           try { setSavedWorkouts(JSON.parse(rawSaved)); } catch { setSavedWorkouts([]); }
         }

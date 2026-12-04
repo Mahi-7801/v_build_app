@@ -45,6 +45,12 @@ async function loadSettings() {
     if (m.payment_currency) {
       process.env.PAYMENT_CURRENCY = String(m.payment_currency).trim().toUpperCase();
     }
+    if (m.groq_api_key) {
+      process.env.GROQ_API_KEY = String(m.groq_api_key).trim();
+    }
+    if (m.groq_model) {
+      process.env.GROQ_MODEL = String(m.groq_model).trim();
+    }
   } catch {
     /* keep defaults if the table is not migrated yet */
   }

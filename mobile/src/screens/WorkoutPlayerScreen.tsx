@@ -23,7 +23,7 @@ type Phase = 'countdown' | 'exercise' | 'rest' | 'done';
 
 export default function WorkoutPlayerScreen({ route }: Props) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { planId, title, items } = route.params || {};
+  const { planId, title, items, voiceBrief } = route.params || {};
   const { settings, lang } = useAppStore();
 
   const [index, setIndex] = useState(0);
@@ -73,7 +73,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
       return;
     }
     try {
-      setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+      setAudioModeAsync({ playsInSilentMode: true }).catch(() => { });
       ref.current?.remove?.();
       const player = createAudioPlayer(url);
       let fellBack = false;
@@ -93,8 +93,8 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   // Keep the screen awake while a workout is active (Settings -> Keep screen on).
   useEffect(() => {
     if (settings?.keep_screen_on === false) return;
-    KeepAwake.activateKeepAwakeAsync('homeworkout-player').catch(() => {});
-    return () => { KeepAwake.deactivateKeepAwake('homeworkout-player').catch(() => {}); };
+    KeepAwake.activateKeepAwakeAsync('homeworkout-player').catch(() => { });
+    return () => { KeepAwake.deactivateKeepAwake('homeworkout-player').catch(() => { }); };
   }, [settings?.keep_screen_on]);
 
   useEffect(() => () => {
@@ -216,7 +216,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
       title,
       plannedDurationSec: planned,
       exercisesTotal: items?.length || 0,
-    }).then((r) => setSessionId(r.data.session?.id || null)).catch(() => {});
+    }).then((r) => setSessionId(r.data.session?.id || null)).catch(() => { });
   }, [planId, title, items]);
 
   // pulse animation for the active exercise
@@ -243,7 +243,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
         durationSec: elapsed,
         totalCalories: calories,
         exercisesDone: items?.length || 0,
-      }).catch(() => {});
+      }).catch(() => { });
     }
     nav.replace('Result', {
       durationSec: elapsed,
@@ -285,7 +285,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
               reps: 0,
               calories: 0.12 * exerciseSec,
               skipped: false,
-            }).catch(() => {});
+            }).catch(() => { });
           }
           const hasNext = index + 1 < (items?.length || 0);
           if (!hasNext) {
@@ -340,7 +340,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   const displayTime = Math.max(0, remaining);
   const label = phase === 'countdown' ? String(displayTime)
     : phase === 'rest' ? `0:${String(displayTime).padStart(2, '0')}`
-    : `${Math.floor(displayTime / 60)}:${String(displayTime % 60).padStart(2, '0')}`;
+      : `${Math.floor(displayTime / 60)}:${String(displayTime % 60).padStart(2, '0')}`;
 
   const sublabel = phase === 'countdown' ? 'GET READY' : phase === 'rest' ? 'REST' : 'EXERCISE';
   const nextItem = items?.[index + 1];
@@ -368,6 +368,12 @@ export default function WorkoutPlayerScreen({ route }: Props) {
           <View key={i} style={[styles.dot, i === index && styles.dotActive, i < index && styles.dotDone]} />
         ))}
       </View>
+      {!!voiceBrief && (
+        <TouchableOpacity onPress={() => speak(voiceBrief)} style={styles.voiceTipPill}>
+          <Icon name="bell" size={12} color={colors.primary} />
+          <Text style={styles.voiceTipText}>Tap to hear BMI &amp; Pain Coach Tip</Text>
+        </TouchableOpacity>
+      )}
 
       <Animated.View style={[styles.center, { transform: [{ scale }] }]}>
         <View style={[
@@ -476,6 +482,11 @@ const styles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
   dotActive: { width: 18, backgroundColor: colors.primary },
   dotDone: { backgroundColor: colors.primaryLight },
+  voiceTipPill: {
+    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5, marginTop: 10,
+  },
+  voiceTipText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
   phasePill: {
     borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 6,
     marginBottom: spacing.md,

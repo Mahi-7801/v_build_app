@@ -314,6 +314,15 @@ export default function WorkoutListScreen() {
           ))}
         </View>
 
+        <TouchableOpacity style={styles.aiBanner} onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
+          <View style={styles.aiBannerIcon}><Icon name="star" size={16} color={colors.white} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.aiBannerTitle}>AI Plan · BMI + Voice · Pain Check</Text>
+            <Text style={styles.aiBannerSub}>Customize exercises or show another plan anytime</Text>
+          </View>
+          <Icon name="chevron" size={16} color={colors.primary} />
+        </TouchableOpacity>
+
         <View style={styles.hero}>
           <View style={styles.heroText}>
             <Text style={styles.heroTitle}>Train anywhere</Text>
@@ -596,6 +605,18 @@ const styles = StyleSheet.create({
     paddingVertical: 12, paddingHorizontal: 4, minHeight: 74, ...shadows.card,
   },
   quickLabel: { ...typography.tiny, color: colors.text, fontWeight: '800', textAlign: 'center' },
+  aiBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    marginHorizontal: spacing.lg, marginTop: spacing.md,
+    backgroundColor: '#EAF0FF', borderRadius: radius.lg, borderWidth: 1, borderColor: '#C8D8FF',
+    padding: spacing.md,
+  },
+  aiBannerIcon: {
+    width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primary,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  aiBannerTitle: { ...typography.caption, color: colors.text, fontWeight: '900' },
+  aiBannerSub: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
 
   recoSection: { paddingHorizontal: spacing.lg, marginTop: spacing.lg },
   carousel: { paddingHorizontal: 0, paddingTop: 2, paddingBottom: 6 },
