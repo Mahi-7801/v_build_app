@@ -18,6 +18,10 @@ import { historyApi, resolveAssetUrl } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { pointsForSession } from '../points';
 import { recordTodayWorkoutCompletion, syncDailyAiCoach } from '../utils/dailyCoachSync';
+import { normalizePainList } from '../utils/bmiPlan';
+import {
+  MUSIC_TRACKS, loadMusicPrefs, resolveMusicTrack, saveMusicPrefs, type MusicTrackId,
+} from '../utils/workoutMusic';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 type Phase = 'countdown' | 'exercise' | 'rest' | 'done';
@@ -25,7 +29,7 @@ type Phase = 'countdown' | 'exercise' | 'rest' | 'done';
 export default function WorkoutPlayerScreen({ route }: Props) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { planId, title, items, voiceBrief } = route.params || {};
-  const { settings, lang } = useAppStore();
+  const { profile, settings, lang } = useAppStore();
 
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('countdown');
@@ -40,6 +44,11 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   const skippedRef = useRef(new Set<number>());
   const audioRef = useRef<AudioPlayer | null>(null);
   const sfxRef = useRef<AudioPlayer | null>(null);
+  const musicRef = useRef<AudioPlayer | null>(null);
+  const musicTrackLoadedIdRef = useRef<string>('');
+  const duckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [musicChoice, setMusicChoice] = useState<MusicTrackId>('auto');
+  const [musicVol, setMusicVol] = useState<number>(0.35);
   const playedAudioKeyRef = useRef<string>('');
   const playedCountdownRef = useRef<string>('');
   const playedHalfwayRef = useRef<string>('');
@@ -55,18 +64,41 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   const resolvedAudioUrl = resolveAssetUrl(current?.audio_url);
   const speechLang = lang === 'te' ? 'te-IN' : String(lang || 'en').replace('_', '-');
 
-  /** Speak coaching cues using the user's voice + rate settings. */
+  const activePains = normalizePainList(profile.concerns);
+  const activeMusicTrack = settings?.sound_enabled === false && musicChoice === 'auto'
+    ? null
+    : resolveMusicTrack(musicChoice, `${title || ''} ${(items || []).map((x: any) => x.name).join(' ')}`);
+
+  const duckMusicTemporarily = useCallback((ms = 2400) => {
+    try {
+      if (musicRef.current) {
+        musicRef.current.volume = Math.max(0.06, musicVol * 0.28);
+      }
+      if (duckTimerRef.current) clearTimeout(duckTimerRef.current);
+      duckTimerRef.current = setTimeout(() => {
+        try {
+          if (musicRef.current) musicRef.current.volume = musicVol;
+        } catch { /* ignore */ }
+      }, ms);
+    } catch { /* ignore */ }
+  }, [musicVol]);
+
+  /** Speak coaching cues using the user's voice + rate settings (with music ducking). */
   const speak = useCallback((text: string) => {
     if (!voiceOn || !text) return;
     try {
+      duckMusicTemporarily(2600);
       Speech.stop();
       Speech.speak(text, {
         language: speechLang,
         rate: Math.max(0.5, Math.min(2, Number(settings?.voice_rate || 100) / 100)),
         pitch: 1,
+        onDone: () => {
+          try { if (musicRef.current) musicRef.current.volume = musicVol; } catch { /* ignore */ }
+        },
       });
     } catch { /* speech unavailable on this device */ }
-  }, [voiceOn, speechLang, settings?.voice_rate]);
+  }, [voiceOn, speechLang, settings?.voice_rate, duckMusicTemporarily, musicVol]);
 
   const playClip = useCallback((ref: React.MutableRefObject<AudioPlayer | null>, urlPath: string | null, fallbackText?: string) => {
     const url = resolveAssetUrl(urlPath);
@@ -76,6 +108,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
     }
     try {
       setAudioModeAsync({ playsInSilentMode: true }).catch(() => { });
+      if (ref === audioRef) duckMusicTemporarily(2200);
       ref.current?.remove?.();
       const player = createAudioPlayer(url);
       let fellBack = false;
@@ -90,7 +123,36 @@ export default function WorkoutPlayerScreen({ route }: Props) {
     } catch {
       if (fallbackText) speak(fallbackText);
     }
-  }, [speak]);
+  }, [speak, duckMusicTemporarily]);
+
+  useEffect(() => {
+    loadMusicPrefs().then((prefs) => {
+      setMusicChoice(settings?.sound_enabled === false ? 'off' : prefs.track);
+      setMusicVol(prefs.volume);
+    }).catch(() => {});
+  }, [settings?.sound_enabled]);
+
+  useEffect(() => {
+    const shouldPlay = running && !paused && !finished && !!activeMusicTrack;
+    if (!shouldPlay || !activeMusicTrack) {
+      try { musicRef.current?.pause?.(); } catch { /* ignore */ }
+      return;
+    }
+    try {
+      setAudioModeAsync({ playsInSilentMode: true }).catch(() => { });
+      if (!musicRef.current || musicTrackLoadedIdRef.current !== activeMusicTrack.id) {
+        musicRef.current?.remove?.();
+        const player = createAudioPlayer(activeMusicTrack.asset);
+        player.loop = true;
+        player.volume = musicVol;
+        musicRef.current = player;
+        musicTrackLoadedIdRef.current = activeMusicTrack.id;
+      } else {
+        musicRef.current.volume = musicVol;
+      }
+      musicRef.current.play();
+    } catch { /* ignore */ }
+  }, [running, paused, finished, activeMusicTrack, musicVol]);
 
   // Keep the screen awake while a workout is active (Settings -> Keep screen on).
   useEffect(() => {
@@ -100,16 +162,19 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   }, [settings?.keep_screen_on]);
 
   useEffect(() => () => {
+    if (duckTimerRef.current) clearTimeout(duckTimerRef.current);
     try { Speech.stop(); } catch { /* ignore */ }
     try { audioRef.current?.remove?.(); } catch { /* ignore */ }
     try { sfxRef.current?.remove?.(); } catch { /* ignore */ }
+    try { musicRef.current?.remove?.(); } catch { /* ignore */ }
   }, []);
 
-  // Pause active voice/SFX playback immediately if the workout pauses.
+  // Pause active voice/SFX/music playback immediately if the workout pauses.
   useEffect(() => {
     if (!running || paused) {
       try { audioRef.current?.pause?.(); } catch { /* ignore */ }
       try { sfxRef.current?.pause?.(); } catch { /* ignore */ }
+      try { musicRef.current?.pause?.(); } catch { /* ignore */ }
     }
   }, [running, paused]);
 
@@ -192,8 +257,12 @@ export default function WorkoutPlayerScreen({ route }: Props) {
         if (playedHalfwayRef.current !== key) {
           playedHalfwayRef.current = key;
           const nextName = items?.[index + 1]?.name;
-          if (nextName) speak(`Next: ${nextName}`);
-          else playClip(audioRef, '/api/assets/audio/sys_next_up.mp3', 'Get ready for the next exercise');
+          if (nextName) {
+            const painCue = activePains.length
+              ? `. Keep form controlled to protect your ${activePains[0].toLowerCase()}`
+              : '';
+            speak(`Next: ${nextName}${painCue}`);
+          } else playClip(audioRef, '/api/assets/audio/sys_next_up.mp3', 'Get ready for the next exercise');
         }
       }
       if (restSec >= 5 && remaining >= 1 && remaining <= 3) {
@@ -470,6 +539,20 @@ export default function WorkoutPlayerScreen({ route }: Props) {
           <Icon name="bell" size={12} color={voiceOn ? colors.primary : colors.textMuted} />
           <Text style={[styles.statusText, voiceOn && styles.statusOn]}>Voice {voiceOn ? 'ON' : 'OFF'}</Text>
         </View>
+        <TouchableOpacity
+          onPress={() => {
+            const order: MusicTrackId[] = ['auto', 'power', 'flow', 'calm', 'off'];
+            const next = order[(order.indexOf(musicChoice) + 1) % order.length];
+            setMusicChoice(next);
+            saveMusicPrefs({ track: next }).catch(() => {});
+          }}
+          style={styles.statusChip}
+        >
+          <Icon name="play" size={12} color={activeMusicTrack ? colors.primary : colors.textMuted} />
+          <Text style={[styles.statusText, !!activeMusicTrack && styles.statusOn]}>
+            {activeMusicTrack ? `Music: ${activeMusicTrack.label}` : 'Music: OFF'}
+          </Text>
+        </TouchableOpacity>
         <View style={styles.statusChip}>
           <Icon name="star" size={12} color={settings?.keep_screen_on === false ? colors.textMuted : colors.primary} />
           <Text style={[styles.statusText, settings?.keep_screen_on !== false && styles.statusOn]}>

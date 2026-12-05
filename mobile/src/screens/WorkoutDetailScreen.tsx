@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,6 +12,8 @@ import { Icon } from '../components/Icon';
 import { ExerciseArt } from '../components/ExerciseArt';
 import { plansApi, exploreApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
+import { computeBmiProfile, normalizePainList } from '../utils/bmiPlan';
+import { findConflictingExercises, replaceConflictingExercises } from '../utils/healthFilter';
 import type { PlanDetail } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutDetail'>;
@@ -19,13 +21,20 @@ type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutDetail'>;
 export default function WorkoutDetailScreen({ route }: Props) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { workoutId, planCode, planId } = route.params || {};
-  const { user, lang } = useAppStore();
+  const { user, profile, settings, lang } = useAppStore();
   const [detail, setDetail] = useState<PlanDetail | null>(null);
   const [workout, setWorkout] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [switchingAlt, setSwitchingAlt] = useState(false);
   const [selectedDay, setSelectedDay] = useState(0);
+  const [painSafeMode, setPainSafeMode] = useState(false);
+
+  const bmiProfile = useMemo(
+    () => computeBmiProfile(profile.weightKg || settings.weight_kg, profile.heightCm || settings.height_cm),
+    [profile.weightKg, settings.weight_kg, profile.heightCm, settings.height_cm],
+  );
+  const activePains = useMemo(() => normalizePainList(profile.concerns), [profile.concerns]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -90,13 +99,13 @@ export default function WorkoutDetailScreen({ route }: Props) {
       planId: detail.plan.id,
       planCode: detail.plan.code,
       title: workout?.name || detail.plan.name,
-      items: dayItems,
+      items: displayedItems,
     });
   };
 
   const customizePlan = () => {
     const title = workout?.name || detail?.plan?.name || 'Custom Workout';
-    const exIds = Array.from(new Set(dayItems.map((it) => Number(it.exercise_id || 0)).filter(Boolean)));
+    const exIds = Array.from(new Set(displayedItems.map((it) => Number(it.exercise_id || 0)).filter(Boolean)));
     nav.navigate('CustomWorkoutBuilder', {
       initialName: `${title} (Custom)`,
       initialExerciseIds: exIds,
@@ -135,8 +144,13 @@ export default function WorkoutDetailScreen({ route }: Props) {
   // Multi-day plans (e.g. 7__4_beginner has 28 days) must be played one day at a time.
   const activeDay = days[selectedDay];
   const dayItems = activeDay ? allItems.filter((i) => i.day_id === activeDay.id) : allItems;
+  const conflicts = findConflictingExercises(dayItems, profile.concerns, bmiProfile.category);
+  const conflictIdSet = new Set(conflicts.map((c: any) => String(c.id ?? c.name)));
+  const displayedItems = painSafeMode && conflicts.length
+    ? replaceConflictingExercises(dayItems, profile.concerns, bmiProfile.category)
+    : dayItems;
   const minutes = Math.round((activeDay
-    ? dayItems.reduce((a, i) => a + i.time_sec + i.rest_sec, 0)
+    ? displayedItems.reduce((a, i) => a + i.time_sec + i.rest_sec, 0)
     : (plan?.duration_sec || workout?.durationSec || 0)) / 60);
   const locked = ((workout?.lock === '1_1') || !!plan?.is_pro) && !user?.is_pro;
 
@@ -170,7 +184,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <ExerciseArt actionId={dayItems[0]?.action_id} uri={dayItems[0]?.lottie_path} size={170} />
+          <ExerciseArt actionId={displayedItems[0]?.action_id} uri={displayedItems[0]?.lottie_path} size={170} />
           {locked && (
             <View style={styles.proBadge}><Icon name="crown" size={13} color={colors.white} /><Text style={styles.proText}>PRO</Text></View>
           )}
@@ -181,9 +195,34 @@ export default function WorkoutDetailScreen({ route }: Props) {
 
         <View style={styles.facts}>
           <Fact icon="clock" value={`${minutes || workout?.minutes || 7} min`} label="Duration" />
-          <Fact icon="dumbbell" value={String(dayItems.length || plan?.total_exercises || 0)} label="Exercises" />
+          <Fact icon="dumbbell" value={String(displayedItems.length || plan?.total_exercises || 0)} label="Exercises" />
           <Fact icon="flame" value={String(plan?.level || workout?.level || 1)} label="Level" />
         </View>
+
+        {conflicts.length > 0 && (
+          <View style={[styles.safetyBanner, painSafeMode && styles.safetyBannerSafe]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.safetyTitle, painSafeMode && { color: '#117A45' }]}>
+                {painSafeMode
+                  ? `Pain-Safe Active · ${conflicts.length} move${conflicts.length > 1 ? 's' : ''} adapted`
+                  : `${conflicts.length} exercise${conflicts.length > 1 ? 's' : ''} may strain ${activePains.length ? activePains.join('/') : 'your BMI profile'}`}
+              </Text>
+              <Text style={styles.safetySub}>
+                {painSafeMode
+                  ? 'Conflicting moves have been replaced with low-impact alternatives.'
+                  : 'Tap Make Pain-Safe to swap risky exercises automatically.'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setPainSafeMode((v) => !v)}
+              style={[styles.safetyBtn, painSafeMode && styles.safetyBtnOn]}
+            >
+              <Text style={[styles.safetyBtnText, painSafeMode && { color: colors.white }]}>
+                {painSafeMode ? 'Original' : 'Make Pain-Safe'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {days.length > 1 && (
           <View style={styles.dayPicker}>
@@ -202,28 +241,36 @@ export default function WorkoutDetailScreen({ route }: Props) {
           </View>
         )}
 
-        {!!dayItems.length && (
+        {!!displayedItems.length && (
           <View style={styles.exerciseList}>
             <Text style={styles.sectionTitle}>Exercises {days.length > 1 ? `· Day ${activeDay?.day_index}` : ''}</Text>
-            {dayItems.map((it, i) => (
-              <TouchableOpacity
-                key={it.id}
-                style={styles.exerciseRow}
-                onPress={() => nav.navigate('ExerciseDetail', {
-                  exerciseId: it.exercise_id || undefined,
-                  actionId: it.action_id,
-                  name: it.name || undefined,
-                })}
-              >
-                <View style={styles.num}><Text style={styles.numText}>{i + 1}</Text></View>
-                <ExerciseArt actionId={it.action_id} uri={it.lottie_path} size={42} glyph="◉" style={styles.thumb} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.exName}>{it.name || it.slug || `Exercise ${it.action_id}`}</Text>
-                  <Text style={styles.exMeta}>{it.time_sec}s · {it.rest_sec}s rest</Text>
-                </View>
-                <Icon name="chevron" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            ))}
+            {displayedItems.map((it, i) => {
+              const orig = dayItems[i];
+              const isConflictOrig = !painSafeMode && conflictIdSet.has(String(it.id ?? it.name));
+              const wasSwapped = painSafeMode && orig && orig.name !== it.name;
+              return (
+                <TouchableOpacity
+                  key={`${it.id || i}-${it.name}`}
+                  style={styles.exerciseRow}
+                  onPress={() => nav.navigate('ExerciseDetail', {
+                    exerciseId: it.exercise_id || undefined,
+                    actionId: it.action_id,
+                    name: it.name || undefined,
+                  })}
+                >
+                  <View style={styles.num}><Text style={styles.numText}>{i + 1}</Text></View>
+                  <ExerciseArt actionId={it.action_id} uri={it.lottie_path} size={42} glyph="◉" style={styles.thumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.exName}>{it.name || it.slug || `Exercise ${it.action_id}`}</Text>
+                    <Text style={styles.exMeta}>
+                      {it.time_sec}s · {it.rest_sec}s rest
+                      {isConflictOrig ? ' · Caution for joint/BMI' : wasSwapped ? ` · Safe swap for ${orig.name}` : ''}
+                    </Text>
+                  </View>
+                  <Icon name="chevron" size={16} color={colors.textMuted} />
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
       </ScrollView>
@@ -306,4 +353,17 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#C8D8FF',
   },
   secBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  safetyBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: spacing.md,
+    backgroundColor: '#FFF7ED', borderRadius: radius.lg, padding: spacing.md,
+    borderWidth: 1, borderColor: '#FDBA74',
+  },
+  safetyBannerSafe: { backgroundColor: '#EDFDF3', borderColor: '#86EFAC' },
+  safetyTitle: { fontSize: 12, fontWeight: '900', color: '#C2410C' },
+  safetySub: { fontSize: 11, color: colors.textSecondary, marginTop: 2, lineHeight: 16 },
+  safetyBtn: {
+    backgroundColor: '#EA580C', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  safetyBtnOn: { backgroundColor: '#117A45' },
+  safetyBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
 });

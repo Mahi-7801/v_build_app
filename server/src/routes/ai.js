@@ -183,6 +183,24 @@ function computePerformanceProgression(perfInput = {}, bmiInfo = {}, pains = [])
   const targetRestSec = Math.max(10, baseRestSec + restDeltaSec);
   const baseSets = Number(bmiInfo.sets || 3);
   const targetSets = Math.min(5, Math.max(2, baseSets + setsBonus));
+  const painSeverity = perfInput.painSeverity === 'moderate' ? 'moderate' : 'mild';
+  const severityRestAdd = pains.length > 0 && painSeverity === 'moderate' ? 5 : 0;
+  const finalTimeSec = pains.length > 0 && painSeverity === 'moderate' ? Math.max(20, targetTimeSec - 5) : targetTimeSec;
+  const finalRestSec = Math.min(35, targetRestSec + severityRestAdd);
+  const finalSets = pains.length > 0 && painSeverity === 'moderate' ? String(Math.max(2, targetSets - 1)) : String(targetSets);
+
+  const milestone7Day = {
+    unlocked: activeDays >= 7 || streakDays >= 7,
+    milestoneUnlocked: activeDays >= 7 || streakDays >= 7,
+    daysDone: activeDays,
+    targetDays: 7,
+    badge: activeDays >= 7 ? '7-DAY COMPLETE · WEEK 2 LEVEL-UP' : `${Math.min(7, activeDays)}/7 DAYS COMPLETED`,
+    motivationQuote: activeDays >= 7
+      ? `7 Days Completed! ${sessions7d} workout sessions done — your body is stronger and ready for Week 2 progression.`
+      : activeDays >= 3
+        ? `Day ${dayNumber} Momentum! Keep showing up to unlock your 7-Day Week 2 Recommendation.`
+        : 'Every rep builds your foundation. Finish 7 days to unlock your Level-Up Plan!',
+  };
 
   const score = sessions7d === 0 && activeDays === 0
     ? 65
@@ -228,9 +246,11 @@ function computePerformanceProgression(perfInput = {}, bmiInfo = {}, pains = [])
     repBonus,
     setsBonus,
     restDeltaSec,
-    targetTimeSec,
-    targetRestSec,
-    targetSets: String(targetSets),
+    targetTimeSec: finalTimeSec,
+    targetRestSec: finalRestSec,
+    targetSets: finalSets,
+    painSeverity,
+    milestone7Day,
     dailyLog: timeline,
   };
 }
@@ -264,6 +284,10 @@ function buildVoiceSummary({
   const parts = [];
   if (slot === 'morning') {
     parts.push('Good morning!');
+  } else if (slot === 'midday') {
+    parts.push('Quick midday reset!');
+  } else if (slot === 'bedtime') {
+    parts.push('Time to unwind before rest.');
   } else if (slot === 'evening') {
     if (completedToday > 0) {
       parts.push(`Good evening! You completed ${completedToday} workout${completedToday > 1 ? 's' : ''} and burned ${Math.round(todayCalories)} calories today, so tonight shifts to targeted recovery and control.`);
@@ -364,8 +388,14 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'dail
     const aArea = areaRegex && areaRegex.test(aText) ? 2 : 0;
     const bArea = areaRegex && areaRegex.test(bText) ? 2 : 0;
     const morningRx = /warm|stretch|bridge|plank|arm circle|jack|squat|cat cow/i;
+    const middayRx = /stretch|wall|crunch|arm circle|cat cow|child|plank/i;
     const eveningRx = /stretch|pose|cobra|bridge|plank|crunch|wall sit|calf|quad|shoulder/i;
-    const slotRx = slot === 'morning' ? morningRx : slot === 'evening' ? eveningRx : null;
+    const bedtimeRx = /stretch|pose|child|cobra|cat cow|lumbar|quad|calf|butterfly/i;
+    const slotRx = slot === 'morning' ? morningRx
+      : slot === 'midday' ? middayRx
+      : slot === 'bedtime' ? bedtimeRx
+      : slot === 'evening' ? eveningRx
+      : null;
     const aSlot = slotRx && slotRx.test(aText) ? 2 : 0;
     const bSlot = slotRx && slotRx.test(bText) ? 2 : 0;
     return (bPref + bArea + bSlot) - (aPref + aArea + aSlot) || Number(a.level || 1) - Number(b.level || 1);
@@ -403,7 +433,8 @@ function toPlayableExercise(row, fallbackName, i, bmiInfo, pains, customNote, pe
 
 /** Deterministic, BMI + pain + progression + slot + variation-aware plan builder using real DB exercises. */
 function fallbackPlan(a, exRows = []) {
-  const slot = a.slot === 'morning' || a.slot === 'evening' ? a.slot : 'daily';
+  const validSlots = ['morning', 'midday', 'evening', 'bedtime', 'daily'];
+  const slot = validSlots.includes(a.slot) ? a.slot : 'daily';
   const completedToday = Math.max(0, Number(a.completedToday || 0));
   const todayCalories = Math.max(0, Number(a.todayCalories || 0));
   const level = String(a.pushupLevel || a.level || 'beginner').toLowerCase();
@@ -417,6 +448,7 @@ function fallbackPlan(a, exRows = []) {
       todayCalories,
       localDate: a.localDate,
       effort: a.effort || a.performanceInput?.effort,
+      painSeverity: a.painSeverity || a.performanceInput?.painSeverity,
     },
     bmiInfo,
     pains
@@ -429,15 +461,19 @@ function fallbackPlan(a, exRows = []) {
   const variation = Math.max(0, Number(a.variation || 0));
   const rawAreas = a.focusAreas?.length ? [...a.focusAreas] : ['Full Body'];
   const allFocusPool = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'];
-  const areas = slot === 'evening' && completedToday > 0 && !a.lockFocus
-    ? ['Stretch', 'Abs']
-    : variation > 0 && rawAreas.length === 1 && !a.lockFocus
-      ? [rawAreas[0], allFocusPool[(allFocusPool.indexOf(rawAreas[0]) + variation) % allFocusPool.length]]
-      : rawAreas;
+  const areas = slot === 'bedtime' && !a.lockFocus
+    ? ['Stretch']
+    : slot === 'midday' && !a.lockFocus
+      ? ['Stretch', 'Abs']
+      : slot === 'evening' && completedToday > 0 && !a.lockFocus
+        ? ['Stretch', 'Abs']
+        : variation > 0 && rawAreas.length === 1 && !a.lockFocus
+          ? [rawAreas[0], allFocusPool[(allFocusPool.indexOf(rawAreas[0]) + variation) % allFocusPool.length]]
+          : rawAreas;
 
   const durationMin = Number(a.durationMin)
-    || (slot === 'evening' && completedToday > 0 ? 10 : levelNum === 3 ? 20 : levelNum === 2 ? 15 : 10);
-  const count = Math.min(9, Math.max(5, Math.round(durationMin / 2)));
+    || (slot === 'bedtime' ? 8 : slot === 'midday' ? 7 : slot === 'evening' && completedToday > 0 ? 10 : levelNum === 3 ? 20 : levelNum === 2 ? 15 : 10);
+  const count = Math.min(9, Math.max(3, Math.round(durationMin / 2.2)));
 
   const staticPool = [
     { name: 'BUTT BRIDGE', action_id: 48, primary_muscle: 'Legs' },
@@ -469,9 +505,13 @@ function fallbackPlan(a, exRows = []) {
 
   const slotPrefix = slot === 'morning'
     ? 'MORNING '
-    : slot === 'evening'
-      ? (completedToday > 0 ? 'EVENING RECOVERY ' : 'EVENING ')
-      : '';
+    : slot === 'midday'
+      ? 'MIDDAY RESET '
+      : slot === 'bedtime'
+        ? 'BEDTIME RELIEF '
+        : slot === 'evening'
+          ? (completedToday > 0 ? 'EVENING RECOVERY ' : 'EVENING ')
+          : '';
   const variantPrefix = variation > 0 ? ['CUSTOM ', 'ALTERNATIVE ', 'FRESH ', 'BALANCED '][variation % 4] : '';
   const painTag = pains.length ? ` · ${pains[0].label.toUpperCase()} SAFE` : '';
   const bmiTag = bmiInfo.bmi > 0 ? ` (${bmiInfo.bmiCategory})` : '';
@@ -501,6 +541,7 @@ function fallbackPlan(a, exRows = []) {
       : 'No pain restrictions active — standard joint-friendly pacing applied.',
     painReport: buildPainReport(pains, exercises),
     performance: perf,
+    milestone7Day: perf.milestone7Day,
     voiceSummary,
     notificationTitle,
     notificationBody,
@@ -513,10 +554,21 @@ function fallbackPlan(a, exRows = []) {
       { label: 'BMI Focus', value: bmiInfo.bmi > 0 ? `${bmiInfo.bmi} · ${bmiInfo.bmiCategory}` : 'No Equipment' },
     ],
     exercises,
-    weeklySchedule: Array.from({ length: days }, (_, i) => ({
-      day: dayNames[(start + i) % 7],
-      focus: areas[i % areas.length],
-    })),
+    weeklySchedule: Array.from({ length: 7 }, (_, i) => {
+      const rotation = pains.length
+        ? ['Low-Impact Burn', 'Core & Stability', 'Gentle Mobility', 'Upper / Core Mix', 'Active Stretch', 'Joint-Safe Circuit', 'Recovery Rest']
+        : ['Full Body Burn', 'Abs & Core', 'Upper Body', 'Active Stretch', 'Leg Power', 'Cardio Circuit', 'Recovery Rest'];
+      const focusItem = rotation[i % rotation.length];
+      const dayStepMin = Math.min(30, durationMin + (perf.milestone7Day.unlocked ? 4 : 0) + (i === 6 ? -5 : Math.floor(i / 2)));
+      return {
+        day: dayNames[(start + i) % 7],
+        dayNumber: i + 1 + (perf.milestone7Day.unlocked ? 7 : 0),
+        focus: focusItem,
+        minutes: Math.max(6, dayStepMin),
+        isRest: i === 6,
+        badge: i === 6 ? 'Active Rest' : perf.milestone7Day.unlocked ? 'Week 2 Step-Up' : `Day ${i + 1}`,
+      };
+    }),
     report: {
       assessment: voiceSummary,
       strengths: [
@@ -686,7 +738,8 @@ async function generateSlotPlan(answers, exRows) {
     const levelNum = String(answers.pushupLevel || answers.level || 'beginner') === 'advanced'
       ? 3
       : String(answers.pushupLevel || answers.level || 'beginner') === 'intermediate' ? 2 : 1;
-    const slot = answers.slot === 'morning' || answers.slot === 'evening' ? answers.slot : 'daily';
+    const validSlots = ['morning', 'midday', 'evening', 'bedtime', 'daily'];
+    const slot = validSlots.includes(answers.slot) ? answers.slot : 'daily';
     const safePool = selectSafePool(
       exRows, answers.focusAreas || ['Full Body'], pains, bmiInfo.impactMode, levelNum, slot, answers.excludeExerciseNames || []
     );
@@ -805,6 +858,7 @@ router.all('/performance', optionalAuth, async (req, res) => {
       todayCalories: snap.todayCalories,
       localDate: body.localDate,
       effort: body.effort || snap.performanceInput?.effort,
+      painSeverity: body.painSeverity || snap.performanceInput?.painSeverity,
     },
     bmiInfo,
     pains

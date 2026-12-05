@@ -24,7 +24,7 @@ import {
   loadDailyBriefBundle, loadLocalPerfHistory, localDateString, normalizePainList,
   saveActiveAiPlan, saveDailyAiSchedule, saveDailyBriefBundle, saveLocalEffort,
   speakCoachText, stopCoachSpeech, togglePainSelection,
-  type AiCoachSlot, type DailyAiScheduleConfig, type EffortLevel, type PerformanceSummary,
+  type AiCoachSlot, type DailyAiScheduleConfig, type EffortLevel, type PainSeverity, type PerformanceSummary,
 } from '../utils/bmiPlan';
 import {
   fetchAiPerformanceMonitor, loadTodayWorkoutActivity, syncDailyAiCoach,
@@ -34,12 +34,19 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AiPlan'>;
 
 const FOCUS_CHOICES = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'] as const;
 const LEVEL_CHOICES = ['beginner', 'intermediate', 'advanced'] as const;
-const DURATION_CHOICES = [7, 12, 15, 20, 25] as const;
+const DURATION_CHOICES = [5, 10, 15, 20, 30] as const;
+const SLOT_TABS: ReadonlyArray<{ key: AiCoachSlot; label: string }> = [
+  { key: 'morning', label: 'Morning (AM)' },
+  { key: 'midday', label: 'Midday 7m' },
+  { key: 'evening', label: 'Evening (PM)' },
+  { key: 'bedtime', label: 'Bedtime' },
+  { key: 'daily', label: 'Custom AI' },
+];
 
 export default function AiPlanScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<Props['route']>();
-  const { initialMode = 'ai', initialSlot, autoSpeak = false } = route.params || {};
+  const { initialMode = 'ai', initialSlot, initialDurationMin, autoSpeak = false } = route.params || {};
   const { user, profile, settings, lang, updateProfile, updateSettings } = useAppStore();
 
   const defaultSlot: AiCoachSlot = initialSlot || (new Date().getHours() < 14 ? 'morning' : 'evening');
@@ -50,10 +57,14 @@ export default function AiPlanScreen() {
     profile.focusAreas?.length ? profile.focusAreas : ['Full Body']
   );
   const [level, setLevel] = useState<string>(profile.pushupLevel || 'beginner');
-  const [durationMin, setDurationMin] = useState<number>(15);
+  const [durationMin, setDurationMin] = useState<number>(
+    initialDurationMin || (defaultSlot === 'midday' ? 7 : defaultSlot === 'bedtime' ? 10 : 15)
+  );
   const [pains, setPains] = useState<string[]>(
     profile.concerns?.length ? profile.concerns : ['No pain']
   );
+  const [painSeverity, setPainSeverity] = useState<PainSeverity>('mild');
+  const [selectedWeekDayIdx, setSelectedWeekDayIdx] = useState<number>(0);
 
   const [bundle, setBundle] = useState<any>(null);
   const [plan, setPlan] = useState<any>(null);
@@ -81,17 +92,24 @@ export default function AiPlanScreen() {
     targetSlot: AiCoachSlot = slot,
     painOverride?: string[],
     perfCtx?: { days?: any[]; effortVal?: EffortLevel },
+    durOverride?: number,
+    sevOverride?: PainSeverity,
+    focusOverride?: string[],
   ) => {
     const activePainSel = painOverride || pains;
     const daysArr = perfCtx?.days || [];
     const ef = perfCtx?.effortVal || effort;
+    const dur = durOverride || durationMin;
+    const sev = sevOverride || painSeverity;
+    const activeFocus = focusOverride?.length ? focusOverride : (focusAreas.length ? focusAreas : ['Full Body']);
     return {
       gender: profile.gender || settings.gender || 'other',
       goal: initialMode === 'bmi' ? bmiProfile.recommendedGoal : (profile.mainGoal || profile.goal || settings.goal_type || 'keep_fit'),
-      focusAreas: focusAreas.length ? focusAreas : ['Full Body'],
+      focusAreas: activeFocus,
       pushupLevel: level,
       concerns: activePainSel,
       painAreas: normalizePainList(activePainSel),
+      painSeverity: sev,
       weeklyDays: profile.weeklyDays || 4,
       firstDayOfWeek: profile.firstDayOfWeek || 'SUNDAY',
       weight: weightKg,
@@ -100,7 +118,7 @@ export default function AiPlanScreen() {
       heightCm,
       heightInches: Math.round(heightCm / 2.54),
       heightUnit: 'cm' as const,
-      durationMin,
+      durationMin: dur,
       variation: nextVar,
       excludeTitles: excludes,
       slot: targetSlot,
@@ -120,7 +138,7 @@ export default function AiPlanScreen() {
     };
   }, [
     slot, profile, settings, initialMode, bmiProfile.recommendedGoal, focusAreas, level,
-    pains, weightKg, heightCm, durationMin, todayDone.count, todayDone.calories, effort, lang,
+    pains, painSeverity, weightKg, heightCm, durationMin, todayDone.count, todayDone.calories, effort, lang,
   ]);
 
   const generatePlan = useCallback(async (
@@ -130,12 +148,18 @@ export default function AiPlanScreen() {
     targetSlot: AiCoachSlot = slot,
     painOverride?: string[],
     effortOverride?: EffortLevel,
+    durOverride?: number,
+    sevOverride?: PainSeverity,
+    focusOverride?: string[],
   ) => {
     const painList = painOverride || pains;
     const ef = effortOverride || effort;
+    const dur = durOverride || durationMin;
     setLoading(true);
     const localPerf = await loadLocalPerfHistory();
-    const payload = buildPayload(nextVar, excludes, targetSlot, painList, { days: localPerf.days, effortVal: ef });
+    const payload = buildPayload(
+      nextVar, excludes, targetSlot, painList, { days: localPerf.days, effortVal: ef }, dur, sevOverride, focusOverride,
+    );
     let nextPlan: any = null;
     try {
       const res = await aiApi.generate(payload);
@@ -147,7 +171,7 @@ export default function AiPlanScreen() {
     if (!nextPlan) {
       nextPlan = buildLocalPlan(payload as any, {
         variation: nextVar,
-        durationMin,
+        durationMin: dur,
         lang,
         slot: targetSlot,
         completedToday: todayDone.count,
@@ -165,10 +189,10 @@ export default function AiPlanScreen() {
       syncDailyAiCoach({
         weightKg,
         heightCm,
-        focusAreas,
+        focusAreas: payload.focusAreas,
         level,
         pains: painList,
-        durationMin,
+        durationMin: dur,
         variation: nextVar,
         effort: ef,
       }).catch(() => {});
@@ -241,7 +265,9 @@ export default function AiPlanScreen() {
               calories: Number(chosenBundle.snapshot.todayCalories ?? act.calories),
             });
           }
-          const initialPlan = chosenBundle[defaultSlot] || chosenBundle.morning || chosenBundle.evening;
+          const canUseBundleSlot =
+            !initialDurationMin && (defaultSlot === 'morning' || defaultSlot === 'evening');
+          const initialPlan = canUseBundleSlot ? chosenBundle[defaultSlot] : null;
           if (initialPlan) {
             setPlan(initialPlan);
             if (initialPlan.performance || chosenBundle.performance) {
@@ -297,12 +323,21 @@ export default function AiPlanScreen() {
     stopCoachSpeech();
     setSpeaking(false);
     setSlot(nextSlot);
+    const suggestedDur = nextSlot === 'midday' ? 7 : nextSlot === 'bedtime' ? 10 : durationMin;
+    if (nextSlot === 'midday' || nextSlot === 'bedtime') setDurationMin(suggestedDur);
     if ((nextSlot === 'morning' || nextSlot === 'evening') && bundle?.[nextSlot]) {
       setPlan(bundle[nextSlot]);
       await saveActiveAiPlan(bundle[nextSlot]);
     } else {
-      await generatePlan(variation, [], false, nextSlot);
+      await generatePlan(variation, [], false, nextSlot, pains, effort, suggestedDur, painSeverity);
     }
+  };
+
+  const selectQuickDuration = (minutes: number) => {
+    stopCoachSpeech();
+    setSpeaking(false);
+    setDurationMin(minutes);
+    generatePlan(variation, [], false, slot, pains, effort, minutes, painSeverity);
   };
 
   const updateSchedulePref = async (patch: Partial<DailyAiScheduleConfig>) => {
@@ -508,13 +543,9 @@ export default function AiPlanScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Morning / Evening / Custom Coach Switcher */}
-        <View style={styles.slotSwitch}>
-          {([
-            { key: 'morning' as const, label: 'Morning (AM)' },
-            { key: 'evening' as const, label: 'Evening (PM)' },
-            { key: 'daily' as const, label: 'Custom AI' },
-          ]).map((tab) => {
+        {/* Multi-Time Coach Switcher + Quick Duration Selector */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.slotSwitch}>
+          {SLOT_TABS.map((tab) => {
             const on = slot === tab.key;
             return (
               <TouchableOpacity
@@ -526,12 +557,33 @@ export default function AiPlanScreen() {
               </TouchableOpacity>
             );
           })}
+        </ScrollView>
+        <View style={styles.quickDurRow}>
+          <Text style={styles.quickDurLabel}>Duration:</Text>
+          {DURATION_CHOICES.map((m) => {
+            const on = durationMin === m;
+            return (
+              <TouchableOpacity
+                key={m}
+                onPress={() => selectQuickDuration(m)}
+                style={[styles.quickDurPill, on && styles.quickDurPillOn]}
+              >
+                <Text style={[styles.quickDurText, on && styles.quickDurTextOn]}>{m}m</Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
         <View style={styles.todayBanner}>
           <Text style={styles.todayBannerText}>
-            {todayDone.count > 0
+            {todayDone.count > 0 && slot === 'evening'
               ? `Done today: ${todayDone.count} workout${todayDone.count > 1 ? 's' : ''} · ${Math.round(todayDone.calories)} kcal — Evening plan adapted for recovery`
-              : `No workout logged yet today · ${slot === 'morning' ? 'Morning energy activation set' : 'Evening session ready'}`}
+              : slot === 'midday'
+                ? `Midday desk & posture reset (${durationMin} min) · Gentle circulation boost`
+                : slot === 'bedtime'
+                  ? `Bedtime calm wind-down (${durationMin} min) · Low-impact relaxation`
+                  : slot === 'morning'
+                    ? `Morning energy activation (${durationMin} min) · BMI & joint checked`
+                    : `Custom AI session (${durationMin} min) · Adapted to your health profile`}
           </Text>
         </View>
 
@@ -585,8 +637,30 @@ export default function AiPlanScreen() {
               );
             })}
           </View>
+          {activePains.length > 0 && (
+            <View style={styles.severityRow}>
+              <Text style={styles.severityLabel}>Pain level:</Text>
+              {(['mild', 'moderate'] as const).map((sev) => {
+                const on = painSeverity === sev;
+                return (
+                  <TouchableOpacity
+                    key={sev}
+                    onPress={() => {
+                      setPainSeverity(sev);
+                      generatePlan(variation, [], false, slot, pains, effort, durationMin, sev);
+                    }}
+                    style={[styles.severityBtn, on && styles.severityBtnOn]}
+                  >
+                    <Text style={[styles.severityText, on && styles.severityTextOn]}>
+                      {sev === 'mild' ? 'Mild (Caution)' : 'Moderate (Gentle Only)'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
           <TouchableOpacity
-            onPress={() => generatePlan(variation, [], false, slot, pains)}
+            onPress={() => generatePlan(variation, [], false, slot, pains, effort, durationMin, painSeverity)}
             disabled={loading}
             style={styles.analyzePainBtn}
           >
@@ -851,6 +925,87 @@ export default function AiPlanScreen() {
               );
             })()}
 
+            {/* Interactive 7-Day AI Weekly Roadmap */}
+            {Array.isArray(plan.weeklySchedule) && plan.weeklySchedule.length > 0 && (() => {
+              const scheduleDays = plan.weeklySchedule.map((item: any, idx: number) =>
+                typeof item === 'string'
+                  ? { day: `Day ${idx + 1}`, dayNumber: idx + 1, focus: item, minutes: idx === 6 ? 10 : durationMin, isRest: idx === 6, badge: idx === 6 ? 'Recovery' : 'Train' }
+                  : item
+              );
+              const safeIdx = Math.min(selectedWeekDayIdx, scheduleDays.length - 1);
+              const pickedDay = scheduleDays[safeIdx] || scheduleDays[0];
+              return (
+                <View style={styles.roadmapCard}>
+                  <View style={styles.roadmapHead}>
+                    <View>
+                      <Text style={styles.kicker}>7-DAY AI WEEKLY ROADMAP</Text>
+                      <Text style={styles.customHead}>
+                        {(plan.milestone7Day?.unlocked || plan.performance?.milestone7Day?.unlocked)
+                          ? 'Week 2 Step-Up Plan Active'
+                          : 'Progressive 7-Day Split'}
+                      </Text>
+                    </View>
+                    {!!(plan.milestone7Day?.unlocked || plan.performance?.milestone7Day?.unlocked) && (
+                      <View style={styles.milestoneChip}>
+                        <Text style={styles.milestoneChipText}>7-DAY BADGE</Text>
+                      </View>
+                    )}
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roadmapStrip}>
+                    {scheduleDays.map((d: any, idx: number) => {
+                      const on = idx === safeIdx;
+                      return (
+                        <TouchableOpacity
+                          key={`${d.day || idx}`}
+                          onPress={() => setSelectedWeekDayIdx(idx)}
+                          style={[styles.roadmapDayPill, on && styles.roadmapDayPillOn, d.isRest && !on && styles.roadmapDayRest]}
+                        >
+                          <Text style={[styles.roadmapDayTitle, on && styles.roadmapDayTitleOn]}>
+                            {d.day || `Day ${idx + 1}`}
+                          </Text>
+                          <Text style={[styles.roadmapDayBadge, on && styles.roadmapDayTitleOn]} numberOfLines={1}>
+                            {d.badge || `${d.minutes || 15}m`}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                  {!!pickedDay && (
+                    <View style={styles.roadmapDetailBox}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.exName}>
+                          {pickedDay.day}: {pickedDay.focus}
+                        </Text>
+                        <Text style={styles.exMeta}>
+                          {pickedDay.isRest ? 'Active Recovery & Mobility' : `${pickedDay.minutes || 15} min guided session`}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => {
+                          const targetFocus = pickedDay.isRest
+                            ? ['Stretch']
+                            : /upper/i.test(pickedDay.focus)
+                              ? ['Arm', 'Chest']
+                              : /lower|leg/i.test(pickedDay.focus)
+                                ? ['Leg']
+                                : /core|abs/i.test(pickedDay.focus)
+                                  ? ['Abs']
+                                  : ['Full Body'];
+                          const targetMin = Math.max(5, Math.min(30, Number(pickedDay.minutes || durationMin)));
+                          setFocusAreas(targetFocus);
+                          setDurationMin(targetMin);
+                          generatePlan(variation + 1, [], false, pickedDay.isRest ? 'bedtime' : slot, pains, effort, targetMin, painSeverity, targetFocus);
+                        }}
+                        style={styles.roadmapBuildBtn}
+                      >
+                        <Text style={styles.roadmapBuildText}>Build Day {pickedDay.dayNumber || safeIdx + 1}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              );
+            })()}
+
             <View style={styles.exHeaderRow}>
               <Text style={styles.exTitle}>EXERCISES ({plan.exercises?.length || 0})</Text>
               <Text style={styles.exSub}>Tap exercise to view or Swap</Text>
@@ -1075,14 +1230,63 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.divider,
   },
-  slotSwitch: { flexDirection: 'row', gap: 8, marginBottom: spacing.sm },
+  slotSwitch: { flexDirection: 'row', gap: 8, paddingBottom: 8 },
   slotTab: {
-    flex: 1, height: 38, borderRadius: radius.pill, backgroundColor: colors.white,
+    height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.white,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border,
   },
   slotTabOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   slotTabText: { fontSize: 12, fontWeight: '800', color: colors.textSecondary },
   slotTabTextOn: { color: colors.white },
+  quickDurRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm, flexWrap: 'wrap',
+  },
+  quickDurLabel: { fontSize: 11, fontWeight: '800', color: colors.textSecondary, marginRight: 2 },
+  quickDurPill: {
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill,
+    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
+  },
+  quickDurPillOn: { backgroundColor: colors.text, borderColor: colors.text },
+  quickDurText: { fontSize: 11, fontWeight: '800', color: colors.textSecondary },
+  quickDurTextOn: { color: colors.white },
+  severityRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap',
+  },
+  severityLabel: { fontSize: 11, fontWeight: '800', color: colors.textSecondary },
+  severityBtn: {
+    paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill,
+    backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border,
+  },
+  severityBtnOn: { backgroundColor: '#FFF3E0', borderColor: '#EA580C' },
+  severityText: { fontSize: 11, fontWeight: '800', color: colors.textSecondary },
+  severityTextOn: { color: '#C2410C' },
+  roadmapCard: {
+    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: '#DCE7FF', ...shadows.card,
+  },
+  roadmapHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  milestoneChip: {
+    backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4,
+  },
+  milestoneChipText: { fontSize: 10, fontWeight: '900', color: '#117A45' },
+  roadmapStrip: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
+  roadmapDayPill: {
+    minWidth: 74, borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8,
+    backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border, alignItems: 'center',
+  },
+  roadmapDayPillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  roadmapDayRest: { backgroundColor: '#F3FAF6', borderColor: '#CBEAD8' },
+  roadmapDayTitle: { fontSize: 11, fontWeight: '900', color: colors.text },
+  roadmapDayTitleOn: { color: colors.white },
+  roadmapDayBadge: { fontSize: 10, fontWeight: '700', color: colors.textMuted, marginTop: 2 },
+  roadmapDetailBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10,
+    backgroundColor: '#F3F7FF', borderRadius: radius.md, padding: 10,
+  },
+  roadmapBuildBtn: {
+    backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7,
+  },
+  roadmapBuildText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   todayBanner: {
     backgroundColor: '#EAF0FF', borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: spacing.md,
   },

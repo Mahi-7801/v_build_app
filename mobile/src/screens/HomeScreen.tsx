@@ -27,7 +27,15 @@ import { ChipInfoModal, type ChipInfo } from '../components/ChipInfoModal';
 import { formatPoints } from '../points';
 import type { Dashboard } from '../types';
 import { TrainingHomeExtras } from '../components/FitnessExtras';
-import { computeBmiProfile, computeLocalPerformanceProgression, loadLocalPerfHistory } from '../utils/bmiPlan';
+import {
+  computeBmiProfile, computeLocalPerformanceProgression, loadLocalPerfHistory,
+  normalizePainList, speakCoachText, stopCoachSpeech, type PerformanceSummary,
+} from '../utils/bmiPlan';
+import { loadTodayWorkoutActivity } from '../utils/dailyCoachSync';
+import {
+  addHydrationGlass, buildPersonalizedHomeMotivation, buildSevenDayMilestonePlan,
+  filterWorkoutsForHealth, getHealthSafeHomeExercises, loadTodayHydration,
+} from '../utils/healthFilter';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Home'>,
@@ -58,7 +66,7 @@ let lastUserId: string | number | null = null;
 
 export default function HomeScreen() {
   const nav = useNavigation<Nav>();
-  const { user, profile, lang, quote, setQuote, catalogVersion } = useAppStore();
+  const { user, profile, settings, lang, quote, setQuote, catalogVersion } = useAppStore();
   const setWorkoutFilter = useAppStore((s) => (s as any).setWorkoutFilter) as (patch: { category?: string; level?: string }) => void;
   const [explore, setExplore] = useState<any>(() => exploreCache?.data || null);
   const [dashboard, setDashboard] = useState<Dashboard | null>(() => (lastUserId === (user?.id ?? null) ? dashboardCache?.data || null : null));
@@ -68,7 +76,12 @@ export default function HomeScreen() {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
   const [chipInfo, setChipInfo] = useState<ChipInfo | null>(null);
-  const [perfBadge, setPerfBadge] = useState<string>('DAY 1 · BASELINE');
+  const [perf, setPerf] = useState<PerformanceSummary | null>(null);
+  const [todayAct, setTodayAct] = useState<{ count: number; calories: number; completedNames: string[] }>({ count: 0, calories: 0, completedNames: [] });
+  const [water, setWater] = useState<{ glasses: number; ml: number; targetMl: number }>({ glasses: 0, ml: 0, targetMl: 2450 });
+  const [speakingQuote, setSpeakingQuote] = useState(false);
+
+  useEffect(() => () => stopCoachSpeech(), []);
 
   useEffect(() => { setAvatarError(false); }, [user?.avatar_url]);
 
@@ -90,10 +103,13 @@ export default function HomeScreen() {
       lastCatalogVer = catalogVersion;
     }
     const now = Date.now();
-    loadLocalPerfHistory().then((lp) => {
-      const bp = computeBmiProfile(profile.weightKg, profile.heightCm);
-      const perf = computeLocalPerformanceProgression(bp, profile.concerns, 0, 0, { dailyLog: lp.days, effort: lp.effort });
-      setPerfBadge(perf.badge);
+    const wKg = Number(profile.weightKg || settings?.weight_kg || 70);
+    const hCm = Number(profile.heightCm || settings?.height_cm || 172);
+    Promise.all([loadLocalPerfHistory(), loadTodayWorkoutActivity(), loadTodayHydration(wKg)]).then(([lp, act, wat]) => {
+      const bp = computeBmiProfile(wKg, hCm);
+      setPerf(computeLocalPerformanceProgression(bp, profile.concerns, act.count, act.calories, { dailyLog: lp.days, effort: lp.effort }));
+      setTodayAct(act);
+      setWater(wat);
     }).catch(() => { });
     try {
       // Show cached content synchronously first so the screen never blocks.
@@ -184,8 +200,56 @@ export default function HomeScreen() {
     ? (resolveAssetUrl(user.avatar_url) || user.avatar_url)
     : null;
   const isPro = !!user?.is_pro;
-  const availableWorkouts = (explore?.workouts || []).filter((w: any) => isPro || w.lock !== '1_1');
-  const featured = availableWorkouts.find((w: any) => w.name) || availableWorkouts[0];
+  const activePains = normalizePainList(profile.concerns);
+  const bmiProfile = computeBmiProfile(profile.weightKg || settings?.weight_kg, profile.heightCm || settings?.height_cm);
+  const effectivePerf = perf || computeLocalPerformanceProgression(
+    bmiProfile, profile.concerns, todayAct.count, todayAct.calories
+  );
+  const rawUnlockedWorkouts = (explore?.workouts || []).filter((w: any) => isPro || w.lock !== '1_1');
+  const healthWorkouts = filterWorkoutsForHealth(rawUnlockedWorkouts, {
+    concerns: profile.concerns,
+    bmiCategory: bmiProfile.category,
+    focusAreas: profile.focusAreas,
+    level: profile.pushupLevel,
+    goal: profile.mainGoal || profile.goal,
+  });
+  const featured = healthWorkouts.find((w: any) => w.name) || healthWorkouts[0];
+  const milestonePlan = buildSevenDayMilestonePlan({
+    perf: effectivePerf,
+    bmiProfile,
+    concerns: profile.concerns,
+    practicedNames: todayAct.completedNames,
+    level: profile.pushupLevel,
+  });
+  const motivation = buildPersonalizedHomeMotivation({
+    baseQuote: quote,
+    perf: effectivePerf,
+    bmiProfile,
+    concerns: profile.concerns,
+    todaySessions: todayAct.count,
+    todayCalories: todayAct.calories,
+  });
+  const safeReportExercises = getHealthSafeHomeExercises({
+    focusAreas: profile.focusAreas,
+    concerns: profile.concerns,
+    bmiCategory: bmiProfile.category,
+    practicedNames: todayAct.completedNames,
+    limit: 6,
+  });
+  const filteredExploreModules = (explore?.modules || [])
+    .map((m: any) => {
+      const baseItems = (m.items || []).filter((it: any) => {
+        const w = it.workout || it.list?.workouts?.[0];
+        return (it.workout || it.list) && (isPro || !w || w.lock !== '1_1');
+      });
+      const safeItems = filterWorkoutsForHealth(
+        baseItems.map((it: any) => ({ ...it, ...(it.workout || it.list?.workouts?.[0] || {}), _raw: it })),
+        { concerns: profile.concerns, bmiCategory: bmiProfile.category, focusAreas: profile.focusAreas, maxCount: 5 }
+      ).map((x: any) => x._raw);
+      return { ...m, items: safeItems };
+    })
+    .filter((m: any) => m.items.length > 0)
+    .slice(0, 2);
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
@@ -307,6 +371,20 @@ export default function HomeScreen() {
             </View>
           </View>
 
+          {/* Active Health & Safety Filter Banner */}
+          <TouchableOpacity
+            style={styles.healthFilterPill}
+            onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}
+            activeOpacity={0.85}
+          >
+            <Icon name="heartPulse" size={14} color={colors.primary} />
+            <Text style={styles.healthFilterText} numberOfLines={1}>
+              Health-Filtered Home · BMI {bmiProfile.bmi || '--'} ({bmiProfile.category})
+              {activePains.length ? ` · Protecting ${activePains.join(', ')}` : ' · Safe picks only'}
+            </Text>
+            <Icon name="chevron" size={13} color={colors.primary} />
+          </TouchableOpacity>
+
           {/* illustration-led hero */}
           <Pressable
             style={({ pressed }) => [styles.hero, pressed && styles.heroActive]}
@@ -316,10 +394,12 @@ export default function HomeScreen() {
             })}
           >
             <View style={styles.heroCopy}>
-              <Text style={styles.heroKicker}>{label(lang, 'todayPick')}</Text>
+              <Text style={styles.heroKicker}>
+                {activePains.length ? `${activePains[0].toUpperCase()}-SAFE PICK` : 'HEALTH-MATCHED PICK'}
+              </Text>
               <Text style={styles.heroTitle} numberOfLines={2}>{featured?.name || 'Start your workout'}</Text>
               <Text style={styles.heroSub} numberOfLines={2}>
-                {featured?.description || 'A quick, effective session you can do anywhere.'}
+                {featured?.description || 'Filtered for your body weight, BMI & joint safety.'}
               </Text>
               <View style={styles.heroCta}>
                 <Text style={styles.heroCtaText}>{label(lang, 'startNow')}</Text>
@@ -331,13 +411,13 @@ export default function HomeScreen() {
             </View>
           </Pressable>
 
-          {/* Smart AI Coach · Morning & Evening · Pain Check · BMI Plan + Voice */}
+          {/* Smart AI Coach · 4 Daily Slots · Quick Time Chips · Pain & BMI */}
           <View style={styles.coachCard}>
             <View style={styles.coachHead}>
               <View style={styles.coachIcon}><Icon name="star" size={16} color={colors.white} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.coachKicker}>AI MORNING &amp; EVENING COACH · {perfBadge}</Text>
-                <Text style={styles.coachTitle}>Weight, BMI &amp; Pain-safe Voice Plan</Text>
+                <Text style={styles.coachKicker}>AI DAILY COACH · {effectivePerf.badge}</Text>
+                <Text style={styles.coachTitle}>Pick Time Slot or Quick Duration</Text>
               </View>
             </View>
             <View style={styles.coachBtns}>
@@ -349,23 +429,61 @@ export default function HomeScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.coachBtn}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'midday', initialDurationMin: 7, autoSpeak: true })}
+              >
+                <Text style={styles.coachBtnText}>Midday 7m</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.coachBtn}
                 onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'evening', autoSpeak: true })}
               >
                 <Text style={styles.coachBtnText}>Evening PM</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.coachBtn}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}
-              >
-                <Text style={styles.coachBtnText}>Pain Check</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
                 style={[styles.coachBtn, styles.coachBtnPrimary]}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'bmi', autoSpeak: true })}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'bedtime', initialDurationMin: 8, autoSpeak: true })}
               >
-                <Text style={[styles.coachBtnText, { color: colors.white }]}>BMI + Voice</Text>
+                <Text style={[styles.coachBtnText, { color: colors.white }]}>Bedtime Relief</Text>
               </TouchableOpacity>
             </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTimeRow}>
+              {[5, 10, 15, 20, 30].map((m) => (
+                <TouchableOpacity
+                  key={m}
+                  onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialDurationMin: m })}
+                  style={styles.quickTimeChip}
+                >
+                  <Icon name="clock" size={11} color={colors.primary} />
+                  <Text style={styles.quickTimeText}>{m} min</Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}
+                style={[styles.quickTimeChip, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}
+              >
+                <Text style={[styles.quickTimeText, { color: '#92400E' }]}>Any Pain?</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+
+          {/* Daily Hydration Tracker */}
+          <View style={styles.waterCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.waterKicker}>DAILY HYDRATION</Text>
+              <Text style={styles.waterVal}>
+                {water.ml} / {water.targetMl} ml ({water.glasses} glasses)
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.waterBtn}
+              onPress={async () => {
+                const updated = await addHydrationGlass(1, Number(profile.weightKg || settings?.weight_kg || 70));
+                setWater(updated);
+              }}
+            >
+              <Icon name="plus" size={14} color={colors.white} />
+              <Text style={styles.waterBtnText}>+250 ml</Text>
+            </TouchableOpacity>
           </View>
 
           {/* stats - light, no heavy boxes */}
@@ -375,45 +493,50 @@ export default function HomeScreen() {
             <Stat icon="flame" value={String(Math.round(dashboard?.totals?.total_calories || 0))} label="kcal burned" />
           </View>
 
-          {/* featured workouts, same photo-card style as the real app */}
+          {/* Health-Filtered + 7-Day Milestone Recommendations (Max 3 cards — not all catalog) */}
           <View style={styles.featuredHead}>
             <View style={styles.headWithIcon}>
               <Icon name="star" size={16} color={colors.primary} />
-              <Text style={styles.featuredTitle}>RECOMMENDED FOR YOU</Text>
+              <Text style={styles.featuredTitle}>
+                {effectivePerf.activeDays >= 7 ? '7-DAY MILESTONE PICKS' : 'RECOMMENDED FOR YOUR HEALTH'}
+              </Text>
             </View>
             <TouchableOpacity onPress={() => nav.navigate('Workouts')}>
               <Text style={styles.featuredMore}>SEE ALL</Text>
             </TouchableOpacity>
           </View>
-          {[0, 1, 2].map((i) => (
+          <PhotoWorkoutCard
+            title={milestonePlan.title}
+            minutes={milestonePlan.subtitle}
+            level={String(effectivePerf.dayNumber)}
+            image={COVERS[0]}
+            onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}
+          />
+          {healthWorkouts.slice(0, 2).map((w: any, i: number) => (
             <PhotoWorkoutCard
-              key={i}
-              title={['FULL BODY · 7X4 CHALLENGE', 'CHEST · BEGINNER', 'ABS · BEGINNER'][i]}
-              minutes={['23 day left', '12 min', '12 min'][i]}
-              level={['18', '2', '2'][i]}
-              image={COVERS[i]}
-              onPress={() => nav.navigate('Workouts')}
+              key={`${w.id}-${i}`}
+              title={String(w.name || 'SAFE WORKOUT').toUpperCase()}
+              minutes={`${Math.max(5, Math.round((w.durationSec || 600) / 60))} min${activePains.length ? ` · ${activePains[0]}-safe` : ''}`}
+              level={String(w.level || 1)}
+              image={COVERS[(i + 1) % COVERS.length]}
+              onPress={() => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined })}
             />
           ))}
 
-          {/* onboarding-driven report: built from the 10 answers */}
+          {/* Health-filtered exercises report (clickable to inspect) */}
           {(() => {
-            const areas = profile.focusAreas?.length ? profile.focusAreas : ['Full Body'];
-            const exercises = Array.from(new Set(areas.flatMap((a) => FOCUS_EXERCISES[a] || [])));
             const level = profile.pushupLevel || 'beginner';
             const rows: Array<[string, string]> = [
               ['Goal', (profile.mainGoal || profile.goal || 'stay_fit').replace('_', ' ')],
-              ['Level', level.charAt(0).toUpperCase() + level.slice(1)],
-              ['Training days', `${profile.weeklyDays || 3} days / week`],
-              ['Starts on', profile.firstDayOfWeek || 'SUNDAY'],
-              ['Weight', profile.weightKg ? `${profile.weightKg} kg` : '—'],
-              ['Height', profile.heightCm ? `${profile.heightCm} cm` : '—'],
+              ['BMI Status', bmiProfile.bmi ? `${bmiProfile.bmi} (${bmiProfile.category})` : 'Balanced'],
+              ['Pain Guard', activePains.length ? activePains.join(', ') : 'No pain'],
+              ['AI Progress', `Day ${effectivePerf.dayNumber} · ${effectivePerf.score} pts`],
             ];
             return (
               <View style={styles.report}>
                 <View style={styles.reportHead}>
-                  <Text style={styles.reportTitle}>Your plan report</Text>
-                  <Text style={styles.reportBadge}>BASED ON YOUR ANSWERS</Text>
+                  <Text style={styles.reportTitle}>Health-Safe Exercises</Text>
+                  <Text style={styles.reportBadge}>FILTERED FOR YOU</Text>
                 </View>
                 <View style={styles.reportGrid}>
                   {rows.map(([k, v]) => (
@@ -423,43 +546,66 @@ export default function HomeScreen() {
                     </View>
                   ))}
                 </View>
-                <Text style={styles.reportSub}>Exercises for you · {REPS[level]}</Text>
+                <Text style={styles.reportSub}>
+                  Tap any exercise ({effectivePerf.targetTimeSec}s · {REPS[level]})
+                </Text>
                 <View style={styles.exerciseWrap}>
-                  {exercises.map((e) => (
-                    <View key={e} style={styles.exerciseChip}><Text style={styles.exerciseText}>{e}</Text></View>
+                  {safeReportExercises.map((ex) => (
+                    <TouchableOpacity
+                      key={ex.action_id}
+                      style={styles.exerciseChip}
+                      onPress={() => nav.navigate('ExerciseDetail', { actionId: ex.action_id, name: ex.name })}
+                    >
+                      <Text style={styles.exerciseText}>{ex.name}</Text>
+                    </TouchableOpacity>
                   ))}
                 </View>
               </View>
             );
           })()}
 
-          {/* motivation card - tap to shuffle */}
+          {/* Personalized 7-Day & Performance Motivation Card + Spoken Coach Quote */}
           <Pressable
             style={({ pressed }) => [styles.quote, pressed && styles.quotePressed]}
             onPress={shuffleQuote}
           >
             <View style={styles.quoteHead}>
               <View style={styles.quoteIcon}><Icon name="star" size={13} color={colors.white} /></View>
-              <Text style={styles.quoteKicker}>DAILY MOTIVATION</Text>
-              <View style={styles.quoteRefresh}>
-                <Icon name="share" size={13} color={colors.primary} />
-                <Text style={styles.quoteRefreshText}>{quoteLoading ? '...' : 'NEW'}</Text>
+              <Text style={styles.quoteKicker}>{motivation.headline}</Text>
+              <View style={{ marginLeft: 'auto', flexDirection: 'row', gap: 6 }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (speakingQuote) {
+                      stopCoachSpeech();
+                      setSpeakingQuote(false);
+                    } else {
+                      setSpeakingQuote(true);
+                      speakCoachText(`${motivation.message} ${motivation.quote}`, lang, settings?.voice_rate, () => setSpeakingQuote(false));
+                    }
+                  }}
+                  style={styles.quoteRefresh}
+                >
+                  <Icon name="bell" size={12} color={colors.primary} />
+                  <Text style={styles.quoteRefreshText}>{speakingQuote ? 'STOP' : 'SPEAK'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={shuffleQuote} style={styles.quoteRefresh}>
+                  <Icon name="share" size={12} color={colors.primary} />
+                  <Text style={styles.quoteRefreshText}>{quoteLoading ? '...' : 'NEW'}</Text>
+                </TouchableOpacity>
               </View>
             </View>
-            <Text style={styles.quoteText} numberOfLines={3}>{quote}</Text>
+            <Text style={styles.quoteMessage}>{motivation.message}</Text>
+            <Text style={styles.quoteText} numberOfLines={3}>“{motivation.quote}”</Text>
           </Pressable>
 
-          {explore?.modules?.map((m: any) => {
-            const items = (m.items || []).filter((it: any) => {
-              const w = it.workout || it.list?.workouts?.[0];
-              return (it.workout || it.list) && (isPro || !w || w.lock !== '1_1');
-            });
+          {filteredExploreModules.map((m: any) => {
+            const items = m.items || [];
             if (!items.length) return null;
             const isBodyModule = /body|focus/i.test(`${m.id || ''} ${m.name || ''} ${m.nameKey || ''}`);
             return (
               <Section
                 key={m.id}
-                title={m.name || m.nameKey}
+                title={`${m.name || m.nameKey} (Safe Picks)`}
                 action="See all"
                 onAction={() => {
                   if (isBodyModule) setWorkoutFilter({ category: '', level: 'all' });
@@ -622,7 +768,34 @@ const styles = StyleSheet.create({
   coachBtnPrimary: { backgroundColor: colors.primary },
   coachBtnText: { fontSize: 12, fontWeight: '800', color: colors.primary },
   quoteRefreshText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
+  quoteMessage: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 6 },
   quoteText: { ...typography.body, color: colors.text, fontStyle: 'italic', lineHeight: 20 },
+  healthFilterPill: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
+    borderWidth: 1, borderColor: '#CFE0FF',
+  },
+  healthFilterText: { flex: 1, fontSize: 11, fontWeight: '800', color: colors.primary },
+  quickTimeRow: { gap: 7, paddingTop: 10 },
+  quickTimeChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.canvas, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6,
+    borderWidth: 1, borderColor: colors.border,
+  },
+  quickTimeText: { fontSize: 11, fontWeight: '800', color: colors.primary },
+  waterCard: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md,
+    backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: 10, ...shadows.card,
+  },
+  waterKicker: { fontSize: 9, fontWeight: '900', color: colors.primary, letterSpacing: 0.8 },
+  waterVal: { fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 2 },
+  waterBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
+  },
+  waterBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
 
   weekCard: {
     marginHorizontal: spacing.lg, marginTop: spacing.md,

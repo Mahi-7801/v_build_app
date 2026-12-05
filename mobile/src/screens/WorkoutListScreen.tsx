@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,6 +23,8 @@ import { formatMoney } from '../points';
 import { normalizeCategory, type LevelKey } from '../data/workoutFilters';
 import type { WorkoutPlan } from '../types';
 import { DiscoverExtras } from '../components/FitnessExtras';
+import { computeBmiProfile, normalizePainList } from '../utils/bmiPlan';
+import { filterWorkoutsForHealth, isExerciseSafeForHealth } from '../utils/healthFilter';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Workouts'>,
@@ -50,6 +52,16 @@ const LEVELS: Array<{ key: LevelKey; label: string }> = [
   { key: 'pro', label: 'PRO' },
 ];
 const LEVEL_NAMES: Record<number, string> = { 1: 'Beginner', 2: 'Intermediate', 3: 'Advanced' };
+
+const SYMPTOM_SEARCH_TAGS: Array<{ trigger: RegExp; match: RegExp; safeJoint?: string }> = [
+  { trigger: /\bknee\b/i, match: /stretch|arm|abs|chest|upper|core|mobility|beginner/i, safeJoint: 'Knee' },
+  { trigger: /\bback\b/i, match: /stretch|relief|mobility|posture|gentle|beginner|bridge/i, safeJoint: 'Lower back' },
+  { trigger: /\bshoulder\b/i, match: /leg|abs|core|lower|hiit|stretch|mobility/i, safeJoint: 'Shoulder' },
+  { trigger: /\bhip\b/i, match: /upper|arm|chest|shoulder|abs|stretch/i, safeJoint: 'Hip' },
+  { trigger: /\bdesk|neck|office|posture\b/i, match: /stretch|neck|shoulder|posture|relief|morning/i },
+  { trigger: /\bfat|burn|weight\b/i, match: /hiit|burn|cardio|full body|tabata|challenge/i },
+  { trigger: /\bcalm|sleep|relax|bedtime\b/i, match: /stretch|cool|evening|relief|light|yoga/i },
+];
 
 const FREE_WORKOUT_LIMIT = 20;
 
@@ -84,6 +96,7 @@ export default function WorkoutListScreen() {
   const setCategory = (v: string) => setWorkoutFilter({ category: v });
   const setLevel = (v: LevelKey) => setWorkoutFilter({ level: v });
   const [search, setSearch] = useState('');
+  const [healthSafeOnly, setHealthSafeOnly] = useState(false);
   const cacheHit = wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion && wlCache.userId === (user?.id ?? null);
   const [allPlans, setAllPlans] = useState<WorkoutPlan[]>(() => (cacheHit ? wlCache!.allPlans : []));
   const [myPlans, setMyPlans] = useState<any[]>(() => (cacheHit ? wlCache!.myPlans : []));
@@ -129,18 +142,35 @@ export default function WorkoutListScreen() {
   useFocusEffect(useCallback(() => { load(false); }, [load]));
   useEffect(() => { if (catalogVersion > 0) load(true); }, [catalogVersion, load]);
 
+  const activePains = useMemo(() => normalizePainList(profile.concerns), [profile.concerns]);
+  const bmiProfile = useMemo(
+    () => computeBmiProfile(profile.weightKg || settings.weight_kg, profile.heightCm || settings.height_cm),
+    [profile.weightKg, settings.weight_kg, profile.heightCm, settings.height_cm],
+  );
+
   const matches = (p: WorkoutPlan, lvl: typeof level) => {
     const q = search.trim().toLowerCase();
     const hay = [p.name, p.code, p.category, p.description, LEVEL_NAMES[Number(p.level)]]
       .filter(Boolean).join(' ').toLowerCase();
+    const tagHit = !q ? true : (
+      hay.includes(q)
+      || SYMPTOM_SEARCH_TAGS.some((t) =>
+        t.trigger.test(q) && t.match.test(hay) && (!t.safeJoint || isExerciseSafeForHealth(hay, [t.safeJoint], bmiProfile.category))
+      )
+    );
+    const healthOk = !healthSafeOnly || (
+      isExerciseSafeForHealth(hay, activePains, bmiProfile.category)
+      && !(bmiProfile.category === 'Obese' && Number(p.level) >= 3)
+    );
     return (!category || normalizeCategory(p.category) === normalizeCategory(category))
-      && (!q || hay.includes(q))
+      && tagHit
+      && healthOk
       && (lvl === 'all' || (lvl === 'pro' ? !!p.is_pro : Number(p.level) === Number(lvl)));
   };
   const freePlans = allPlans.filter((p) => !p.is_pro);
   const allVisible = isPro ? allPlans : freePlans;
   // Filter across all unlocked plans first so Stretch / Challenge / search always return real matches.
-  const isFiltered = !!category || !!search.trim() || level !== 'all';
+  const isFiltered = !!category || !!search.trim() || level !== 'all' || healthSafeOnly;
   const plans = isPro
     ? allPlans.filter((p) => matches(p, level))
     : (isFiltered ? freePlans.filter((p) => matches(p, level)) : freePlans.slice(0, FREE_WORKOUT_LIMIT).filter((p) => matches(p, level)));
@@ -179,9 +209,15 @@ export default function WorkoutListScreen() {
   // Onboarding answers decide the recommendations shown to a new user.
   const userLevel = Number(settings?.difficulty || 1);
   const forLevel = workouts.filter((w: any) => !w.level || Number(w.level) === userLevel);
-  const justForYou = (forLevel.length ? forLevel : workouts).slice(0, 8);
+  const baseJustForYou = forLevel.length ? forLevel : workouts;
+  const justForYou = (healthSafeOnly
+    ? filterWorkoutsForHealth(baseJustForYou, { concerns: profile.concerns, bmiCategory: bmiProfile.category, maxCount: 8 })
+    : baseJustForYou.slice(0, 8));
   const stretch = workouts.filter((w: any) => /stretch|warm|relief/i.test(String(w.name || ''))).slice(0, 10);
-  const stretchFallback = stretch.length ? stretch : workouts.slice(0, 8);
+  const baseStretch = stretch.length ? stretch : workouts;
+  const stretchFallback = (healthSafeOnly
+    ? filterWorkoutsForHealth(baseStretch, { concerns: profile.concerns, bmiCategory: bmiProfile.category, maxCount: 8 })
+    : baseStretch.slice(0, 8));
   const focusAreas = profile.focusAreas?.length
     ? profile.focusAreas
     : ['Abs', 'Chest', 'Arms', 'Legs', 'Shoulders', 'Full Body'];
@@ -335,7 +371,7 @@ export default function WorkoutListScreen() {
           <Icon name="search" size={18} color={colors.textMuted} />
           <TextInput
             style={styles.search}
-            placeholder="Search workouts"
+            placeholder="Search workouts or needs (knee, desk, fat, calm)"
             placeholderTextColor={colors.textMuted}
             value={search}
             onChangeText={setSearch}
@@ -347,6 +383,20 @@ export default function WorkoutListScreen() {
               <Icon name="close" size={17} color={colors.textMuted} />
             </TouchableOpacity>
           )}
+        </View>
+        <View style={styles.healthFilterRow}>
+          <TouchableOpacity
+            onPress={() => setHealthSafeOnly((v) => !v)}
+            style={[styles.healthTogglePill, healthSafeOnly && styles.healthTogglePillOn]}
+          >
+            <Icon name="heartPulse" size={13} color={healthSafeOnly ? colors.white : colors.primary} />
+            <Text style={[styles.healthToggleText, healthSafeOnly && { color: colors.white }]}>
+              {healthSafeOnly ? 'Health-Safe Only (ON)' : 'Health-Safe Only'}
+            </Text>
+          </TouchableOpacity>
+          <Text style={styles.healthHintText} numberOfLines={1}>
+            {activePains.length ? `Protects ${activePains.join(', ')}` : `BMI ${bmiProfile.category}`}
+          </Text>
         </View>
         {!!search && <Text style={styles.searchResult}>Found {plans.length} workout{plans.length === 1 ? '' : 's'} for “{search}”</Text>}
 
@@ -508,6 +558,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md, height: 48, ...shadows.card,
   },
   search: { flex: 1, ...typography.body, color: colors.text },
+  healthFilterRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    marginHorizontal: spacing.lg, marginTop: spacing.sm,
+  },
+  healthTogglePill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#EAF0FF', borderRadius: radius.pill,
+    paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: '#C8D8FF',
+  },
+  healthTogglePillOn: { backgroundColor: '#117A45', borderColor: '#117A45' },
+  healthToggleText: { fontSize: 11, fontWeight: '800', color: colors.primary },
+  healthHintText: { flex: 1, fontSize: 11, color: colors.textSecondary, fontWeight: '600' },
   searchResult: { ...typography.tiny, color: colors.primary, fontWeight: '800', marginTop: 8, marginHorizontal: spacing.lg },
   myPlans: { marginHorizontal: spacing.lg, marginTop: spacing.lg },
   myPlanList: { gap: spacing.sm },

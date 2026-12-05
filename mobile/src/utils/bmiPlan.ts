@@ -8,6 +8,7 @@ export const AI_PERF_HISTORY_KEY = '@homeworkout/ai_perf_history_v1';
 export const AI_EFFORT_KEY = '@homeworkout/ai_effort_v1';
 
 export type EffortLevel = 'easy' | 'just_right' | 'hard';
+export type PainSeverity = 'mild' | 'moderate';
 
 export interface DailyPerfEntry {
   date: string;
@@ -19,6 +20,14 @@ export interface DailyPerfEntry {
   targetTimeSec?: number;
 }
 
+export interface Milestone7DayInfo {
+  unlocked: boolean;
+  daysDone: number;
+  targetDays: number;
+  badge: string;
+  motivationQuote: string;
+}
+
 export interface PerformanceSummary {
   dayNumber: number;
   activeDays: number;
@@ -27,6 +36,8 @@ export interface PerformanceSummary {
   completionPct: number;
   score: number;
   effort: EffortLevel;
+  painSeverity?: PainSeverity;
+  milestone7Day?: Milestone7DayInfo;
   trend: 'increasing' | 'steady' | 'recover';
   badge: string;
   reason: string;
@@ -40,7 +51,7 @@ export interface PerformanceSummary {
   dailyLog: DailyPerfEntry[];
 }
 
-export type AiCoachSlot = 'morning' | 'evening' | 'daily';
+export type AiCoachSlot = 'morning' | 'midday' | 'evening' | 'bedtime' | 'daily';
 
 export interface DailyAiScheduleConfig {
   morningEnabled: boolean;
@@ -95,7 +106,7 @@ export interface BmiProfile {
   restSec: number;
 }
 
-export function computeBmiProfile(weightKg?: number | null, heightCm?: number | null): BmiProfile {
+export function computeBmiProfile(weightKg?: string | number | null, heightCm?: string | number | null): BmiProfile {
   const w = Number(weightKg || 0);
   const h = Number(heightCm || 0);
   const valid = w > 20 && w < 300 && h > 90 && h < 260;
@@ -209,6 +220,10 @@ export function buildVoiceCoachScript(opts: {
   const parts: string[] = [];
   if (slot === 'morning') {
     parts.push('Good morning!');
+  } else if (slot === 'midday') {
+    parts.push('Quick midday reset!');
+  } else if (slot === 'bedtime') {
+    parts.push('Time to unwind with soothing evening stretches before rest.');
   } else if (slot === 'evening') {
     if (Number(opts.completedToday) > 0) {
       parts.push(
@@ -402,7 +417,14 @@ export function computeLocalPerformanceProgression(
   painAreas?: string[],
   completedToday = 0,
   todayCalories = 0,
-  perfInput?: { dailyLog?: DailyPerfEntry[]; effort?: EffortLevel; activeDays?: number; streakDays?: number; completionPct?: number },
+  perfInput?: {
+    dailyLog?: DailyPerfEntry[];
+    effort?: EffortLevel;
+    painSeverity?: PainSeverity;
+    activeDays?: number;
+    streakDays?: number;
+    completionPct?: number;
+  },
 ): PerformanceSummary {
   const daysArr = perfInput?.dailyLog || [];
   const trainedDaysFromArr = daysArr.filter((d) => Number(d.sessions || 0) > 0).length;
@@ -448,8 +470,20 @@ export function computeLocalPerformanceProgression(
   }
 
   const targetTimeSec = Math.max(20, bmiProfile.timeSec + timeBonusSec);
-  const targetRestSec = Math.max(10, bmiProfile.restSec + restDeltaSec);
-  const targetSets = String(Math.min(5, Math.max(2, (bmiProfile.category === 'Obese' ? 2 : 3) + setsBonus)));
+  const rawRest = Math.max(10, bmiProfile.restSec + restDeltaSec);
+  const painSeverity: PainSeverity = perfInput?.painSeverity === 'moderate' ? 'moderate' : 'mild';
+  const targetRestSec = pains.length > 0 && painSeverity === 'moderate' ? Math.min(35, rawRest + 5) : rawRest;
+  const rawSets = Math.min(5, Math.max(2, (bmiProfile.category === 'Obese' ? 2 : 3) + setsBonus));
+  const targetSets = pains.length > 0 && painSeverity === 'moderate' ? String(Math.max(2, rawSets - 1)) : String(rawSets);
+  const milestone7Day: Milestone7DayInfo = {
+    unlocked: activeDays >= 7 || streakDays >= 7,
+    daysDone: activeDays,
+    targetDays: 7,
+    badge: activeDays >= 7 ? '7-DAY COMPLETE · WEEK 2 LEVEL-UP' : `${Math.min(7, activeDays)}/7 DAYS COMPLETED`,
+    motivationQuote: activeDays >= 7
+      ? `7 Days Completed! ${sessions7d} sessions done — your body is ready for Week 2 progressive step-up.`
+      : 'Every day adds strength and confidence. Hit 7 days to unlock your Week 2 AI Plan!',
+  };
   const score = sessions7d === 0 && activeDays === 0
     ? 65
     : Math.max(25, Math.min(100, Math.round(
@@ -483,6 +517,8 @@ export function computeLocalPerformanceProgression(
     completionPct,
     score,
     effort,
+    painSeverity,
+    milestone7Day,
     trend,
     badge,
     reason,

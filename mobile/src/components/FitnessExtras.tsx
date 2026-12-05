@@ -16,6 +16,8 @@ import {
   RECOMMENDED, STRETCH_WORKOUTS, type SampleWorkout,
 } from '../data/fitnessCatalog';
 import { normalizeCategory } from '../data/workoutFilters';
+import { computeBmiProfile } from '../utils/bmiPlan';
+import { filterWorkoutsForHealth } from '../utils/healthFilter';
 
 let catalogMatchCache: { workouts: any[]; plans: any[]; at: number; ver: number } | null = null;
 async function ensureCatalogLookup(ver: number, lang: string) {
@@ -135,19 +137,28 @@ export function TrainingHomeExtras({ streak = 0 }: { streak?: number }) {
   const weeklyDays = profile.weeklyDays || 3;
   const setWeeklyDays = (next: number) => {
     const clamped = Math.min(7, Math.max(1, next));
-    updateProfile({ weeklyDays: clamped }).catch(() => {});
+    updateProfile({ weeklyDays: clamped }).catch(() => { });
   };
   const [challengeTab, setChallengeTab] = useState<string>('All');
   const [challengeFilter, setChallengeFilter] = useState<string>('Plank');
   const [area, setArea] = useState<string>('Arm');
-  const { lang, catalogVersion } = useAppStore();
+  const { lang, catalogVersion, settings } = useAppStore();
+  const bmiProfile = computeBmiProfile(profile.weightKg || settings?.weight_kg, profile.heightCm || settings?.height_cm);
 
   useEffect(() => {
-    ensureCatalogLookup(catalogVersion, lang).catch(() => {});
+    ensureCatalogLookup(catalogVersion, lang).catch(() => { });
   }, [catalogVersion, lang]);
 
-  const match = (items: SampleWorkout[]) => items.filter((it) =>
-    !query.trim() || `${it.name} ${it.meta} ${it.tag || ''}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const match = (items: SampleWorkout[]) => {
+    const qFiltered = items.filter((it) =>
+      !query.trim() || `${it.name} ${it.meta} ${it.tag || ''}`.toLowerCase().includes(query.trim().toLowerCase()));
+    return filterWorkoutsForHealth(qFiltered, {
+      concerns: profile.concerns,
+      bmiCategory: bmiProfile.category,
+      focusAreas: profile.focusAreas,
+      maxCount: 3,
+    });
+  };
 
   const featured = CHALLENGES.find((c) =>
     (challengeTab === 'All' || c.tab === challengeTab) && c.filter === challengeFilter)
@@ -260,10 +271,9 @@ export function TrainingHomeExtras({ streak = 0 }: { streak?: number }) {
         </Card>
       </View>
 
-      {/* 7-9. Workout collections */}
-      <WorkoutCollection title="Recommended" subtitle="Handpicked for your goals" items={match(RECOMMENDED)} fallbackCategory="full_body" nav={nav} />
-      <WorkoutCollection title="Just For You" subtitle="Personalized from your answers" items={match(JUST_FOR_YOU)} fallbackCategory="" nav={nav} />
-      <WorkoutCollection title="Stretch & Warm up" subtitle="Move better, recover faster" items={match(STRETCH_WORKOUTS)} fallbackCategory="stretch" nav={nav} />
+      {/* 7-8. Health-curated workout collections (not full dump on Home) */}
+      <WorkoutCollection title="Safe Picks For You" subtitle="Filtered by BMI & pain profile" items={match([...RECOMMENDED, ...JUST_FOR_YOU])} fallbackCategory="full_body" nav={nav} />
+      <WorkoutCollection title="Stretch & Recovery" subtitle="Move better, protect joints" items={match(STRETCH_WORKOUTS)} fallbackCategory="stretch" nav={nav} />
 
       {/* 10. Popular goals */}
       <View style={styles.block}>
@@ -310,14 +320,14 @@ export function DiscoverExtras() {
   const nav = useNavigation<any>();
   const { lang, catalogVersion } = useAppStore();
   useEffect(() => {
-    ensureCatalogLookup(catalogVersion, lang).catch(() => {});
+    ensureCatalogLookup(catalogVersion, lang).catch(() => { });
   }, [catalogVersion, lang]);
 
   const sectionCategory = (title: string) => (
     /stretch/i.test(title) ? 'stretch'
       : /challenge/i.test(title) ? 'challenge'
-      : /fast/i.test(title) ? 'hiit'
-      : ''
+        : /fast/i.test(title) ? 'hiit'
+          : ''
   );
 
   return (

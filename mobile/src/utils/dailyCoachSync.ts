@@ -9,6 +9,7 @@ import {
   normalizePainList, recordLocalPerfSession, saveDailyBriefBundle,
   type DailyAiScheduleConfig, type EffortLevel,
 } from './bmiPlan';
+import { recordCompletedMuscles } from './healthFilter';
 
 const TODAY_ACTIVITY_KEY = '@homeworkout/today_activity_v1';
 
@@ -60,12 +61,15 @@ export async function recordTodayWorkoutCompletion(opts: {
   try {
     await AsyncStorage.setItem(TODAY_ACTIVITY_KEY, JSON.stringify(next));
   } catch { /* non-fatal */ }
-  await recordLocalPerfSession({
-    calories: opts.calories,
-    durationSec: opts.durationSec,
-    completedExercises: opts.completedExercises,
-    totalExercises: opts.totalExercises,
-  });
+  await Promise.all([
+    recordLocalPerfSession({
+      calories: opts.calories,
+      durationSec: opts.durationSec,
+      completedExercises: opts.completedExercises,
+      totalExercises: opts.totalExercises,
+    }),
+    recordCompletedMuscles(opts.exerciseNames || []),
+  ]);
   return next;
 }
 

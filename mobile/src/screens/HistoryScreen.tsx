@@ -23,6 +23,7 @@ import {
   type PerformanceSummary,
 } from '../utils/bmiPlan';
 import { fetchAiPerformanceMonitor, syncDailyAiCoach } from '../utils/dailyCoachSync';
+import { load7DayMuscleBalance, type MuscleBucket } from '../utils/healthFilter';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Progress'>,
@@ -59,11 +60,13 @@ export default function HistoryScreen() {
   const [heightInput, setHeightInput] = useState('');
   const [speakingBmi, setSpeakingBmi] = useState(false);
   const [perfMonitor, setPerfMonitor] = useState<PerformanceSummary | null>(null);
+  const [muscleBalance, setMuscleBalance] = useState<Array<{ label: MuscleBucket; count: number }>>([]);
 
   useEffect(() => () => stopCoachSpeech(), []);
 
   const load = useCallback(async (force = false) => {
     fetchAiPerformanceMonitor().then((p) => setPerfMonitor(p)).catch(() => {});
+    load7DayMuscleBalance().then((m) => setMuscleBalance(m)).catch(() => {});
     const uid = user?.id ?? null;
     if (!uid) { setRefreshing(false); return; }
     if (!force && progressCache && progressCache.userId === uid
@@ -132,6 +135,8 @@ export default function HistoryScreen() {
   });
 
   const latestWeight = weights.length ? Number(weights[weights.length - 1].weight_kg) : Number(profile.weightKg || settings.weight_kg || 0);
+  const goalWeight = Number(settings?.goal_weight_kg || 0);
+  const weightDelta = goalWeight > 0 && latestWeight > 0 ? +(latestWeight - goalWeight).toFixed(1) : 0;
   const heightCm = Number(profile.heightCm || settings.height_cm || 0);
   const bmi = latestWeight > 0 && heightCm > 0 ? latestWeight / ((heightCm / 100) ** 2) : 0;
   const bmiLabel = !bmi ? '—' : bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Normal' : bmi < 30 ? 'Overweight' : 'Obese';
@@ -340,6 +345,36 @@ export default function HistoryScreen() {
                   );
                 })}
               </View>
+              {goalWeight > 0 && latestWeight > 0 && (
+                <View style={styles.goalPaceBanner}>
+                  <Icon name="scale" size={14} color={colors.primary} />
+                  <Text style={styles.goalPaceText}>
+                    {Math.abs(weightDelta) < 0.3
+                      ? `Target weight ${goalWeight.toFixed(1)} kg reached! Maintain steady consistency.`
+                      : `Goal ${goalWeight.toFixed(1)} kg · ${Math.abs(weightDelta).toFixed(1)} kg ${weightDelta > 0 ? 'to lose' : 'to gain'} (~${Math.max(1, Math.round(Math.abs(weightDelta) / 0.45))} wks at healthy pace)`}
+                  </Text>
+                </View>
+              )}
+              {muscleBalance.length > 0 && (() => {
+                const maxM = Math.max(1, ...muscleBalance.map((m) => m.count));
+                return (
+                  <View style={styles.muscleWrap}>
+                    <Text style={styles.muscleHeading}>7-DAY MUSCLE BALANCE</Text>
+                    {muscleBalance.map((m) => {
+                      const pct = m.count > 0 ? Math.max(12, Math.round((m.count / maxM) * 100)) : 0;
+                      return (
+                        <View key={m.label} style={styles.muscleRow}>
+                          <Text style={styles.muscleLbl}>{m.label}</Text>
+                          <View style={styles.muscleTrack}>
+                            {pct > 0 && <View style={[styles.muscleFill, { width: `${pct}%` }]} />}
+                          </View>
+                          <Text style={styles.muscleCount}>{m.count}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                );
+              })()}
               <TouchableOpacity
                 style={styles.aiMonitorBtn}
                 onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}
@@ -590,4 +625,20 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   aiMonitorBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  goalPaceBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12,
+    backgroundColor: '#F3F7FF', borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8,
+  },
+  goalPaceText: { flex: 1, fontSize: 11, fontWeight: '700', color: colors.textSecondary, lineHeight: 16 },
+  muscleWrap: {
+    marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider, gap: 6,
+  },
+  muscleHeading: { fontSize: 10, fontWeight: '900', color: colors.textMuted, letterSpacing: 0.9, marginBottom: 2 },
+  muscleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  muscleLbl: { width: 64, fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  muscleTrack: {
+    flex: 1, height: 7, borderRadius: 4, backgroundColor: colors.canvas, overflow: 'hidden',
+  },
+  muscleFill: { height: 7, borderRadius: 4, backgroundColor: colors.primary },
+  muscleCount: { width: 22, textAlign: 'right', fontSize: 11, fontWeight: '800', color: colors.text },
 });

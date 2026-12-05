@@ -2,7 +2,7 @@ import type { OnboardingAnswers } from './answers';
 import {
   computeBmiProfile, buildVoiceCoachScript, buildDailyReminderNotification,
   computeLocalPerformanceProgression, normalizePainList, type AiCoachSlot,
-  type DailyPerfEntry, type EffortLevel,
+  type DailyPerfEntry, type EffortLevel, type PainSeverity,
 } from '../utils/bmiPlan';
 
 const LEVELS: Record<string, string> = {
@@ -111,7 +111,7 @@ export function buildLocalPlan(
     completedToday?: number;
     todayCalories?: number;
     excludeExerciseNames?: string[];
-    performanceInput?: { dailyLog?: DailyPerfEntry[]; effort?: EffortLevel; activeDays?: number; streakDays?: number; completionPct?: number };
+    performanceInput?: { dailyLog?: DailyPerfEntry[]; effort?: EffortLevel; painSeverity?: PainSeverity; activeDays?: number; streakDays?: number; completionPct?: number };
   },
 ) {
   const slot: AiCoachSlot = opts?.slot || 'daily';
@@ -124,11 +124,15 @@ export function buildLocalPlan(
   const variation = Math.max(0, Number(opts?.variation || 0));
   const areaOrder = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'];
   const baseAreas = a.focusAreas?.length ? [...a.focusAreas] : ['Full Body'];
-  const areas = slot === 'evening' && completedToday > 0
-    ? ['Stretch', 'Abs']
-    : variation > 0 && baseAreas.length === 1
-      ? [baseAreas[0], areaOrder[(areaOrder.indexOf(baseAreas[0]) + variation) % areaOrder.length]]
-      : baseAreas;
+  const areas = slot === 'bedtime'
+    ? ['Stretch']
+    : slot === 'midday'
+      ? ['Stretch', 'Abs']
+      : slot === 'evening' && completedToday > 0
+        ? ['Stretch', 'Abs']
+        : variation > 0 && baseAreas.length === 1
+          ? [baseAreas[0], areaOrder[(areaOrder.indexOf(baseAreas[0]) + variation) % areaOrder.length]]
+          : baseAreas;
 
   const days = a.weeklyDays || 3;
   const goalText = GOALS[a.goal || ''] || 'better fitness';
@@ -145,7 +149,8 @@ export function buildLocalPlan(
     : level === 'intermediate'
       ? `${Math.max(8, 10 + perf.repBonus)}–${Math.max(12, 15 + perf.repBonus)} reps`
       : `${Math.max(6, 8 + perf.repBonus)}–${Math.max(10, 12 + perf.repBonus)} reps`;
-  const targetMin = opts?.durationMin || (slot === 'evening' && completedToday > 0 ? 10 : level === 'advanced' ? 22 : level === 'intermediate' ? 16 : 12);
+  const targetMin = opts?.durationMin
+    || (slot === 'bedtime' ? 8 : slot === 'midday' ? 7 : slot === 'evening' && completedToday > 0 ? 10 : level === 'advanced' ? 22 : level === 'intermediate' ? 16 : 12);
 
   // Combine focus exercises + pain-safe replacements, excluding high-stress movements & already-used AM exercises.
   const avoidPatterns = pains.map((p) => PAIN_AVOID_RX[p]).filter(Boolean);
@@ -171,15 +176,19 @@ export function buildLocalPlan(
     }
   }
 
-  const desiredCount = Math.min(8, Math.max(5, Math.round(targetMin / 2)));
+  const desiredCount = Math.min(8, Math.max(3, Math.round(targetMin / 2.2)));
   const shift = unique.length > desiredCount ? (variation * 2) % (unique.length - desiredCount + 1) : 0;
   const picked = unique.slice(shift, shift + desiredCount);
 
   const slotTag = slot === 'morning'
     ? 'MORNING '
-    : slot === 'evening'
-      ? (completedToday > 0 ? 'EVENING RECOVERY ' : 'EVENING ')
-      : '';
+    : slot === 'midday'
+      ? 'MIDDAY RESET '
+      : slot === 'bedtime'
+        ? 'BEDTIME RELIEF '
+        : slot === 'evening'
+          ? (completedToday > 0 ? 'EVENING RECOVERY ' : 'EVENING ')
+          : '';
   const variantTag = variation > 0 ? ['FRESH ', 'ALTERNATIVE ', 'BALANCED '][variation % 3] : '';
   const painTag = pains.length ? ` · ${pains[0].toUpperCase()} SAFE` : '';
   const title = `${slotTag}${variantTag}${goalText} plan${painTag}`.toUpperCase();
@@ -251,10 +260,21 @@ export function buildLocalPlan(
           ? `Day ${perf.dayNumber} AI progression (+${perf.timeBonusSec}s per move).`
           : 'Controlled movement with steady breathing.',
     })),
-    weeklySchedule: Array.from({ length: days }, (_, i) => ({
-      day: DAY_NAMES[(start + i) % 7],
-      focus: areas[i % areas.length],
-    })),
+    weeklySchedule: Array.from({ length: 7 }, (_, i) => {
+      const rotation = pains.length
+        ? ['Low-Impact Burn', 'Core & Stability', 'Gentle Mobility', 'Upper / Core Mix', 'Active Stretch', 'Joint-Safe Circuit', 'Recovery Rest']
+        : ['Full Body Burn', 'Abs & Core', 'Upper Body', 'Active Stretch', 'Leg Power', 'Cardio Circuit', 'Recovery Rest'];
+      const focusItem = rotation[i % rotation.length];
+      const dayStepMin = Math.min(30, targetMin + (perf.milestone7Day?.unlocked ? 4 : 0) + (i === 6 ? -5 : Math.floor(i / 2)));
+      return {
+        day: DAY_NAMES[(start + i) % 7],
+        dayNumber: i + 1 + (perf.milestone7Day?.unlocked ? 7 : 0),
+        focus: focusItem,
+        minutes: Math.max(6, dayStepMin),
+        isRest: i === 6,
+        badge: i === 6 ? 'Active Rest' : perf.milestone7Day?.unlocked ? 'Week 2 Step-Up' : `Day ${i + 1}`,
+      };
+    }),
     report: {
       assessment: voiceSummary,
       strengths: [
