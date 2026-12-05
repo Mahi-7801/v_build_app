@@ -12,9 +12,6 @@ import { SelectModal, type SelectOption } from '../components/SelectModal';
 import { ReminderModal } from '../components/ReminderModal';
 import { useAppStore } from '../store/useAppStore';
 import { apiMessage, clearApiCache, plansApi, usersApi } from '../api/client';
-import {
-  MUSIC_TRACKS, loadMusicPrefs, saveMusicPrefs, type MusicTrackId,
-} from '../utils/workoutMusic';
 
 function SubHeader({ title, subtitle }: { title: string; subtitle: string }) {
   const nav = useNavigation<any>();
@@ -65,7 +62,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 /* -------------------------- Workout settings ---------------------------- */
-type WorkoutKey = 'Gender' | 'Music' | 'Music track' | 'Music volume' | 'Reps / time mode' | 'Rest timer' | 'Prep timer' | 'Sound options';
+type WorkoutKey = 'Gender' | 'Sound effects' | 'Reps / time mode' | 'Rest timer' | 'Prep timer' | 'Sound options';
 
 export function WorkoutSettingsScreen() {
   const nav = useNavigation<any>();
@@ -73,25 +70,12 @@ export function WorkoutSettingsScreen() {
   const [key, setKey] = useState<WorkoutKey | null>(null);
   const [reminderOpen, setReminderOpen] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
-  const [musicPrefs, setMusicPrefs] = useState<{ track: MusicTrackId; volume: number }>({ track: 'auto', volume: 0.35 });
-
-  React.useEffect(() => {
-    loadMusicPrefs().then(setMusicPrefs).catch(() => {});
-  }, []);
 
   const sound = String(settings.countdown_sound || 'beep');
-  const trackLabel = musicPrefs.track === 'off'
-    ? 'Off'
-    : musicPrefs.track === 'auto'
-      ? 'Auto by Workout'
-      : MUSIC_TRACKS.find((t) => t.id === musicPrefs.track)?.label || 'Steady Flow';
-  const volLabel = musicPrefs.volume >= 0.5 ? 'Loud' : musicPrefs.volume <= 0.25 ? 'Low' : 'Medium';
 
   const values: Record<WorkoutKey, string> = {
     Gender: String(settings.gender || 'male'),
-    Music: settings.sound_enabled === false ? 'Off' : 'On',
-    'Music track': trackLabel,
-    'Music volume': volLabel,
+    'Sound effects': settings.sound_enabled === false ? 'Off' : 'On',
     'Reps / time mode': settings.exercise_mode === 'time' ? 'Time' : 'Reps',
     'Rest timer': `${Number(settings.rest_seconds || 60)} seconds`,
     'Prep timer': `${Number(settings.prep_seconds || 10)} seconds`,
@@ -101,9 +85,7 @@ export function WorkoutSettingsScreen() {
   const optionsFor = (k: WorkoutKey): SelectOption[] => {
     const list = (items: string[]) => items.map((v) => ({ label: v, value: v }));
     if (k === 'Gender') return list(['male', 'female', 'other']);
-    if (k === 'Music') return list(['On', 'Off']);
-    if (k === 'Music track') return list(['Auto by Workout', 'Power Beat', 'Steady Flow', 'Calm Stretch', 'Off']);
-    if (k === 'Music volume') return list(['Low', 'Medium', 'Loud']);
+    if (k === 'Sound effects') return list(['On', 'Off']);
     if (k === 'Reps / time mode') return list(['Reps', 'Time']);
     if (k === 'Rest timer') return list(['30 seconds', '60 seconds', '90 seconds']);
     if (k === 'Prep timer') return list(['5 seconds', '10 seconds', '20 seconds']);
@@ -114,21 +96,7 @@ export function WorkoutSettingsScreen() {
     const v = String(value);
     switch (k) {
       case 'Gender': updateSettings({ gender: v }); break;
-      case 'Music': updateSettings({ sound_enabled: v === 'On' }); break;
-      case 'Music track': {
-        const mapped: MusicTrackId = v === 'Power Beat' ? 'power'
-          : v === 'Steady Flow' ? 'flow'
-          : v === 'Calm Stretch' ? 'calm'
-          : v === 'Off' ? 'off' : 'auto';
-        saveMusicPrefs({ track: mapped }).then(setMusicPrefs).catch(() => {});
-        if (mapped !== 'off' && settings.sound_enabled === false) updateSettings({ sound_enabled: true });
-        break;
-      }
-      case 'Music volume': {
-        const vol = v === 'Loud' ? 0.6 : v === 'Low' ? 0.2 : 0.35;
-        saveMusicPrefs({ volume: vol }).then(setMusicPrefs).catch(() => {});
-        break;
-      }
+      case 'Sound effects': updateSettings({ sound_enabled: v === 'On' }); break;
       case 'Reps / time mode': updateSettings({ exercise_mode: v.toLowerCase() }); break;
       case 'Rest timer': updateSettings({ rest_seconds: parseInt(v, 10) }); break;
       case 'Prep timer': updateSettings({ prep_seconds: parseInt(v, 10) }); break;
@@ -142,9 +110,7 @@ export function WorkoutSettingsScreen() {
         <SubHeader title="Workout settings" subtitle="Tune your training session" />
         <Group title="SESSION">
           <Row icon="user" label="Gender" value={values.Gender} onPress={() => setKey('Gender')} />
-          <Row icon="smile" label="Music" value={values.Music} onPress={() => setKey('Music')} />
-          <Row icon="play" label="Music track" value={values['Music track']} onPress={() => setKey('Music track')} />
-          <Row icon="bell" label="Music volume" value={values['Music volume']} onPress={() => setKey('Music volume')} />
+          <Row icon="smile" label="Sound effects" value={values['Sound effects']} onPress={() => setKey('Sound effects')} />
           <Row icon="dumbbell" label="Reps / time mode" value={values['Reps / time mode']} onPress={() => setKey('Reps / time mode')} />
           <Row icon="clock" label="Rest timer" value={values['Rest timer']} onPress={() => setKey('Rest timer')} />
           <Row icon="clock" label="Prep timer" value={values['Prep timer']} onPress={() => setKey('Prep timer')} />
@@ -266,7 +232,7 @@ export function VoiceOptionsScreen() {
 }
 
 /* ------------------------ Suggest other features ------------------------ */
-const FEATURES = ['Edit exercise', 'Background music', 'Add warm-up', 'Add cool-down',
+const FEATURES = ['Edit exercise', 'Add warm-up', 'Add cool-down',
   'More exercises', 'More languages', 'Favourite list', 'Others'];
 
 export function SuggestFeaturesScreen() {

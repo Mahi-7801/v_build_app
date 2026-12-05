@@ -393,9 +393,9 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'dail
     const bedtimeRx = /stretch|pose|child|cobra|cat cow|lumbar|quad|calf|butterfly/i;
     const slotRx = slot === 'morning' ? morningRx
       : slot === 'midday' ? middayRx
-      : slot === 'bedtime' ? bedtimeRx
-      : slot === 'evening' ? eveningRx
-      : null;
+        : slot === 'bedtime' ? bedtimeRx
+          : slot === 'evening' ? eveningRx
+            : null;
     const aSlot = slotRx && slotRx.test(aText) ? 2 : 0;
     const bSlot = slotRx && slotRx.test(bText) ? 2 : 0;
     return (bPref + bArea + bSlot) - (aPref + aArea + aSlot) || Number(a.level || 1) - Number(b.level || 1);

@@ -94,8 +94,8 @@ android {
         applicationId "homeworkout.homeworkouts.noequipment.rebuild"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "1.0.7"
+        versionCode 9
+        versionName "1.0.8"
     }
     sourceSets {
         main {

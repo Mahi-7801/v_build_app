@@ -65,8 +65,8 @@ export default function HistoryScreen() {
   useEffect(() => () => stopCoachSpeech(), []);
 
   const load = useCallback(async (force = false) => {
-    fetchAiPerformanceMonitor().then((p) => setPerfMonitor(p)).catch(() => {});
-    load7DayMuscleBalance().then((m) => setMuscleBalance(m)).catch(() => {});
+    fetchAiPerformanceMonitor().then((p) => setPerfMonitor(p)).catch(() => { });
+    load7DayMuscleBalance().then((m) => setMuscleBalance(m)).catch(() => { });
     const uid = user?.id ?? null;
     if (!uid) { setRefreshing(false); return; }
     if (!force && progressCache && progressCache.userId === uid
@@ -157,8 +157,8 @@ export default function HistoryScreen() {
     await useAppStore.getState().updateProfile({
       weightKg: w,
       ...(Number.isFinite(h) && h > 0 ? { heightCm: h } : {}),
-    }).catch(() => {});
-    syncDailyAiCoach({ weightKg: w, heightCm: Number.isFinite(h) && h > 0 ? h : undefined }).catch(() => {});
+    }).catch(() => { });
+    syncDailyAiCoach({ weightKg: w, heightCm: Number.isFinite(h) && h > 0 ? h : undefined }).catch(() => { });
     setWeights((prev) => [...prev.filter((r: any) => r.record_date !== date), { record_date: date, weight_kg: w }]
       .sort((a: any, b: any) => String(a.record_date).localeCompare(String(b.record_date))));
     setMetricModal(false);
