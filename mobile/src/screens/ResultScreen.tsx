@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated, Share, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, StyleSheet, Animated, Share, TouchableOpacity, ScrollView } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -13,6 +13,8 @@ import { achievementsApi, resolveAssetUrl } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { formatPoints } from '../points';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { saveLocalEffort, type EffortLevel } from '../utils/bmiPlan';
+import { syncDailyAiCoach } from '../utils/dailyCoachSync';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
 
@@ -21,6 +23,7 @@ export default function ResultScreen({ route }: Props) {
   const { durationSec, calories, exercisesDone, exercisesTotal, sessionId, title, pointsEarned = 0 } = route.params || {};
   const pop = useRef(new Animated.Value(0.6)).current;
   const { user, settings, addPoints, refreshUser, pointsTarget, proDiscountPercent } = useAppStore();
+  const [effort, setEffort] = useState<EffortLevel>('just_right');
   const cheerRef = useRef<AudioPlayer | null>(null);
   const voiceRef = useRef<AudioPlayer | null>(null);
 
@@ -70,6 +73,13 @@ export default function ResultScreen({ route }: Props) {
   const hasDiscount = totalPoints >= pointsTarget;
 
   const mins = Math.max(1, Math.round((durationSec || 0) / 60));
+  const completionPct = exercisesTotal ? Math.round(((exercisesDone || 0) / exercisesTotal) * 100) : 100;
+
+  const chooseEffort = async (val: EffortLevel) => {
+    setEffort(val);
+    await saveLocalEffort(val);
+    syncDailyAiCoach({ effort: val }).catch(() => {});
+  };
 
   const share = async () => {
     try {
@@ -81,7 +91,7 @@ export default function ResultScreen({ route }: Props) {
 
   return (
     <SafeAreaView style={styles.root}>
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Animated.View style={{ transform: [{ scale: pop }], alignItems: 'center' }}>
           <View style={styles.badge}><Icon name="trophy" size={46} color={colors.white} /></View>
         </Animated.View>
@@ -92,6 +102,29 @@ export default function ResultScreen({ route }: Props) {
           <ResultStat icon="clock" value={`${mins}`} unit="min" label="Duration" />
           <ResultStat icon="flame" value={`${Math.round(calories || 0)}`} unit="kcal" label="Calories" />
           <ResultStat icon="check" value={`${exercisesDone || 0}`} unit={`/${exercisesTotal || 0}`} label="Exercises" />
+        </View>
+
+        <View style={styles.aiPerfCard}>
+          <Text style={styles.aiPerfKicker}>AI DAY-BY-DAY CALIBRATION · {completionPct}% DONE</Text>
+          <Text style={styles.aiPerfSub}>How did today&apos;s pace feel? AI adjusts tomorrow&apos;s intensity automatically.</Text>
+          <View style={styles.effortRow}>
+            {([
+              { key: 'easy' as const, label: 'Easy (+Time)' },
+              { key: 'just_right' as const, label: 'Just Right' },
+              { key: 'hard' as const, label: 'Hard (Ease Next)' },
+            ]).map((item) => {
+              const on = effort === item.key;
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  onPress={() => chooseEffort(item.key)}
+                  style={[styles.effortChip, on && styles.effortChipOn]}
+                >
+                  <Text style={[styles.effortChipText, on && styles.effortChipTextOn]}>{item.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         <View style={styles.pointsCard}>
@@ -124,7 +157,7 @@ export default function ResultScreen({ route }: Props) {
         <View style={styles.quote}>
           <Text style={styles.quoteText}>“The body achieves what the mind believes.”</Text>
         </View>
-      </View>
+      </ScrollView>
 
       <View style={styles.footer}>
         <Button title="Back to home" full onPress={() => nav.reset({ index: 0, routes: [{ name: 'Main' }] })} />
@@ -152,7 +185,21 @@ function ResultStat({ icon, value, unit, label }: { icon: any; value: string; un
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  content: { flex: 1, alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xxl },
+  content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: 16 },
+  aiPerfCard: {
+    width: '100%', marginTop: spacing.lg, backgroundColor: '#F3F7FF',
+    borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: '#CFE0FF',
+  },
+  aiPerfKicker: { fontSize: 10, fontWeight: '900', color: colors.primary, letterSpacing: 0.7 },
+  aiPerfSub: { fontSize: 12, color: colors.textSecondary, marginTop: 4 },
+  effortRow: { flexDirection: 'row', gap: 6, marginTop: 10 },
+  effortChip: {
+    flex: 1, backgroundColor: colors.white, borderRadius: radius.pill, paddingVertical: 8,
+    alignItems: 'center', borderWidth: 1, borderColor: colors.border,
+  },
+  effortChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  effortChipText: { fontSize: 11, fontWeight: '800', color: colors.textSecondary },
+  effortChipTextOn: { color: colors.white },
   badge: {
     width: 112, height: 112, borderRadius: 56, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center', ...shadows.button,

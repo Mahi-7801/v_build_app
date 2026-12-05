@@ -20,8 +20,9 @@ import { formatPoints } from '../points';
 import { BmiGauge } from '../components/FitnessExtras';
 import {
   buildVoiceCoachScript, computeBmiProfile, speakCoachText, stopCoachSpeech,
+  type PerformanceSummary,
 } from '../utils/bmiPlan';
-import { syncDailyAiCoach } from '../utils/dailyCoachSync';
+import { fetchAiPerformanceMonitor, syncDailyAiCoach } from '../utils/dailyCoachSync';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Progress'>,
@@ -57,10 +58,12 @@ export default function HistoryScreen() {
   const [weightInput, setWeightInput] = useState('');
   const [heightInput, setHeightInput] = useState('');
   const [speakingBmi, setSpeakingBmi] = useState(false);
+  const [perfMonitor, setPerfMonitor] = useState<PerformanceSummary | null>(null);
 
   useEffect(() => () => stopCoachSpeech(), []);
 
   const load = useCallback(async (force = false) => {
+    fetchAiPerformanceMonitor().then((p) => setPerfMonitor(p)).catch(() => {});
     const uid = user?.id ?? null;
     if (!uid) { setRefreshing(false); return; }
     if (!force && progressCache && progressCache.userId === uid
@@ -311,6 +314,41 @@ export default function HistoryScreen() {
             })()}
           </View>
 
+          {!!perfMonitor && (
+            <View style={styles.card}>
+              <View style={styles.cardHead}>
+                <View>
+                  <Text style={styles.headerKicker}>AI DAY-BY-DAY MONITOR</Text>
+                  <Text style={styles.cardTitle}>Day {perfMonitor.dayNumber} · Score {perfMonitor.score}/100</Text>
+                </View>
+                <View style={styles.aiBoostBadge}>
+                  <Text style={styles.aiBoostBadgeText}>
+                    {perfMonitor.timeBonusSec > 0 ? `+${perfMonitor.timeBonusSec}s/move` : perfMonitor.trend === 'recover' ? 'Recovery' : 'Baseline'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.bmiCoachHint}>{perfMonitor.reason}</Text>
+              <View style={styles.aiBarsRow}>
+                {perfMonitor.dailyLog.map((d, idx) => {
+                  const active = Number(d.sessions || 0) > 0;
+                  const h = active ? Math.min(40, Math.max(16, Math.round(Number(d.minutes || 10) * 1.4))) : 7;
+                  return (
+                    <View key={d.date} style={styles.aiBarCol}>
+                      <View style={[styles.aiBar, { height: h }, active && styles.aiBarOn, idx === perfMonitor.dailyLog.length - 1 && active && { backgroundColor: colors.primary }]} />
+                      <Text style={styles.aiBarLabel}>{d.label}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+              <TouchableOpacity
+                style={styles.aiMonitorBtn}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}
+              >
+                <Text style={styles.aiMonitorBtnText}>Open Adaptive Day {perfMonitor.dayNumber} AI Plan</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           {!!badges.length && (
             <View style={styles.badgeSection}>
               <Text style={styles.badgeSectionTitle}>Achievements</Text>
@@ -540,4 +578,16 @@ const styles = StyleSheet.create({
   modalSaveText: { ...typography.bodyBold, color: colors.white },
   modalCancel: { alignItems: 'center', paddingVertical: 12 },
   modalCancelText: { ...typography.caption, color: colors.textMuted },
+  aiBoostBadge: { backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
+  aiBoostBadgeText: { fontSize: 10, fontWeight: '900', color: '#117A45' },
+  aiBarsRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 56, marginTop: 12, gap: 6 },
+  aiBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  aiBar: { width: '65%', borderRadius: 4, backgroundColor: colors.border },
+  aiBarOn: { backgroundColor: '#7EA6FF' },
+  aiBarLabel: { fontSize: 10, color: colors.textMuted, marginTop: 4 },
+  aiMonitorBtn: {
+    marginTop: 12, height: 38, borderRadius: radius.pill, backgroundColor: '#EAF0FF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  aiMonitorBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
 });

@@ -27,6 +27,7 @@ import { ChipInfoModal, type ChipInfo } from '../components/ChipInfoModal';
 import { formatPoints } from '../points';
 import type { Dashboard } from '../types';
 import { TrainingHomeExtras } from '../components/FitnessExtras';
+import { computeBmiProfile, computeLocalPerformanceProgression, loadLocalPerfHistory } from '../utils/bmiPlan';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Home'>,
@@ -67,6 +68,7 @@ export default function HomeScreen() {
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
   const [chipInfo, setChipInfo] = useState<ChipInfo | null>(null);
+  const [perfBadge, setPerfBadge] = useState<string>('DAY 1 · BASELINE');
 
   useEffect(() => { setAvatarError(false); }, [user?.avatar_url]);
 
@@ -88,6 +90,11 @@ export default function HomeScreen() {
       lastCatalogVer = catalogVersion;
     }
     const now = Date.now();
+    loadLocalPerfHistory().then((lp) => {
+      const bp = computeBmiProfile(profile.weightKg, profile.heightCm);
+      const perf = computeLocalPerformanceProgression(bp, profile.concerns, 0, 0, { dailyLog: lp.days, effort: lp.effort });
+      setPerfBadge(perf.badge);
+    }).catch(() => { });
     try {
       // Show cached content synchronously first so the screen never blocks.
       if (exploreCache) setExplore(exploreCache.data);
@@ -329,7 +336,7 @@ export default function HomeScreen() {
             <View style={styles.coachHead}>
               <View style={styles.coachIcon}><Icon name="star" size={16} color={colors.white} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.coachKicker}>AI MORNING &amp; EVENING COACH</Text>
+                <Text style={styles.coachKicker}>AI MORNING &amp; EVENING COACH · {perfBadge}</Text>
                 <Text style={styles.coachTitle}>Weight, BMI &amp; Pain-safe Voice Plan</Text>
               </View>
             </View>

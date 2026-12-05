@@ -139,6 +139,8 @@ export const aiApi = {
     client.post('/ai/plan', answers, { timeout: 45000, __noRetry: true } as any),
   dailyBrief: (payload: Record<string, any>) =>
     client.post('/ai/daily-brief', payload, { timeout: 45000, __noRetry: true } as any),
+  performance: (payload: Record<string, any> = {}) =>
+    client.post('/ai/performance', payload, { timeout: 20000, __noRetry: true } as any),
 };
 
 export const authApi = {

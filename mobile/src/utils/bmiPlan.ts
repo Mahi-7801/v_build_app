@@ -4,6 +4,41 @@ import * as Speech from 'expo-speech';
 export const AI_PLAN_STORAGE_KEY = '@homeworkout/ai_plan_v1';
 export const DAILY_AI_SCHEDULE_KEY = '@homeworkout/ai_daily_schedule_v1';
 export const DAILY_BRIEF_STORAGE_KEY = '@homeworkout/ai_daily_brief_v1';
+export const AI_PERF_HISTORY_KEY = '@homeworkout/ai_perf_history_v1';
+export const AI_EFFORT_KEY = '@homeworkout/ai_effort_v1';
+
+export type EffortLevel = 'easy' | 'just_right' | 'hard';
+
+export interface DailyPerfEntry {
+  date: string;
+  label?: string;
+  sessions: number;
+  minutes: number;
+  calories: number;
+  completionPct: number;
+  targetTimeSec?: number;
+}
+
+export interface PerformanceSummary {
+  dayNumber: number;
+  activeDays: number;
+  streakDays: number;
+  sessions7d: number;
+  completionPct: number;
+  score: number;
+  effort: EffortLevel;
+  trend: 'increasing' | 'steady' | 'recover';
+  badge: string;
+  reason: string;
+  timeBonusSec: number;
+  repBonus: number;
+  setsBonus: number;
+  restDeltaSec: number;
+  targetTimeSec: number;
+  targetRestSec: number;
+  targetSets: string;
+  dailyLog: DailyPerfEntry[];
+}
 
 export type AiCoachSlot = 'morning' | 'evening' | 'daily';
 
@@ -142,10 +177,12 @@ export function buildVoiceCoachScript(opts: {
   weightKg?: number;
   completedToday?: number;
   todayCalories?: number;
+  performance?: Partial<PerformanceSummary> | null;
   lang?: string;
 }): string {
   const pains = normalizePainList(opts.painAreas);
   const slot = opts.slot || 'daily';
+  const perf = opts.performance;
   const topMoves = (opts.exerciseNames || []).filter(Boolean).slice(0, 3).map((x) => x.toLowerCase());
   const firstOrList = topMoves.length
     ? topMoves.join(', ')
@@ -156,13 +193,16 @@ export function buildVoiceCoachScript(opts: {
     const donePart = slot === 'evening' && Number(opts.completedToday) > 0
       ? `ఈరోజు మీరు ${opts.completedToday} వర్కౌట్ పూర్తి చేసి ${Math.round(Number(opts.todayCalories || 0))} కేలరీలు బర్న్ చేశారు. రాత్రికి రికవరీ వ్యాయామాలు సిద్ధంగా ఉన్నాయి.`
       : '';
+    const progPart = perf && Number(perf.dayNumber || 1) > 1 && Number(perf.timeBonusSec || 0) > 0
+      ? `రోజు ${perf.dayNumber} ప్రోగ్రెషన్‌తో ప్రతి వ్యాయామం ${perf.timeBonusSec} సెకన్లు పెరిగింది.`
+      : '';
     const bmiPart = opts.bmiProfile.bmi > 0
       ? `${opts.weightKg ? `మీ బరువు ${Math.round(opts.weightKg * 10) / 10} కిలోలు, ` : ''}మీ బి ఎం ఐ ${opts.bmiProfile.bmi} (${opts.bmiProfile.category}).`
       : 'మీ కోసం ప్రత్యేక AI వర్కౌట్ ప్లాన్ సిద్ధంగా ఉంది.';
     const painPart = pains.length
       ? `${pains.join(', ')} నొప్పిని దృష్టిలో ఉంచుకొని సురక్షిత వ్యాయామాలు ఎంచుకున్నాము.`
       : 'నెమ్మదిగా మరియు స్థిరమైన శ్వాసతో ప్రారంభించండి.';
-    return `${greet} ${bmiPart} ${donePart} ${painPart} మొత్తం ${opts.exerciseCount || 6} వ్యాయామాలు${firstOrList ? `: ${firstOrList}` : ''}.`
+    return `${greet} ${bmiPart} ${progPart} ${donePart} ${painPart} మొత్తం ${opts.exerciseCount || 6} వ్యాయామాలు${firstOrList ? `: ${firstOrList}` : ''}.`
       .replace(/\s+/g, ' ').trim();
   }
 
@@ -180,10 +220,15 @@ export function buildVoiceCoachScript(opts: {
   }
 
   if (opts.bmiProfile.bmi > 0) {
-    const wt = opts.weightKg && opts.weightKg > 20 ? `your body weight is ${Math.round(opts.weightKg * 10) / 10} kilograms and ` : '';
+    const wt = opts.weightKg && opts.weightKg > 20 ? `your body weight of ${Math.round(opts.weightKg * 10) / 10} kilograms and ` : '';
     parts.push(`Based on ${wt}your B M I is ${opts.bmiProfile.bmi} (${opts.bmiProfile.category}), focusing on ${opts.bmiProfile.goalBias}.`);
   } else if (opts.planTitle) {
     parts.push(`Your plan ${opts.planTitle.toLowerCase()} is ready.`);
+  }
+  if (perf && perf.trend === 'increasing' && Number(perf.timeBonusSec) > 0) {
+    parts.push(`On Day ${perf.dayNumber || 2} with ${perf.completionPct || 85}% completion, AI Coach increased exercise time by +${perf.timeBonusSec} seconds.`);
+  } else if (perf && perf.trend === 'recover') {
+    parts.push(`On Day ${perf.dayNumber || 1}, AI Coach eased today's workout pace to support recovery.`);
   }
   if (pains.length) {
     parts.push(`To protect your ${pains.join(' and ').toLowerCase()}, jumping and stressful moves were swapped for safer joint-friendly exercises.`);
@@ -293,4 +338,161 @@ export async function loadDailyBriefBundle(): Promise<any | null> {
   } catch {
     return null;
   }
+}
+
+export async function loadLocalPerfHistory(): Promise<{ days: DailyPerfEntry[]; effort: EffortLevel }> {
+  try {
+    const [rawDays, rawEffort] = await Promise.all([
+      AsyncStorage.getItem(AI_PERF_HISTORY_KEY),
+      AsyncStorage.getItem(AI_EFFORT_KEY),
+    ]);
+    const days = rawDays ? JSON.parse(rawDays) : [];
+    const effort: EffortLevel = rawEffort === 'easy' || rawEffort === 'hard' ? rawEffort : 'just_right';
+    return { days: Array.isArray(days) ? days : [], effort };
+  } catch {
+    return { days: [], effort: 'just_right' };
+  }
+}
+
+export async function saveLocalEffort(effort: EffortLevel) {
+  try {
+    await AsyncStorage.setItem(AI_EFFORT_KEY, effort);
+  } catch { /* non-fatal */ }
+}
+
+export async function recordLocalPerfSession(opts: {
+  calories?: number;
+  durationSec?: number;
+  completedExercises?: number;
+  totalExercises?: number;
+}): Promise<DailyPerfEntry[]> {
+  const { days } = await loadLocalPerfHistory();
+  const today = localDateString();
+  const total = Math.max(1, Number(opts.totalExercises || 1));
+  const done = Math.max(0, Math.min(total, Number(opts.completedExercises ?? total)));
+  const sessionPct = Math.round((done / total) * 100);
+  const mins = Math.max(1, Math.round(Number(opts.durationSec || 0) / 60));
+  const kcal = Math.max(0, Math.round(Number(opts.calories || 0)));
+
+  const existing = days.find((d) => d.date === today);
+  const nextEntry: DailyPerfEntry = existing
+    ? {
+        date: today,
+        sessions: Number(existing.sessions || 0) + 1,
+        minutes: Number(existing.minutes || 0) + mins,
+        calories: Number(existing.calories || 0) + kcal,
+        completionPct: Math.round(
+          ((Number(existing.completionPct || 100) * Number(existing.sessions || 1)) + sessionPct)
+          / (Number(existing.sessions || 1) + 1)
+        ),
+      }
+    : { date: today, sessions: 1, minutes: mins, calories: kcal, completionPct: sessionPct };
+
+  const updated = [...days.filter((d) => d.date !== today), nextEntry]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-14);
+  try {
+    await AsyncStorage.setItem(AI_PERF_HISTORY_KEY, JSON.stringify(updated));
+  } catch { /* non-fatal */ }
+  return updated;
+}
+
+export function computeLocalPerformanceProgression(
+  bmiProfile: BmiProfile,
+  painAreas?: string[],
+  completedToday = 0,
+  todayCalories = 0,
+  perfInput?: { dailyLog?: DailyPerfEntry[]; effort?: EffortLevel; activeDays?: number; streakDays?: number; completionPct?: number },
+): PerformanceSummary {
+  const daysArr = perfInput?.dailyLog || [];
+  const trainedDaysFromArr = daysArr.filter((d) => Number(d.sessions || 0) > 0).length;
+  const activeDays = Math.max(trainedDaysFromArr, Number(perfInput?.activeDays || 0), completedToday > 0 ? 1 : 0);
+  const streakDays = Math.max(0, Number(perfInput?.streakDays ?? activeDays));
+  const sessions7d = Math.max(
+    daysArr.reduce((acc, d) => acc + Number(d.sessions || 0), 0),
+    completedToday
+  );
+  const avgPct = daysArr.length
+    ? Math.round(daysArr.reduce((a, d) => a + Number(d.completionPct || 100), 0) / daysArr.length)
+    : Number(perfInput?.completionPct ?? 100);
+  const completionPct = sessions7d > 0 ? Math.max(10, Math.min(100, avgPct)) : 100;
+  const effort: EffortLevel = perfInput?.effort === 'easy' || perfInput?.effort === 'hard' ? perfInput.effort : 'just_right';
+  const dayNumber = Math.max(1, activeDays + (completedToday > 0 ? 0 : 1));
+  const pains = normalizePainList(painAreas);
+  const cap = bmiProfile.category === 'Obese' || pains.length > 0 ? 12 : 20;
+
+  let trend: 'increasing' | 'steady' | 'recover' = 'steady';
+  let timeBonusSec = 0;
+  let repBonus = 0;
+  let setsBonus = 0;
+  let restDeltaSec = 0;
+  let badge = `DAY ${dayNumber} · BASELINE`;
+  let reason = 'Day 1 baseline calibrated to your BMI & pain profile. Complete today cleanly to unlock daily increases.';
+
+  if (effort === 'hard' || (sessions7d > 0 && completionPct < 60)) {
+    trend = 'recover';
+    timeBonusSec = -4;
+    repBonus = -2;
+    restDeltaSec = 5;
+    badge = `DAY ${dayNumber} · RECOVERY`;
+    reason = 'Eased work duration and added +5s rest for smart recovery.';
+  } else if ((activeDays >= 1 || effort === 'easy') && (completionPct >= 75 || effort === 'easy')) {
+    trend = 'increasing';
+    const step = Math.min(7, activeDays + (effort === 'easy' ? 2 : 0));
+    timeBonusSec = Math.min(cap, Math.max(3, step * 3));
+    repBonus = Math.min(8, Math.floor(step / 2) * 2 + (effort === 'easy' ? 2 : 0));
+    setsBonus = dayNumber >= 5 && !pains.length ? 1 : 0;
+    restDeltaSec = dayNumber >= 4 && completionPct >= 90 && !pains.length ? -2 : 0;
+    badge = `DAY ${dayNumber} · +${timeBonusSec}S BOOST`;
+    reason = `Strong ${completionPct}% completion across ${activeDays || 1} active day(s) — +${timeBonusSec}s and +${repBonus} reps progression.`;
+  }
+
+  const targetTimeSec = Math.max(20, bmiProfile.timeSec + timeBonusSec);
+  const targetRestSec = Math.max(10, bmiProfile.restSec + restDeltaSec);
+  const targetSets = String(Math.min(5, Math.max(2, (bmiProfile.category === 'Obese' ? 2 : 3) + setsBonus)));
+  const score = sessions7d === 0 && activeDays === 0
+    ? 65
+    : Math.max(25, Math.min(100, Math.round(
+      completionPct * 0.55 + Math.min(30, activeDays * 5) + Math.min(15, streakDays * 3) + (effort === 'easy' ? 5 : effort === 'hard' ? -8 : 3)
+    )));
+
+  const weekdayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const byDate = new Map(daysArr.map((d) => [d.date, d]));
+  const now = new Date();
+  const dailyLog: DailyPerfEntry[] = [];
+  for (let offset = -6; offset <= 0; offset++) {
+    const d = new Date(now.getTime() + offset * 86400000);
+    const iso = localDateString(d);
+    const hit = byDate.get(iso);
+    dailyLog.push({
+      date: iso,
+      label: offset === 0 ? 'Today' : weekdayShort[d.getDay()],
+      sessions: Number(hit?.sessions || (offset === 0 ? completedToday : 0)),
+      minutes: Math.round(Number(hit?.minutes || 0)),
+      calories: Math.round(Number(hit?.calories || (offset === 0 ? todayCalories : 0))),
+      completionPct: Number(hit?.completionPct || 0),
+      targetTimeSec,
+    });
+  }
+
+  return {
+    dayNumber,
+    activeDays,
+    streakDays,
+    sessions7d,
+    completionPct,
+    score,
+    effort,
+    trend,
+    badge,
+    reason,
+    timeBonusSec,
+    repBonus,
+    setsBonus,
+    restDeltaSec,
+    targetTimeSec,
+    targetRestSec,
+    targetSets,
+    dailyLog,
+  };
 }

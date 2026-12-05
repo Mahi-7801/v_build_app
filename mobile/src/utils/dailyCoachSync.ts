@@ -4,9 +4,10 @@ import { buildLocalPlan } from '../onboarding/plan';
 import { syncAiRoutineReminders } from '../notifications';
 import { useAppStore } from '../store/useAppStore';
 import {
-  buildVoiceCoachScript, computeBmiProfile, loadDailyAiSchedule,
-  loadDailyBriefBundle, localDateString, normalizePainList, saveDailyBriefBundle,
-  type DailyAiScheduleConfig,
+  buildVoiceCoachScript, computeBmiProfile, computeLocalPerformanceProgression,
+  loadDailyAiSchedule, loadDailyBriefBundle, loadLocalPerfHistory, localDateString,
+  normalizePainList, recordLocalPerfSession, saveDailyBriefBundle,
+  type DailyAiScheduleConfig, type EffortLevel,
 } from './bmiPlan';
 
 const TODAY_ACTIVITY_KEY = '@homeworkout/today_activity_v1';
@@ -39,6 +40,9 @@ export async function loadTodayWorkoutActivity(): Promise<TodayActivitySummary> 
 
 export async function recordTodayWorkoutCompletion(opts: {
   calories?: number;
+  durationSec?: number;
+  completedExercises?: number;
+  totalExercises?: number;
   exerciseNames?: string[];
 }): Promise<TodayActivitySummary> {
   const cur = await loadTodayWorkoutActivity();
@@ -56,6 +60,12 @@ export async function recordTodayWorkoutCompletion(opts: {
   try {
     await AsyncStorage.setItem(TODAY_ACTIVITY_KEY, JSON.stringify(next));
   } catch { /* non-fatal */ }
+  await recordLocalPerfSession({
+    calories: opts.calories,
+    durationSec: opts.durationSec,
+    completedExercises: opts.completedExercises,
+    totalExercises: opts.totalExercises,
+  });
   return next;
 }
 
@@ -67,12 +77,16 @@ export async function syncDailyAiCoach(opts?: {
   pains?: string[];
   weightKg?: number;
   heightCm?: number;
+  effort?: EffortLevel;
   scheduleOverride?: DailyAiScheduleConfig;
   syncServerSlots?: boolean;
 }) {
   const state = useAppStore.getState();
   const { user, profile, settings, lang } = state;
-  const schedule = opts?.scheduleOverride || await loadDailyAiSchedule();
+  const [schedule, localPerf] = await Promise.all([
+    opts?.scheduleOverride ? Promise.resolve(opts.scheduleOverride) : loadDailyAiSchedule(),
+    loadLocalPerfHistory(),
+  ]);
 
   let weightKg = Number(opts?.weightKg || profile.weightKg || settings.weight_kg || 70);
   const heightCm = Number(opts?.heightCm || profile.heightCm || settings.height_cm || 172);
@@ -112,6 +126,16 @@ export async function syncDailyAiCoach(opts?: {
     : profile.concerns?.length ? profile.concerns : ['No pain'];
   const durationMin = opts?.durationMin || 15;
   const variation = Number(opts?.variation || 0);
+  const perfEffort: EffortLevel = opts?.effort || localPerf.effort;
+  const performanceInput = {
+    dailyLog: localPerf.days,
+    effort: perfEffort,
+    activeDays: localPerf.days.filter((d) => Number(d.sessions || 0) > 0).length,
+    sessions7d: localPerf.days.reduce((a, d) => a + Number(d.sessions || 0), 0),
+    completionPct: localPerf.days.length
+      ? Math.round(localPerf.days.reduce((a, d) => a + Number(d.completionPct || 100), 0) / localPerf.days.length)
+      : 100,
+  };
 
   const requestPayload = {
     gender: profile.gender || settings.gender || 'other',
@@ -132,6 +156,8 @@ export async function syncDailyAiCoach(opts?: {
     variation,
     completedToday: activity.count,
     todayCalories: activity.calories,
+    effort: perfEffort,
+    performanceInput,
     localDate: localDateString(),
     lang,
     lockFocus: !!opts?.focusAreas?.length,
@@ -153,6 +179,7 @@ export async function syncDailyAiCoach(opts?: {
       slot: 'morning',
       completedToday: 0,
       todayCalories: 0,
+      performanceInput,
     });
     const morningNames = (morning.exercises || []).map((e: any) => e.name);
     const evening = buildLocalPlan(requestPayload as any, {
@@ -163,6 +190,7 @@ export async function syncDailyAiCoach(opts?: {
       completedToday: activity.count,
       todayCalories: activity.calories,
       excludeExerciseNames: morningNames,
+      performanceInput,
     });
     bundle = {
       snapshot: {
@@ -174,6 +202,7 @@ export async function syncDailyAiCoach(opts?: {
         todayCalories: activity.calories,
         painAreas: normalizePainList(pains),
       },
+      performance: morning.performance,
       morning,
       evening,
     };
@@ -194,6 +223,7 @@ export async function syncDailyAiCoach(opts?: {
         weightKg,
         completedToday: activity.count,
         todayCalories: activity.calories,
+        performance: p.performance || bundle.performance,
         lang,
       });
     }
@@ -233,4 +263,43 @@ export async function getCachedOrSyncDailyCoach() {
     return saved;
   }
   return await syncDailyAiCoach();
+}
+
+export async function fetchAiPerformanceMonitor() {
+  const state = useAppStore.getState();
+  const { profile, settings } = state;
+  const weightKg = Number(profile.weightKg || settings.weight_kg || 70);
+  const heightCm = Number(profile.heightCm || settings.height_cm || 172);
+  const pains = profile.concerns || ['No pain'];
+  const bmiProfile = computeBmiProfile(weightKg, heightCm);
+  const [activity, localPerf] = await Promise.all([
+    loadTodayWorkoutActivity(),
+    loadLocalPerfHistory(),
+  ]);
+  const performanceInput = {
+    dailyLog: localPerf.days,
+    effort: localPerf.effort,
+    activeDays: localPerf.days.filter((d) => Number(d.sessions || 0) > 0).length,
+    sessions7d: localPerf.days.reduce((a, d) => a + Number(d.sessions || 0), 0),
+    completionPct: localPerf.days.length
+      ? Math.round(localPerf.days.reduce((a, d) => a + Number(d.completionPct || 100), 0) / localPerf.days.length)
+      : 100,
+  };
+  try {
+    const res = await aiApi.performance({
+      weightKg,
+      heightCm,
+      concerns: pains,
+      painAreas: normalizePainList(pains),
+      completedToday: activity.count,
+      todayCalories: activity.calories,
+      effort: localPerf.effort,
+      performanceInput,
+      localDate: localDateString(),
+    });
+    if (res.data?.performance) return res.data.performance;
+  } catch { /* fall back locally */ }
+  return computeLocalPerformanceProgression(
+    bmiProfile, pains, activity.count, activity.calories, performanceInput
+  );
 }

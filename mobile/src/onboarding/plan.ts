@@ -1,7 +1,8 @@
 import type { OnboardingAnswers } from './answers';
 import {
   computeBmiProfile, buildVoiceCoachScript, buildDailyReminderNotification,
-  normalizePainList, type AiCoachSlot,
+  computeLocalPerformanceProgression, normalizePainList, type AiCoachSlot,
+  type DailyPerfEntry, type EffortLevel,
 } from '../utils/bmiPlan';
 
 const LEVELS: Record<string, string> = {
@@ -110,6 +111,7 @@ export function buildLocalPlan(
     completedToday?: number;
     todayCalories?: number;
     excludeExerciseNames?: string[];
+    performanceInput?: { dailyLog?: DailyPerfEntry[]; effort?: EffortLevel; activeDays?: number; streakDays?: number; completionPct?: number };
   },
 ) {
   const slot: AiCoachSlot = opts?.slot || 'daily';
@@ -135,9 +137,14 @@ export function buildLocalPlan(
   const weight = kg(a);
   const height = cm(a);
   const bmiProfile = computeBmiProfile(weight, height);
+  const perf = computeLocalPerformanceProgression(bmiProfile, pains, completedToday, todayCalories, opts?.performanceInput);
 
-  const sets = level === 'advanced' ? '4' : level === 'intermediate' ? '3' : '2';
-  const reps = level === 'advanced' ? '15–20 reps' : level === 'intermediate' ? '10–15 reps' : '8–12 reps';
+  const sets = perf.targetSets || (level === 'advanced' ? '4' : level === 'intermediate' ? '3' : '2');
+  const reps = level === 'advanced'
+    ? `${Math.max(8, 15 + perf.repBonus)}–${Math.max(12, 20 + perf.repBonus)} reps`
+    : level === 'intermediate'
+      ? `${Math.max(8, 10 + perf.repBonus)}–${Math.max(12, 15 + perf.repBonus)} reps`
+      : `${Math.max(6, 8 + perf.repBonus)}–${Math.max(10, 12 + perf.repBonus)} reps`;
   const targetMin = opts?.durationMin || (slot === 'evening' && completedToday > 0 ? 10 : level === 'advanced' ? 22 : level === 'intermediate' ? 16 : 12);
 
   // Combine focus exercises + pain-safe replacements, excluding high-stress movements & already-used AM exercises.
@@ -188,6 +195,7 @@ export function buildLocalPlan(
     weightKg: weight,
     completedToday,
     todayCalories,
+    performance: perf,
     lang: opts?.lang,
   });
   const notif = slot === 'morning' || slot === 'evening'
@@ -220,7 +228,8 @@ export function buildLocalPlan(
       : 'Joint-safe bodyweight pacing.',
     painReport: pains.length
       ? `AI Pain Report (${pains.join(', ')}): Excluded high-strain exercises affecting your ${pains.join(', ').toLowerCase()}; selected ${picked.slice(0, 3).map((x) => x.name).join(', ')} for safe relief and training.`
-      : `AI Report: No pain reported — full-range exercises calibrated for BMI ${bmiProfile.bmi || 'profile'} (${bmiProfile.category}).`,
+      : `AI Report: Day ${perf.dayNumber} · ${perf.reason}`,
+    performance: perf,
     voiceSummary,
     stats: [
       { label: 'Daily Time', value: minutesText },
@@ -232,13 +241,15 @@ export function buildLocalPlan(
       id: 90000 + ex.action_id,
       action_id: ex.action_id,
       name: ex.name,
-      time_sec: bmiProfile.timeSec,
-      rest_sec: bmiProfile.restSec,
+      time_sec: perf.targetTimeSec,
+      rest_sec: perf.targetRestSec,
       sets,
       reps,
       note: pains.length
         ? `Joint-safe pacing — protect your ${pains[0].toLowerCase()}.`
-        : 'Controlled movement with steady breathing.',
+        : perf.trend === 'increasing' && perf.timeBonusSec > 0
+          ? `Day ${perf.dayNumber} AI progression (+${perf.timeBonusSec}s per move).`
+          : 'Controlled movement with steady breathing.',
     })),
     weeklySchedule: Array.from({ length: days }, (_, i) => ({
       day: DAY_NAMES[(start + i) % 7],

@@ -20,11 +20,15 @@ import { buildLocalPlan } from '../onboarding/plan';
 import { testAiSlotReminder } from '../notifications';
 import {
   DEFAULT_DAILY_AI_SCHEDULE, PAIN_OPTIONS, buildDailyReminderNotification, buildVoiceCoachScript,
-  computeBmiProfile, loadDailyAiSchedule, loadDailyBriefBundle, localDateString, normalizePainList,
-  saveActiveAiPlan, saveDailyAiSchedule, saveDailyBriefBundle, speakCoachText, stopCoachSpeech,
-  togglePainSelection, type AiCoachSlot, type DailyAiScheduleConfig,
+  computeBmiProfile, computeLocalPerformanceProgression, loadDailyAiSchedule,
+  loadDailyBriefBundle, loadLocalPerfHistory, localDateString, normalizePainList,
+  saveActiveAiPlan, saveDailyAiSchedule, saveDailyBriefBundle, saveLocalEffort,
+  speakCoachText, stopCoachSpeech, togglePainSelection,
+  type AiCoachSlot, type DailyAiScheduleConfig, type EffortLevel, type PerformanceSummary,
 } from '../utils/bmiPlan';
-import { loadTodayWorkoutActivity, syncDailyAiCoach } from '../utils/dailyCoachSync';
+import {
+  fetchAiPerformanceMonitor, loadTodayWorkoutActivity, syncDailyAiCoach,
+} from '../utils/dailyCoachSync';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AiPlan'>;
 
@@ -63,6 +67,8 @@ export default function AiPlanScreen() {
   const [todayDone, setTodayDone] = useState<{ count: number; calories: number }>({ count: 0, calories: 0 });
   const [schedule, setSchedule] = useState<DailyAiScheduleConfig>(DEFAULT_DAILY_AI_SCHEDULE);
   const [pickerSlot, setPickerSlot] = useState<'morning' | 'evening' | null>(null);
+  const [perfMonitor, setPerfMonitor] = useState<PerformanceSummary | null>(null);
+  const [effort, setEffort] = useState<EffortLevel>('just_right');
   const painDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const weightKg = Math.max(25, Math.min(250, Number(weightInput) || 70));
@@ -74,8 +80,11 @@ export default function AiPlanScreen() {
     excludes: string[],
     targetSlot: AiCoachSlot = slot,
     painOverride?: string[],
+    perfCtx?: { days?: any[]; effortVal?: EffortLevel },
   ) => {
     const activePainSel = painOverride || pains;
+    const daysArr = perfCtx?.days || [];
+    const ef = perfCtx?.effortVal || effort;
     return {
       gender: profile.gender || settings.gender || 'other',
       goal: initialMode === 'bmi' ? bmiProfile.recommendedGoal : (profile.mainGoal || profile.goal || settings.goal_type || 'keep_fit'),
@@ -97,13 +106,21 @@ export default function AiPlanScreen() {
       slot: targetSlot,
       completedToday: todayDone.count,
       todayCalories: todayDone.calories,
+      effort: ef,
+      performanceInput: daysArr.length ? {
+        dailyLog: daysArr,
+        effort: ef,
+        activeDays: daysArr.filter((d) => Number(d?.sessions || 0) > 0).length,
+        sessions7d: daysArr.reduce((acc, d) => acc + Number(d?.sessions || 0), 0),
+        completionPct: Math.round(daysArr.reduce((a, d) => a + Number(d?.completionPct || 100), 0) / daysArr.length),
+      } : { effort: ef },
       localDate: localDateString(),
       lang,
       lockFocus: true,
     };
   }, [
     slot, profile, settings, initialMode, bmiProfile.recommendedGoal, focusAreas, level,
-    pains, weightKg, heightCm, durationMin, todayDone.count, todayDone.calories, lang,
+    pains, weightKg, heightCm, durationMin, todayDone.count, todayDone.calories, effort, lang,
   ]);
 
   const generatePlan = useCallback(async (
@@ -112,10 +129,13 @@ export default function AiPlanScreen() {
     speakAfter = false,
     targetSlot: AiCoachSlot = slot,
     painOverride?: string[],
+    effortOverride?: EffortLevel,
   ) => {
     const painList = painOverride || pains;
+    const ef = effortOverride || effort;
     setLoading(true);
-    const payload = buildPayload(nextVar, excludes, targetSlot, painList);
+    const localPerf = await loadLocalPerfHistory();
+    const payload = buildPayload(nextVar, excludes, targetSlot, painList, { days: localPerf.days, effortVal: ef });
     let nextPlan: any = null;
     try {
       const res = await aiApi.generate(payload);
@@ -132,9 +152,11 @@ export default function AiPlanScreen() {
         slot: targetSlot,
         completedToday: todayDone.count,
         todayCalories: todayDone.calories,
+        performanceInput: payload.performanceInput,
       });
     }
     setPlan(nextPlan);
+    if (nextPlan?.performance) setPerfMonitor(nextPlan.performance);
     await saveActiveAiPlan(nextPlan);
     if (targetSlot === 'morning' || targetSlot === 'evening') {
       const updatedBundle = { ...(bundle || {}), [targetSlot]: nextPlan };
@@ -148,6 +170,7 @@ export default function AiPlanScreen() {
         pains: painList,
         durationMin,
         variation: nextVar,
+        effort: ef,
       }).catch(() => {});
     }
     setLoading(false);
@@ -178,16 +201,20 @@ export default function AiPlanScreen() {
     let active = true;
     (async () => {
       try {
-        const [exRes, healthRes, savedSched, act, savedBrief] = await Promise.all([
+        const [exRes, healthRes, savedSched, act, savedBrief, localPerf, livePerf] = await Promise.all([
           exercisesApi.list({ limit: 200 }).catch(() => ({ data: { items: [] } })),
           user ? healthApi.list().catch(() => ({ data: { records: [] } })) : Promise.resolve({ data: { records: [] } }),
           loadDailyAiSchedule(),
           loadTodayWorkoutActivity(),
           loadDailyBriefBundle(),
+          loadLocalPerfHistory(),
+          fetchAiPerformanceMonitor().catch(() => null),
         ]);
         if (!active) return;
         setDbExercises(exRes.data?.items || []);
         setSchedule(savedSched);
+        setEffort(localPerf.effort);
+        if (livePerf) setPerfMonitor(livePerf);
         setTodayDone({ count: act.count, calories: act.calories });
 
         const recs = (healthRes.data?.records || []).filter((r: any) => Number(r.weight_kg) > 0);
@@ -217,6 +244,9 @@ export default function AiPlanScreen() {
           const initialPlan = chosenBundle[defaultSlot] || chosenBundle.morning || chosenBundle.evening;
           if (initialPlan) {
             setPlan(initialPlan);
+            if (initialPlan.performance || chosenBundle.performance) {
+              setPerfMonitor(initialPlan.performance || chosenBundle.performance);
+            }
             if (autoSpeak) {
               const spoken = initialPlan.voiceSummary || buildVoiceCoachScript({
                 bmiProfile: computeBmiProfile(liveWeight, heightCm),
@@ -729,6 +759,98 @@ export default function AiPlanScreen() {
               </Text>
             </View>
 
+            {(() => {
+              const perf: PerformanceSummary = plan.performance || perfMonitor || computeLocalPerformanceProgression(
+                bmiProfile, pains, todayDone.count, todayDone.calories, { effort }
+              );
+              const maxMin = Math.max(15, ...perf.dailyLog.map((d) => Number(d.minutes || 0)), ...perf.dailyLog.map((d) => Number(d.sessions || 0) * 12));
+              return (
+                <View style={styles.monitorCard}>
+                  <View style={styles.monitorHead}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.kicker}>AI DAY-BY-DAY MONITOR</Text>
+                      <Text style={styles.customHead}>
+                        Day {perf.dayNumber} · Score {perf.score}/100
+                      </Text>
+                    </View>
+                    <View style={[styles.trendBadge, perf.trend === 'recover' && styles.trendBadgeWarn]}>
+                      <Text style={[styles.trendBadgeText, perf.trend === 'recover' && { color: '#92400E' }]}>
+                        {perf.trend === 'increasing' && perf.timeBonusSec > 0
+                          ? `+${perf.timeBonusSec}s AI Boost`
+                          : perf.trend === 'recover'
+                            ? 'Recovery Pace'
+                            : 'Baseline'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.monitorReason}>{perf.reason}</Text>
+
+                  <View style={styles.monitorBars}>
+                    {perf.dailyLog.map((d, idx) => {
+                      const val = Math.max(Number(d.minutes || 0), Number(d.sessions || 0) * 10);
+                      const barH = val > 0 ? Math.max(14, Math.min(44, Math.round((val / maxMin) * 44))) : 6;
+                      const isToday = idx === perf.dailyLog.length - 1;
+                      return (
+                        <View key={d.date} style={styles.monitorBarCol}>
+                          <View style={[
+                            styles.monitorBar,
+                            { height: barH },
+                            val > 0 && styles.monitorBarActive,
+                            isToday && styles.monitorBarToday,
+                          ]} />
+                          <Text style={[styles.monitorBarDay, isToday && { color: colors.primary, fontWeight: '900' }]}>
+                            {d.label || ''}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  <View style={styles.monitorStatsRow}>
+                    <View style={styles.monitorStatBox}>
+                      <Text style={styles.monitorStatVal}>{perf.targetTimeSec}s</Text>
+                      <Text style={styles.monitorStatLbl}>Per Move</Text>
+                    </View>
+                    <View style={styles.monitorStatBox}>
+                      <Text style={styles.monitorStatVal}>{perf.targetSets}</Text>
+                      <Text style={styles.monitorStatLbl}>Sets</Text>
+                    </View>
+                    <View style={styles.monitorStatBox}>
+                      <Text style={styles.monitorStatVal}>{perf.completionPct}%</Text>
+                      <Text style={styles.monitorStatLbl}>Done Rate</Text>
+                    </View>
+                    <View style={styles.monitorStatBox}>
+                      <Text style={styles.monitorStatVal}>{perf.streakDays}d</Text>
+                      <Text style={styles.monitorStatLbl}>Streak</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.effortTuneRow}>
+                    {([
+                      { key: 'easy' as const, label: 'Boost (+Time)' },
+                      { key: 'just_right' as const, label: 'Auto Balance' },
+                      { key: 'hard' as const, label: 'Recovery (-Time)' },
+                    ]).map((opt) => {
+                      const on = (perf.effort || effort) === opt.key;
+                      return (
+                        <TouchableOpacity
+                          key={opt.key}
+                          onPress={async () => {
+                            setEffort(opt.key);
+                            await saveLocalEffort(opt.key);
+                            generatePlan(variation, [], false, slot, pains, opt.key);
+                          }}
+                          style={[styles.effortTuneBtn, on && styles.effortTuneBtnOn]}
+                        >
+                          <Text style={[styles.effortTuneText, on && styles.effortTuneTextOn]}>{opt.label}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })()}
+
             <View style={styles.exHeaderRow}>
               <Text style={styles.exTitle}>EXERCISES ({plan.exercises?.length || 0})</Text>
               <Text style={styles.exSub}>Tap exercise to view or Swap</Text>
@@ -983,4 +1105,39 @@ const styles = StyleSheet.create({
     width: 30, height: 30, borderRadius: 15, backgroundColor: '#EAF0FF',
     alignItems: 'center', justifyContent: 'center',
   },
+  monitorCard: {
+    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: '#CFE0FF', ...shadows.card,
+  },
+  monitorHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  trendBadge: {
+    backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5,
+  },
+  trendBadgeWarn: { backgroundColor: '#FEF3C7' },
+  trendBadgeText: { fontSize: 10, fontWeight: '900', color: '#117A45' },
+  monitorReason: { fontSize: 12, color: colors.textSecondary, marginTop: 6, lineHeight: 17 },
+  monitorBars: {
+    flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between',
+    height: 64, marginTop: 12, paddingTop: 6, gap: 6,
+  },
+  monitorBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  monitorBar: { width: '65%', borderRadius: 4, backgroundColor: colors.border },
+  monitorBarActive: { backgroundColor: '#8FB2FF' },
+  monitorBarToday: { backgroundColor: colors.primary },
+  monitorBarDay: { fontSize: 10, color: colors.textMuted, marginTop: 4, fontWeight: '700' },
+  monitorStatsRow: {
+    flexDirection: 'row', gap: 8, marginTop: 12,
+    borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 10,
+  },
+  monitorStatBox: { flex: 1, alignItems: 'center' },
+  monitorStatVal: { fontSize: 14, fontWeight: '900', color: colors.text },
+  monitorStatLbl: { fontSize: 10, color: colors.textMuted, marginTop: 2 },
+  effortTuneRow: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  effortTuneBtn: {
+    flex: 1, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.canvas,
+    borderWidth: 1, borderColor: colors.border, alignItems: 'center',
+  },
+  effortTuneBtnOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  effortTuneText: { fontSize: 10, fontWeight: '800', color: colors.textSecondary },
+  effortTuneTextOn: { color: colors.white },
 });

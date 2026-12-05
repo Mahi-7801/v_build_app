@@ -37,6 +37,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   const [calories, setCalories] = useState(0);
   const [finished, setFinished] = useState(false);
   const loggedRef = useRef(new Set<number>());
+  const skippedRef = useRef(new Set<number>());
   const audioRef = useRef<AudioPlayer | null>(null);
   const sfxRef = useRef<AudioPlayer | null>(null);
   const playedAudioKeyRef = useRef<string>('');
@@ -239,28 +240,33 @@ export default function WorkoutPlayerScreen({ route }: Props) {
     if (finished) return;
     setFinished(true);
     setRunning(false);
+    const totalCount = items?.length || 0;
+    const completedCount = Math.max(0, totalCount - skippedRef.current.size);
     if (sessionId) {
       historyApi.completeSession(sessionId, {
         durationSec: elapsed,
         totalCalories: calories,
-        exercisesDone: items?.length || 0,
+        exercisesDone: completedCount,
       }).catch(() => { });
     }
     recordTodayWorkoutCompletion({
       calories,
+      durationSec: elapsed,
+      completedExercises: completedCount,
+      totalExercises: totalCount,
       exerciseNames: (items || []).map((it: any) => String(it.name || '')),
     }).then(() => syncDailyAiCoach().catch(() => { })).catch(() => { });
     nav.replace('Result', {
       durationSec: elapsed,
       calories,
-      exercisesDone: items?.length || 0,
-      exercisesTotal: items?.length || 0,
+      exercisesDone: completedCount,
+      exercisesTotal: totalCount,
       sessionId,
       title,
       pointsEarned: pointsForSession({
         durationSec: elapsed,
         calories,
-        exercisesDone: items?.length || 0,
+        exercisesDone: completedCount,
       }),
     });
   }, [finished, sessionId, elapsed, calories, items, nav, title]);
@@ -325,6 +331,19 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   const skip = () => {
     if (phase === 'countdown') { setPhase('exercise'); setRemaining(exerciseSec); return; }
     if (phase === 'exercise') {
+      skippedRef.current.add(index);
+      if (sessionId && current && !loggedRef.current.has(index)) {
+        loggedRef.current.add(index);
+        historyApi.logExercise(sessionId, {
+          exerciseId: current.exercise_id || null,
+          sequence: index + 1,
+          plannedSec: exerciseSec,
+          actualSec: 0,
+          reps: 0,
+          calories: 0,
+          skipped: true,
+        }).catch(() => { });
+      }
       if (index + 1 < (items?.length || 0) && restSec > 0) { setPhase('rest'); setRemaining(restSec); }
       else next();
     } else {

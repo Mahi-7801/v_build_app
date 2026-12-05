@@ -108,9 +108,136 @@ function computeBmiInfo(a = {}) {
   return { weightKg, heightCm, bmi, bmiCategory, goalBias, timeSec, restSec, sets, reps, impactMode };
 }
 
+function buildRepLabel(baseReps, repBonus = 0) {
+  const m = String(baseReps || '10–12 reps').match(/(\d+)([^\d]+)(\d+)(.*)/);
+  if (m && repBonus) {
+    const lo = Math.max(6, Number(m[1]) + repBonus);
+    const hi = Math.max(lo + 2, Number(m[3]) + repBonus);
+    return `${lo}${m[2]}${hi}${m[4]}`;
+  }
+  const single = String(baseReps || '12 reps').match(/(\d+)(.*)/);
+  if (single && repBonus) {
+    return `${Math.max(6, Number(single[1]) + repBonus)}${single[2]}`;
+  }
+  return baseReps;
+}
+
+/**
+ * Day-by-Day Performance & Progressive Overload analyzer.
+ * Increases duration/reps/sets steadily as completion & active days climb,
+ * or applies a recovery de-load if fatigue/skips/hard effort are detected.
+ */
+function computePerformanceProgression(perfInput = {}, bmiInfo = {}, pains = []) {
+  const daysArr = Array.isArray(perfInput.dailyLog) ? perfInput.dailyLog : [];
+  const trainedDaysFromArr = daysArr.filter((d) => Number(d?.sessions || 0) > 0).length;
+  const activeDays = Math.max(
+    trainedDaysFromArr,
+    Number(perfInput.activeDays || 0),
+    Number(perfInput.completedToday || 0) > 0 ? 1 : 0
+  );
+  const streakDays = Math.max(0, Number(perfInput.streakDays ?? activeDays));
+  const sessions7d = Math.max(
+    daysArr.reduce((acc, d) => acc + Number(d?.sessions || 0), 0),
+    Number(perfInput.sessions7d || 0),
+    Number(perfInput.completedToday || 0)
+  );
+  const completionPct = sessions7d > 0
+    ? Math.max(10, Math.min(100, Math.round(Number(perfInput.completionPct ?? 100))))
+    : 100;
+  const effort = ['easy', 'just_right', 'hard'].includes(perfInput.effort) ? perfInput.effort : 'just_right';
+  const trainedToday = Number(perfInput.completedToday || 0) > 0;
+  const dayNumber = Math.max(1, activeDays + (trainedToday ? 0 : 1));
+  const maxBonusCap = bmiInfo.impactMode === 'low_impact' || pains.length > 0 ? 12 : 20;
+
+  let trend = 'steady';
+  let timeBonusSec = 0;
+  let repBonus = 0;
+  let setsBonus = 0;
+  let restDeltaSec = 0;
+  let badge = `DAY ${dayNumber} · BASELINE`;
+  let reason = 'Day 1 baseline calibrated to your BMI & pain profile. Complete today cleanly to unlock daily progressive increases.';
+
+  if (effort === 'hard' || (sessions7d > 0 && completionPct < 60)) {
+    trend = 'recover';
+    timeBonusSec = -4;
+    repBonus = -2;
+    restDeltaSec = 5;
+    badge = `DAY ${dayNumber} · RECOVERY`;
+    reason = completionPct < 60
+      ? `Completion was ${completionPct}% recently — AI eased exercise pace (+5s rest, lighter sets) to help consistency.`
+      : 'Hard effort reported — AI eased work duration and added +5s rest for smart recovery today.';
+  } else if ((activeDays >= 1 || effort === 'easy') && (completionPct >= 75 || effort === 'easy')) {
+    trend = 'increasing';
+    const progressionStep = Math.min(7, activeDays + (effort === 'easy' ? 2 : 0));
+    timeBonusSec = Math.min(maxBonusCap, Math.max(3, progressionStep * 3));
+    repBonus = Math.min(8, Math.floor(progressionStep / 2) * 2 + (effort === 'easy' ? 2 : 0));
+    setsBonus = dayNumber >= 5 && !pains.length ? 1 : 0;
+    restDeltaSec = dayNumber >= 4 && completionPct >= 90 && !pains.length ? -2 : 0;
+    badge = `DAY ${dayNumber} · +${timeBonusSec}S BOOST`;
+    reason = `Strong ${completionPct}% completion across ${activeDays || 1} active day(s) — AI increased time by +${timeBonusSec}s and +${repBonus} reps day-over-day.`;
+  }
+
+  const baseTimeSec = Number(bmiInfo.timeSec || 30);
+  const baseRestSec = Number(bmiInfo.restSec || 15);
+  const targetTimeSec = Math.max(20, baseTimeSec + timeBonusSec);
+  const targetRestSec = Math.max(10, baseRestSec + restDeltaSec);
+  const baseSets = Number(bmiInfo.sets || 3);
+  const targetSets = Math.min(5, Math.max(2, baseSets + setsBonus));
+
+  const score = sessions7d === 0 && activeDays === 0
+    ? 65
+    : Math.max(25, Math.min(100, Math.round(
+      completionPct * 0.55 + Math.min(30, activeDays * 5) + Math.min(15, streakDays * 3) + (effort === 'easy' ? 5 : effort === 'hard' ? -8 : 3)
+    )));
+
+  // Build normalized 7-day monitor timeline ending on todayDate.
+  const todayIso = /^\d{4}-\d{2}-\d{2}$/.test(String(perfInput.localDate || ''))
+    ? String(perfInput.localDate)
+    : new Date().toISOString().slice(0, 10);
+  const byDate = new Map(daysArr.map((d) => [String(d.date), d]));
+  const weekdayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const timeline = [];
+  const baseDt = new Date(`${todayIso}T00:00:00Z`);
+  for (let offset = -6; offset <= 0; offset++) {
+    const d = new Date(baseDt.getTime() + offset * 86400000);
+    const iso = d.toISOString().slice(0, 10);
+    const hit = byDate.get(iso);
+    timeline.push({
+      date: iso,
+      label: offset === 0 ? 'Today' : weekdayShort[d.getUTCDay()],
+      sessions: Number(hit?.sessions || (offset === 0 ? perfInput.completedToday || 0 : 0)),
+      minutes: Math.round(Number(hit?.minutes || 0)),
+      calories: Math.round(Number(hit?.calories || (offset === 0 ? perfInput.todayCalories || 0 : 0))),
+      completionPct: Number(hit?.completionPct || 0),
+      targetTimeSec,
+    });
+  }
+
+  return {
+    dayNumber,
+    activeDays,
+    streakDays,
+    sessions7d,
+    completionPct,
+    score,
+    effort,
+    trend,
+    badge,
+    reason,
+    timeBonusSec,
+    repBonus,
+    setsBonus,
+    restDeltaSec,
+    targetTimeSec,
+    targetRestSec,
+    targetSets: String(targetSets),
+    dailyLog: timeline,
+  };
+}
+
 function buildVoiceSummary({
   title, bmiInfo, pains, minutesText, focusLabel, exercises, slot = 'daily',
-  completedToday = 0, todayCalories = 0, lang = 'en',
+  completedToday = 0, todayCalories = 0, perf = null, lang = 'en',
 }) {
   const topNames = (exercises || []).slice(0, 3).map((e) => String(e.name || '').toLowerCase()).filter(Boolean);
   const listText = topNames.length ? topNames.join(', ') : 'guided warm up moves';
@@ -121,13 +248,16 @@ function buildVoiceSummary({
     const donePart = slot === 'evening' && completedToday > 0
       ? `ఈరోజు మీరు ${completedToday} వర్కౌట్ పూర్తి చేసి ${Math.round(todayCalories)} కేలరీలు బర్న్ చేశారు. రాత్రికి రికవరీ వ్యాయామాలు సిద్ధంగా ఉన్నాయి.`
       : '';
+    const progPart = perf && perf.dayNumber > 1 && perf.timeBonusSec > 0
+      ? `రోజు ${perf.dayNumber} ప్రోగ్రెషన్‌తో ప్రతి వ్యాయామం ${perf.timeBonusSec} సెకన్లు పెరిగింది.`
+      : '';
     const bmiPart = bmiInfo.bmi > 0
       ? `మీ బరువు ${bmiInfo.weightKg || ''} కిలోలు, బి ఎం ఐ ${bmiInfo.bmi} (${bmiInfo.bmiCategory}).`
       : '';
     const painPart = pains.length
       ? `${pains.map((p) => p.label).join(', ')} నొప్పిని రక్షించే సురక్షిత వ్యాయామాలు ఎంచుకున్నాము.`
       : '';
-    return `${greet} ${bmiPart} ${donePart} ${painPart} మీ కోసం ${exercises.length} వ్యాయామాలు ఉన్నాయి: ${listText}.`
+    return `${greet} ${bmiPart} ${progPart} ${donePart} ${painPart} మీ కోసం ${exercises.length} వ్యాయామాలు ఉన్నాయి: ${listText}.`
       .replace(/\s+/g, ' ').trim();
   }
 
@@ -146,6 +276,11 @@ function buildVoiceSummary({
     parts.push(`Based on ${weightPart}your B M I is ${bmiInfo.bmi} in the ${bmiInfo.bmiCategory} range, prioritizing ${bmiInfo.goalBias}.`);
   } else {
     parts.push(`Here is your personalized workout plan: ${title.toLowerCase()}.`);
+  }
+  if (perf && perf.trend === 'increasing' && perf.timeBonusSec > 0) {
+    parts.push(`On Day ${perf.dayNumber} with a ${perf.completionPct}% completion rate, your AI Coach increased exercise time by +${perf.timeBonusSec} seconds per move.`);
+  } else if (perf && perf.trend === 'recover') {
+    parts.push(`On Day ${perf.dayNumber}, your AI Coach eased intensity and added extra rest to support recovery.`);
   }
   if (pains.length) {
     parts.push(`To protect your ${pains.map((p) => p.label.toLowerCase()).join(' and ')}, jumping and stressful movements were replaced with safer alternatives.`);
@@ -237,12 +372,14 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'dail
   });
 }
 
-function toPlayableExercise(row, fallbackName, i, bmiInfo, pains, customNote) {
+function toPlayableExercise(row, fallbackName, i, bmiInfo, pains, customNote, perf = null) {
   const painNote = pains.length && i < pains.length
     ? `Low-impact choice to protect your ${pains[i].label.toLowerCase()}.`
     : pains.length
       ? `Safe joint-friendly pace — protect your ${pains[0].label.toLowerCase()}.`
-      : 'Controlled movement with steady breathing.';
+      : (perf && perf.trend === 'increasing' && perf.timeBonusSec > 0 && i === 0)
+        ? `Day ${perf.dayNumber} boost (+${perf.timeBonusSec}s) based on performance.`
+        : 'Controlled movement with steady breathing.';
   return {
     id: row?.id ? Number(row.id) : 100000 + i,
     exercise_id: row?.id ? Number(row.id) : null,
@@ -251,29 +388,43 @@ function toPlayableExercise(row, fallbackName, i, bmiInfo, pains, customNote) {
     slug: row?.slug || `ai-${i + 1}`,
     name: row?.name || fallbackName,
     unit: row?.unit || 's',
-    time_sec: bmiInfo.timeSec,
-    rest_sec: bmiInfo.restSec,
+    time_sec: perf ? perf.targetTimeSec : bmiInfo.timeSec,
+    rest_sec: perf ? perf.targetRestSec : bmiInfo.restSec,
     rounds: 1,
     image_path: row?.image_path || null,
     lottie_path: row?.lottie_path || null,
     audio_url: row?.audio_url || null,
     calories_per_unit: Number(row?.calories_per_unit || 0.12),
-    sets: bmiInfo.sets,
-    reps: bmiInfo.reps,
+    sets: perf ? perf.targetSets : bmiInfo.sets,
+    reps: perf ? buildRepLabel(bmiInfo.reps, perf.repBonus) : bmiInfo.reps,
     note: customNote || painNote,
   };
 }
 
-/** Deterministic, BMI + pain + slot + variation-aware plan builder using real DB exercises. */
+/** Deterministic, BMI + pain + progression + slot + variation-aware plan builder using real DB exercises. */
 function fallbackPlan(a, exRows = []) {
   const slot = a.slot === 'morning' || a.slot === 'evening' ? a.slot : 'daily';
   const completedToday = Math.max(0, Number(a.completedToday || 0));
   const todayCalories = Math.max(0, Number(a.todayCalories || 0));
   const level = String(a.pushupLevel || a.level || 'beginner').toLowerCase();
-  const levelNum = level === 'advanced' ? 3 : level === 'intermediate' ? 2 : 1;
-  const levelLabel = levelNum === 3 ? 'Advanced' : levelNum === 2 ? 'Intermediate' : 'Beginner';
+  const baseLevelNum = level === 'advanced' ? 3 : level === 'intermediate' ? 2 : 1;
   const pains = canonicalPain(a.concerns || a.painAreas || []);
   const bmiInfo = computeBmiInfo(a);
+  const perf = computePerformanceProgression(
+    {
+      ...(a.performanceInput || {}),
+      completedToday,
+      todayCalories,
+      localDate: a.localDate,
+      effort: a.effort || a.performanceInput?.effort,
+    },
+    bmiInfo,
+    pains
+  );
+  const levelNum = !pains.length && perf.trend === 'increasing' && perf.dayNumber >= 5
+    ? Math.min(3, baseLevelNum + 1)
+    : baseLevelNum;
+  const levelLabel = levelNum === 3 ? 'Advanced' : levelNum === 2 ? 'Intermediate' : 'Beginner';
 
   const variation = Math.max(0, Number(a.variation || 0));
   const rawAreas = a.focusAreas?.length ? [...a.focusAreas] : ['Full Body'];
@@ -309,7 +460,7 @@ function fallbackPlan(a, exRows = []) {
   const offset = sortedPool.length > count ? (variation * 3) % Math.max(1, sortedPool.length - count) : 0;
   const pickedRows = sortedPool.slice(offset, offset + count);
 
-  const exercises = pickedRows.map((row, i) => toPlayableExercise(row, row.name, i, bmiInfo, pains));
+  const exercises = pickedRows.map((row, i) => toPlayableExercise(row, row.name, i, bmiInfo, pains, null, perf));
 
   const days = Math.min(7, Math.max(1, Number(a.weeklyDays || 3)));
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -326,10 +477,10 @@ function fallbackPlan(a, exRows = []) {
   const bmiTag = bmiInfo.bmi > 0 ? ` (${bmiInfo.bmiCategory})` : '';
   const title = `${slotPrefix}${variantPrefix}${goalText} PLAN FOR ${areas.join(' + ')}${painTag}`.toUpperCase();
   const focusLabel = areas.join(', ');
-  const minutesText = `${Math.max(4, Math.round(exercises.length * (bmiInfo.timeSec + bmiInfo.restSec) / 60))}–${durationMin} Min`;
+  const minutesText = `${Math.max(4, Math.round(exercises.length * (perf.targetTimeSec + perf.targetRestSec) / 60))}–${durationMin} Min`;
   const voiceSummary = buildVoiceSummary({
     title, bmiInfo, pains, minutesText, focusLabel, exercises,
-    slot, completedToday, todayCalories, lang: a.lang || 'en',
+    slot, completedToday, todayCalories, perf, lang: a.lang || 'en',
   });
   const { notificationTitle, notificationBody } = buildNotificationText({
     slot, bmiInfo, pains, exercises, completedToday,
@@ -338,10 +489,10 @@ function fallbackPlan(a, exRows = []) {
   return {
     slot,
     title,
-    subtitle: `${levelLabel} · ${days} days/wk${bmiTag}${pains.length ? ` · Safe for ${pains.map((p) => p.label).join(', ')}` : ''}`,
+    subtitle: `${levelLabel} · Day ${perf.dayNumber} · ${perf.score} Score${bmiTag}${pains.length ? ` · Safe for ${pains.map((p) => p.label).join(', ')}` : ''}`,
     summary: bmiInfo.bmi > 0
-      ? `Tailored for your BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory}) with focus on ${focusLabel}${pains.length ? `, protecting your ${pains.map((p) => p.label.toLowerCase()).join(', ')}` : ''}.`
-      : `Built for your ${levelLabel.toLowerCase()} level targeting ${focusLabel}${pains.length ? ` with safe choices for your ${pains.map((p) => p.label.toLowerCase()).join(', ')}` : ''}.`,
+      ? `Day ${perf.dayNumber} (${perf.trend === 'increasing' ? `+${perf.timeBonusSec}s AI progress` : perf.trend === 'recover' ? 'recovery pace' : 'baseline'}) for BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory}) targeting ${focusLabel}.`
+      : `Day ${perf.dayNumber} (${perf.trend === 'increasing' ? `+${perf.timeBonusSec}s AI progress` : 'steady pace'}) for ${levelLabel.toLowerCase()} level targeting ${focusLabel}.`,
     bmi: bmiInfo.bmi,
     bmiCategory: bmiInfo.bmiCategory,
     painAreas: pains.map((p) => p.label),
@@ -349,6 +500,7 @@ function fallbackPlan(a, exRows = []) {
       ? `High-stress exercises affecting your ${pains.map((p) => p.label.toLowerCase()).join(', ')} were filtered out automatically.`
       : 'No pain restrictions active — standard joint-friendly pacing applied.',
     painReport: buildPainReport(pains, exercises),
+    performance: perf,
     voiceSummary,
     notificationTitle,
     notificationBody,
@@ -376,14 +528,14 @@ function fallbackPlan(a, exRows = []) {
       recommendations: [
         `Train on ${dayNames[start % 7]} and stay consistent ${days} days per week`,
         pains.length ? `Stop immediately if you feel sharp pain in your ${pains.map((p) => p.label.toLowerCase()).join(', ')}` : 'Warm up for 2–3 minutes before starting',
-        `Rest ${bmiInfo.restSec}s between exercises and hydrate well`,
+        `Rest ${perf.targetRestSec}s between exercises (${perf.reason})`,
       ],
     },
     generatedBy: 'smart_engine',
   };
 }
 
-function buildPrompt(a, candidateNames, bmiInfo, pains) {
+function buildPrompt(a, candidateNames, bmiInfo, pains, perf = null) {
   const excludes = Array.isArray(a.excludeTitles) ? a.excludeTitles.slice(0, 6) : [];
   const slot = a.slot === 'morning' || a.slot === 'evening' ? a.slot : 'daily';
   const completedToday = Math.max(0, Number(a.completedToday || 0));
@@ -394,6 +546,7 @@ USER PROFILE:
 - Time slot: ${slot} (${slot === 'morning' ? 'energizing morning activation' : slot === 'evening' ? (completedToday > 0 ? 'evening recovery/stretch after daytime workout' : 'evening catch-up session') : 'general daily session'})
 - Goal: ${a.goal || 'keep_fit'}
 - Level: ${a.pushupLevel || a.level || 'beginner'}
+- Day-by-Day Performance: ${perf ? `Day ${perf.dayNumber} · ${perf.score} Score · ${perf.trend} (${perf.timeBonusSec >= 0 ? `+${perf.timeBonusSec}` : perf.timeBonusSec}s/move, sets=${perf.targetSets})` : 'Day 1 Baseline'}
 - Focus areas: ${(a.focusAreas || ['Full Body']).join(', ')}
 - Pain / discomfort areas (MUST avoid aggravating moves): ${pains.length ? pains.map((p) => p.label).join(', ') : 'None (pain-free)'}
 - Body Weight / BMI: ${bmiInfo.weightKg > 0 ? `${bmiInfo.weightKg} kg, ` : ''}${bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory}) -> ${bmiInfo.goalBias}` : 'Not provided'}
@@ -439,6 +592,7 @@ Rules:
 }
 
 async function loadUserSnapshot(req, body = {}) {
+  const clientPerf = body.performanceInput || {};
   const out = {
     weightKg: body.weightKg ?? body.weight ?? null,
     heightCm: body.heightCm ?? null,
@@ -447,6 +601,7 @@ async function loadUserSnapshot(req, body = {}) {
     completedToday: Number(body.completedToday || 0),
     todayCalories: Number(body.todayCalories || 0),
     weightTrendKg: Number(body.weightTrendKg || 0),
+    performanceInput: { ...clientPerf },
     lang: body.lang || 'en',
   };
   if (!req.user?.id || req.user.is_admin) return out;
@@ -454,7 +609,7 @@ async function loadUserSnapshot(req, body = {}) {
     const todayDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.localDate || ''))
       ? String(body.localDate)
       : new Date().toISOString().slice(0, 10);
-    const [settings, healthRows, todayRow] = await Promise.all([
+    const [settings, healthRows, todayRow, recentDays] = await Promise.all([
       db.one('SELECT weight_kg, height_cm, goal_type, difficulty, language FROM user_settings WHERE user_id = ?', [req.user.id]),
       db.query('SELECT weight_kg FROM health_records WHERE user_id = ? AND weight_kg IS NOT NULL ORDER BY record_date DESC LIMIT 2', [req.user.id]),
       db.one(
@@ -462,6 +617,18 @@ async function loadUserSnapshot(req, body = {}) {
          FROM workout_sessions
          WHERE user_id = ? AND status = 'completed' AND DATE(COALESCE(completed_at, started_at)) = ?`,
         [req.user.id, todayDate]
+      ),
+      db.query(
+        `SELECT DATE_FORMAT(DATE(COALESCE(completed_at, started_at)), '%Y-%m-%d') AS d,
+                COUNT(*) AS sessions,
+                ROUND(COALESCE(SUM(duration_sec), 0) / 60) AS minutes,
+                ROUND(COALESCE(SUM(total_calories), 0)) AS calories,
+                ROUND(AVG(CASE WHEN exercises_total > 0 THEN LEAST(100, (exercises_done / exercises_total) * 100) ELSE 100 END)) AS completionPct
+         FROM workout_sessions
+         WHERE user_id = ? AND status = 'completed' AND COALESCE(completed_at, started_at) >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
+         GROUP BY DATE(COALESCE(completed_at, started_at))
+         ORDER BY d ASC`,
+        [req.user.id]
       ),
     ]);
     if (!out.weightKg && healthRows[0]?.weight_kg) out.weightKg = Number(healthRows[0].weight_kg);
@@ -475,6 +642,30 @@ async function loadUserSnapshot(req, body = {}) {
     if (todayRow) {
       out.completedToday = Math.max(out.completedToday, Number(todayRow.sessions_done || 0));
       out.todayCalories = Math.max(out.todayCalories, Number(todayRow.calories_done || 0));
+    }
+    if (Array.isArray(recentDays) && recentDays.length) {
+      const mergedMap = new Map();
+      for (const d of clientPerf.dailyLog || []) mergedMap.set(String(d.date), d);
+      for (const r of recentDays) {
+        const key = String(r.d);
+        const cur = mergedMap.get(key);
+        mergedMap.set(key, {
+          date: key,
+          sessions: Math.max(Number(cur?.sessions || 0), Number(r.sessions || 0)),
+          minutes: Math.max(Number(cur?.minutes || 0), Number(r.minutes || 0)),
+          calories: Math.max(Number(cur?.calories || 0), Number(r.calories || 0)),
+          completionPct: Math.max(Number(cur?.completionPct || 0), Number(r.completionPct || 100)),
+        });
+      }
+      const mergedArr = Array.from(mergedMap.values()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const avgComp = mergedArr.reduce((acc, x) => acc + Number(x.completionPct || 100), 0) / mergedArr.length;
+      out.performanceInput = {
+        ...out.performanceInput,
+        activeDays: Math.max(Number(clientPerf.activeDays || 0), mergedArr.length),
+        sessions7d: mergedArr.reduce((acc, x) => acc + Number(x.sessions || 0), 0),
+        completionPct: Math.round(avgComp),
+        dailyLog: mergedArr,
+      };
     }
   } catch {
     /* non-fatal: fall back cleanly to client body parameters */
@@ -509,7 +700,7 @@ async function generateSlotPlan(answers, exRows) {
       },
       body: JSON.stringify({
         model,
-        messages: [{ role: 'user', content: buildPrompt(answers, candidateNames, bmiInfo, pains) }],
+        messages: [{ role: 'user', content: buildPrompt(answers, candidateNames, bmiInfo, pains, base.performance) }],
         temperature: 0.45,
         max_completion_tokens: 1500,
         response_format: { type: 'json_object' },
@@ -533,7 +724,7 @@ async function generateSlotPlan(answers, exRows) {
     // Hydrate every AI-picked exercise against real DB exercise rows so animations & audio play.
     const playable = plan.exercises.map((item, i) => {
       const hit = matchExerciseRow(safePool, item.name) || safePool[i % Math.max(1, safePool.length)] || null;
-      return toPlayableExercise(hit, item.name || hit?.name || `Exercise ${i + 1}`, i, bmiInfo, pains, item.note);
+      return toPlayableExercise(hit, item.name || hit?.name || `Exercise ${i + 1}`, i, bmiInfo, pains, item.note, base.performance);
     });
     const { notificationTitle, notificationBody } = buildNotificationText({
       slot, bmiInfo, pains, exercises: playable, completedToday: answers.completedToday || 0,
@@ -548,6 +739,7 @@ async function generateSlotPlan(answers, exRows) {
       bmiCategory: bmiInfo.bmiCategory,
       painAreas: pains.map((p) => p.label),
       painReport: plan.painReport || buildPainReport(pains, playable),
+      performance: base.performance,
       voiceSummary: answers.lang === 'te' ? base.voiceSummary : (plan.voiceSummary || base.voiceSummary),
       notificationTitle,
       notificationBody,
@@ -594,8 +786,33 @@ router.post('/daily-brief', optionalAuth, async (req, res) => {
       todayCalories: Math.round(snap.todayCalories),
       painAreas: morning.painAreas || [],
     },
+    performance: morning.performance,
     morning,
     evening,
+  });
+});
+
+/** Day-by-day AI performance monitor snapshot (7-day activity + progressive targets). */
+router.all('/performance', optionalAuth, async (req, res) => {
+  const body = req.method === 'GET' ? (req.query || {}) : (req.body || {});
+  const snap = await loadUserSnapshot(req, body);
+  const bmiInfo = computeBmiInfo({ ...body, ...snap });
+  const pains = canonicalPain(body.concerns || body.painAreas || []);
+  const perf = computePerformanceProgression(
+    {
+      ...(snap.performanceInput || {}),
+      completedToday: snap.completedToday,
+      todayCalories: snap.todayCalories,
+      localDate: body.localDate,
+      effort: body.effort || snap.performanceInput?.effort,
+    },
+    bmiInfo,
+    pains
+  );
+  return res.json({
+    bmi: bmiInfo.bmi,
+    bmiCategory: bmiInfo.bmiCategory,
+    performance: perf,
   });
 });
 
