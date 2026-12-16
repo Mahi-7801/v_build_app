@@ -9,7 +9,7 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').tr
 
 // Patterns of movements to exclude when a user reports pain in that joint/area.
 const PAIN_AVOID = {
-  knee: /jump|lunge|burpee|hop|skipping|split squat|plie/i,
+  knee: /jump|lunge|burpee|hop|skipping|split squat|plie|knee push/i,
   lower_back: /sit-up|v-up|windshield|hyperextension|twist/i,
   back: /sit-up|v-up|windshield|hyperextension|twist/i,
   shoulder: /push-up|push up|plank|dip|burpee|mountain climber|inchworm|handstand|arm circle|arm raise|punches|pike/i,

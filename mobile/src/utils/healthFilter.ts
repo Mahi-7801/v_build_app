@@ -8,7 +8,7 @@ const WATER_KEY = '@homeworkout/water_v1';
 const MUSCLE_LOG_KEY = '@homeworkout/muscle_log_v1';
 
 export const PAIN_CONFLICT_RX: Record<string, RegExp> = {
-  Knee: /jump|lunge|burpee|hop|skipping|high stepping|hiit|plie|squat jump/i,
+  Knee: /jump|lunge|burpee|hop|skipping|high stepping|hiit|plie|squat jump|knee push/i,
   'Lower back': /sit-up|v-up|windshield|hyperextension|twist|russian/i,
   Shoulder: /push-up|push up|plank|dip|burpee|mountain climber|arm circle|arm raise|pike|handstand|chest|upper body/i,
   Hip: /lunge|burpee|jump|hop|mountain climber|high stepping|butterfly|scissor|flutter|leg raise|split/i,
