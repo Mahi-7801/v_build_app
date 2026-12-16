@@ -132,6 +132,16 @@ export function apiMessage(error: unknown): string {
 
 /* ----------------------------- endpoints -------------------------------- */
 
+function localClockParams() {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    localDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    localHour: now.getHours(),
+    tzOffsetMin: now.getTimezoneOffset(),
+  };
+}
+
 export const aiApi = {
   // The AI call can take longer than the global 15s timeout, and retrying it
   // would fire the same generation several times. Keep one request, longer wait.
@@ -141,6 +151,29 @@ export const aiApi = {
     client.post('/ai/daily-brief', payload, { timeout: 45000, __noRetry: true } as any),
   performance: (payload: Record<string, any> = {}) =>
     client.post('/ai/performance', payload, { timeout: 20000, __noRetry: true } as any),
+  homePlan: (opts?: { refresh?: boolean }) =>
+    client.get('/ai/home-plan', {
+      params: { ...localClockParams(), ...(opts?.refresh ? { refresh: '1' } : {}) },
+      timeout: 45000,
+      force: true,
+    } as any),
+  coachState: () =>
+    client.get('/ai/coach-state', {
+      params: localClockParams(),
+      timeout: 20000,
+      force: true,
+    } as any),
+  morningCheckin: (payload: {
+    minutesDone?: number;
+    availableTimeMin: number;
+    energyLevel: 'low' | 'medium' | 'high';
+    pains: string[];
+    issueNote?: string;
+    morningCompleted?: boolean;
+  }) =>
+    client.post('/ai/morning-checkin', { ...payload, ...localClockParams() }, { timeout: 45000, __noRetry: true } as any),
+  dayFeedback: (payload: { feeling: string; pains: string[]; issueNote?: string }) =>
+    client.post('/ai/day-feedback', { ...payload, ...localClockParams() }, { timeout: 45000, __noRetry: true } as any),
 };
 
 export const authApi = {

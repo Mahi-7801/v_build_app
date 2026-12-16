@@ -9,6 +9,10 @@ import {
 const CHANNEL_BEEP = 'workout-reminders';
 const CHANNEL_VOICE = 'workout-reminders-voice';
 const CHANNEL_SILENT = 'workout-reminders-silent';
+const CHANNEL_TE_COACH_AM = 'ai-te-coach-morning-v1';
+const CHANNEL_TE_COACH_PM = 'ai-te-coach-evening-v1';
+const CHANNEL_TE_MISSED_AM = 'ai-te-missed-morning-v1';
+const CHANNEL_TE_MISSED_PM = 'ai-te-missed-evening-v1';
 const SETTINGS_KEY = '@homeworkout/settings';
 let lastScheduleError = '';
 let cachedRemindersList: any[] = [];
@@ -86,10 +90,47 @@ async function createChannel(id: string, sound: 'beep' | 'voice' | 'silent') {
   });
 }
 
+async function createCustomSoundChannel(id: string, name: string, description: string, soundFile: string) {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(id, {
+    name,
+    description,
+    importance: Notifications.AndroidImportance.MAX,
+    sound: soundFile,
+    enableVibrate: true,
+    vibrationPattern: [0, 300, 200, 300],
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
+}
+
 async function createChannels() {
   await createChannel(CHANNEL_BEEP, 'beep');
   await createChannel(CHANNEL_VOICE, 'voice');
   await createChannel(CHANNEL_SILENT, 'silent');
+  await createCustomSoundChannel(
+    CHANNEL_TE_COACH_AM,
+    'Morning Telugu AI Coach',
+    'Telugu spoken morning workout reminder',
+    'telugu_morning_coach.mp3',
+  ).catch(() => {});
+  await createCustomSoundChannel(
+    CHANNEL_TE_COACH_PM,
+    'Evening Telugu AI Coach',
+    'Telugu spoken evening workout reminder',
+    'telugu_evening_coach.mp3',
+  ).catch(() => {});
+  await createCustomSoundChannel(
+    CHANNEL_TE_MISSED_AM,
+    'Missed Morning Workout (Telugu)',
+    'Friendly Telugu voice alert when morning workout is missed',
+    'telugu_missed_morning.mp3',
+  ).catch(() => {});
+  await createCustomSoundChannel(
+    CHANNEL_TE_MISSED_PM,
+    'Missed Evening Workout (Telugu)',
+    'Friendly Telugu voice alert when evening workout is missed',
+    'telugu_missed_evening.mp3',
+  ).catch(() => {});
 }
 
 export type NotificationCheck = { ok: boolean; status: string; reason?: string };
@@ -154,12 +195,13 @@ export async function setupNotifications(
         const sched = await loadDailyAiSchedule();
         const prefs = await getVoiceSpeechPrefs();
 
-        if (data?.kind === 'ai_coach' && (data?.slot === 'morning' || data?.slot === 'evening')) {
+        if (data?.kind === 'ai_coach' || data?.kind === 'ai_missed') {
           if (!sched.autoSpeak) return;
+          const slot = data?.slot === 'evening' ? 'evening' : 'morning';
           const bundle = await loadDailyBriefBundle();
-          const liveScript = bundle?.[data.slot]?.voiceSummary || data.voiceScript;
+          const liveScript = data?.voiceScript || bundle?.[slot]?.voiceSummary;
           if (liveScript) {
-            speakCoachText(liveScript, data.lang || prefs.lang, data.voiceRate || prefs.rate);
+            speakCoachText(liveScript, data.lang || 'te', data.voiceRate || prefs.rate);
           }
           return;
         }
@@ -319,6 +361,12 @@ export async function syncReminders(list: any[]): Promise<boolean> {
   return allowed;
 }
 
+export async function cancelMissedSlotAlarm(slot: 'morning' | 'evening'): Promise<void> {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(`ai-missed-${slot}`);
+  } catch { /* ignore */ }
+}
+
 export async function syncAiRoutineReminders(opts: {
   schedule: DailyAiScheduleConfig;
   morning?: any;
@@ -329,19 +377,26 @@ export async function syncAiRoutineReminders(opts: {
   completedToday?: number;
   lang?: string;
   voiceRate?: number;
+  userName?: string;
+  morningDone?: boolean;
+  eveningDone?: boolean;
 }): Promise<boolean> {
   try {
     await ensureNotifications();
     await Notifications.cancelScheduledNotificationAsync('ai-coach-morning').catch(() => {});
     await Notifications.cancelScheduledNotificationAsync('ai-coach-evening').catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync('ai-missed-morning').catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync('ai-missed-evening').catch(() => {});
 
     const bmiProfile = computeBmiProfile(opts.weightKg, opts.heightCm);
-    const channelId = channelFor(opts.schedule.autoSpeak ? 'voice' : await getReminderSound());
+    const friendName = String(opts.userName || '').trim() || 'మిత్రమా';
 
     const scheduleOne = async (slot: 'morning' | 'evening', enabled: boolean, rawTime: string, plan: any) => {
       if (!enabled) return;
       const parsed = parseTimeOfDay(rawTime);
       if (!parsed) return;
+      const coachChannel = slot === 'morning' ? CHANNEL_TE_COACH_AM : CHANNEL_TE_COACH_PM;
+      const soundFile = slot === 'morning' ? 'telugu_morning_coach.mp3' : 'telugu_evening_coach.mp3';
       const { title, body } = buildDailyReminderNotification({
         slot,
         plan,
@@ -355,28 +410,77 @@ export async function syncAiRoutineReminders(opts: {
         content: {
           title,
           body,
-          sound: 'default' as const,
+          sound: soundFile as any,
           priority: Notifications.AndroidNotificationPriority.HIGH,
           sticky: false,
           data: {
             kind: 'ai_coach',
             slot,
             voiceScript: plan?.voiceSummary || body,
-            lang: opts.lang || 'en',
+            lang: opts.lang || 'te',
             voiceRate: Number(opts.voiceRate || 100),
           },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          channelId,
+          channelId: coachChannel,
           hour: parsed.hour,
           minute: parsed.minute,
         },
       });
     };
 
+    const scheduleMissedAlarm = async (slot: 'morning' | 'evening', enabled: boolean, rawTime: string) => {
+      if (!enabled) return;
+      const parsed = parseTimeOfDay(rawTime);
+      if (!parsed) return;
+      const offsetMins = slot === 'morning' ? 120 : 90;
+      const rawTotalMins = parsed.hour * 60 + parsed.minute + offsetMins;
+      const cappedMins = slot === 'morning' ? Math.min(12 * 60 + 30, rawTotalMins) : Math.min(22 * 60, rawTotalMins);
+      const missHour = Math.floor(cappedMins / 60) % 24;
+      const missMinute = cappedMins % 60;
+      const missChannel = slot === 'morning' ? CHANNEL_TE_MISSED_AM : CHANNEL_TE_MISSED_PM;
+      const missSound = slot === 'morning' ? 'telugu_missed_morning.mp3' : 'telugu_missed_evening.mp3';
+      const missTitle = slot === 'morning'
+        ? `హలో ${friendName}! ఉదయం వర్కౌట్ మిస్ అయ్యారు`
+        : `నమస్తే ${friendName}! సాయంత్రం వర్కౌట్ మిస్ అయ్యారు`;
+      const missBody = slot === 'morning'
+        ? 'పర్వాలేదు — మీ ఆరోగ్యానికి తగిన సులభమైన సెషన్ ఇప్పుడే ప్రారంభించండి.'
+        : 'మీ శరీర నొప్పులు తగ్గడానికి 10 నిమిషాల సేఫ్ రిలీఫ్ వర్కౌట్ చేయండి.';
+
+      await scheduleWithDelivery({
+        identifier: `ai-missed-${slot}`,
+        content: {
+          title: missTitle,
+          body: missBody,
+          sound: missSound as any,
+          priority: Notifications.AndroidNotificationPriority.MAX,
+          sticky: false,
+          data: {
+            kind: 'ai_missed',
+            slot,
+            voiceScript: `${missTitle}. ${missBody}`,
+            lang: 'te',
+            voiceRate: Number(opts.voiceRate || 100),
+          },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          channelId: missChannel,
+          hour: missHour,
+          minute: missMinute,
+        },
+      });
+    };
+
     await scheduleOne('morning', opts.schedule.morningEnabled, opts.schedule.morningTime, opts.morning);
     await scheduleOne('evening', opts.schedule.eveningEnabled, opts.schedule.eveningTime, opts.evening);
+    if (!opts.morningDone) {
+      await scheduleMissedAlarm('morning', opts.schedule.morningEnabled, opts.schedule.morningTime);
+    }
+    if (!opts.eveningDone) {
+      await scheduleMissedAlarm('evening', opts.schedule.eveningEnabled, opts.schedule.eveningTime);
+    }
     return true;
   } catch (e: any) {
     lastScheduleError = String(e?.message || e);

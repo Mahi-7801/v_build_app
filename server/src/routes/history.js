@@ -157,6 +157,22 @@ router.post('/sessions/:id/complete', async (req, res, next) => {
     const user = decorateUser(await db.one(
       'SELECT id, is_pro, pro_expires_at, points FROM users WHERE id = ?', [req.user.id]
     ));
+    // Track per-user Morning / Evening completion for AI coach loop & missed reminders.
+    try {
+      const us = await db.one('SELECT tz_offset_min FROM user_settings WHERE user_id = ?', [req.user.id]);
+      const tzMin = Number.isFinite(Number(us?.tz_offset_min)) ? Number(us.tz_offset_min) : -330;
+      const localNow = new Date(Date.now() - tzMin * 60_000);
+      const localDate = localNow.toISOString().slice(0, 10);
+      const localHour = localNow.getUTCHours();
+      const colDone = localHour < 14 ? 'morning_done' : 'evening_done';
+      const colAt = localHour < 14 ? 'morning_completed_at' : 'evening_completed_at';
+      await db.query(
+        `INSERT INTO user_daily_ai_plans (user_id, plan_date, ${colDone}, ${colAt})
+         VALUES (?, ?, 1, NOW())
+         ON DUPLICATE KEY UPDATE ${colDone} = 1, ${colAt} = COALESCE(${colAt}, NOW())`,
+        [req.user.id, localDate]
+      );
+    } catch { /* non-fatal tracker */ }
     const updated = await db.one('SELECT * FROM workout_sessions WHERE id = ?', [req.params.id]);
     res.json({ session: updated, user, pointsAwarded: awarded.points, pointsTotal: awarded.total });
   } catch (e) { next(e); }

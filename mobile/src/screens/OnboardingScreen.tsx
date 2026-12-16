@@ -123,6 +123,7 @@ export default function OnboardingScreen() {
         motivation: answers.motivation || undefined,
         pushupLevel: answers.pushupLevel || undefined,
         concerns: answers.concerns,
+        healthConditions: answers.healthConditions?.length ? answers.healthConditions : ['Healthy / No conditions'],
         activityLevel: answers.activityLevel || undefined,
         weeklyDays: answers.weeklyDays,
         firstDayOfWeek: answers.firstDayOfWeek,

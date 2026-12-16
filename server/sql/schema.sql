@@ -94,6 +94,19 @@ CREATE TABLE IF NOT EXISTS user_settings (
   google_fit_enabled  TINYINT(1)     NOT NULL DEFAULT 0,
   health_connect_on   TINYINT(1)     NOT NULL DEFAULT 0,
   onboarding_complete TINYINT(1)     NOT NULL DEFAULT 0,
+  focus_areas_json    TEXT           NULL,
+  concerns_json       TEXT           NULL,
+  health_conditions_json TEXT        NULL,
+  main_goal           VARCHAR(64)    NULL,
+  motivation          VARCHAR(120)   NULL,
+  pushup_level        VARCHAR(32)    NULL,
+  activity_level      VARCHAR(64)    NULL,
+  weekly_days         TINYINT        NULL,
+  first_day_of_week   VARCHAR(16)    NULL,
+  preferred_voice_lang VARCHAR(10)   NOT NULL DEFAULT 'te',
+  morning_time        VARCHAR(8)     NOT NULL DEFAULT '07:30',
+  evening_time        VARCHAR(8)     NOT NULL DEFAULT '18:30',
+  tz_offset_min       SMALLINT       NOT NULL DEFAULT -330,
   updated_at          DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
   CONSTRAINT fk_settings_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -487,4 +500,30 @@ CREATE TABLE IF NOT EXISTS explore_module_items (
   PRIMARY KEY (id),
   KEY idx_module_items_module (module_id, sort_order),
   CONSTRAINT fk_module_items_module FOREIGN KEY (module_id) REFERENCES explore_modules(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Per-user Groq AI Home feed, daily slot tracking & check-in/feedback loop
+CREATE TABLE IF NOT EXISTS user_daily_ai_plans (
+  id                   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id              BIGINT UNSIGNED NOT NULL,
+  plan_date            DATE            NOT NULL,
+  day_number           INT             NOT NULL DEFAULT 1,
+  home_feed_json       LONGTEXT        NULL,
+  morning_json         LONGTEXT        NULL,
+  evening_json         LONGTEXT        NULL,
+  morning_checkin_json TEXT            NULL,
+  day_feedback_json    TEXT            NULL,
+  relief_alert_json    TEXT            NULL,
+  morning_done         TINYINT(1)      NOT NULL DEFAULT 0,
+  evening_done         TINYINT(1)      NOT NULL DEFAULT 0,
+  morning_completed_at DATETIME        NULL,
+  evening_completed_at DATETIME        NULL,
+  missed_morning_sent  TINYINT(1)      NOT NULL DEFAULT 0,
+  missed_evening_sent  TINYINT(1)      NOT NULL DEFAULT 0,
+  created_at           DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at           DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_user_daily_ai (user_id, plan_date),
+  KEY idx_user_daily_date (user_id, plan_date),
+  CONSTRAINT fk_daily_ai_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -5,6 +5,7 @@ export interface OnboardingAnswers {
   motivation: string | null;
   pushupLevel: string | null;
   concerns: string[];
+  healthConditions: string[];
   activityLevel: string | null;
   weeklyDays: number;
   firstDayOfWeek: string;
@@ -22,6 +23,7 @@ export const DEFAULT_ANSWERS: OnboardingAnswers = {
   motivation: null,
   pushupLevel: null,
   concerns: [],
+  healthConditions: ['Healthy / No conditions'],
   activityLevel: null,
   weeklyDays: 0,
   firstDayOfWeek: 'SUNDAY',

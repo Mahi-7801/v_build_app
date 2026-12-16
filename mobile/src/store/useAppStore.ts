@@ -16,6 +16,43 @@ const PROFILE_KEY = '@homeworkout/profile';
 const SETTINGS_KEY = '@homeworkout/settings';
 const USER_KEY = '@homeworkout/user';
 
+const USER_COACH_CACHE_KEYS = [
+  '@homeworkout/ai_plan_v1',
+  '@homeworkout/ai_daily_brief_v1',
+  '@homeworkout/ai_perf_history_v1',
+  '@homeworkout/ai_effort_v1',
+  '@homeworkout/today_activity_v1',
+  '@homeworkout/water_v1',
+  '@homeworkout/muscle_log_v1',
+];
+
+async function clearUserCoachCaches() {
+  try {
+    await AsyncStorage.multiRemove(USER_COACH_CACHE_KEYS);
+  } catch { /* ignore */ }
+}
+
+function profileToSettingsPatch(p: Profile): Record<string, any> {
+  const patch: Record<string, any> = { tz_offset_min: new Date().getTimezoneOffset() };
+  if (p.gender) patch.gender = p.gender;
+  if (p.goal) patch.goal_type = p.goal;
+  if (p.difficulty) patch.difficulty = p.difficulty;
+  if (p.weightKg) patch.weight_kg = p.weightKg;
+  if (p.heightCm) patch.height_cm = p.heightCm;
+  if (p.age) patch.age = p.age;
+  if (p.focusAreas) patch.focus_areas_json = JSON.stringify(p.focusAreas);
+  if (p.concerns) patch.concerns_json = JSON.stringify(p.concerns);
+  if (p.healthConditions) patch.health_conditions_json = JSON.stringify(p.healthConditions);
+  if (p.mainGoal) patch.main_goal = p.mainGoal;
+  if (p.motivation) patch.motivation = p.motivation;
+  if (p.pushupLevel) patch.pushup_level = p.pushupLevel;
+  if (p.activityLevel) patch.activity_level = p.activityLevel;
+  if (p.weeklyDays) patch.weekly_days = p.weeklyDays;
+  if (p.firstDayOfWeek) patch.first_day_of_week = p.firstDayOfWeek;
+  if (p.preferredVoiceLang) patch.preferred_voice_lang = p.preferredVoiceLang;
+  return patch;
+}
+
 interface Profile {
   name?: string;
   gender?: 'male' | 'female' | 'other';
@@ -29,9 +66,11 @@ interface Profile {
   motivation?: string;
   pushupLevel?: string;
   concerns?: string[];
+  healthConditions?: string[];
   activityLevel?: string;
   weeklyDays?: number;
   firstDayOfWeek?: string;
+  preferredVoiceLang?: string;
 }
 
 /** PRO state comes from the server's subscription/expiry check, not a cached flag. */
@@ -159,7 +198,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     // Only a completed 10-step flow counts as onboarded. Any older or partial
     // state sends the user back to onboarding instead of straight to login.
-    const onboarded = onboardedFlag === '1' && !!profile.focusAreas;
+    const onboarded = onboardedFlag === '1';
 
     // Set ready immediately from local storage so refresh never blocks or drops a session.
     set({
@@ -186,6 +225,11 @@ export const useAppStore = create<AppState>((set, get) => ({
             const merged = { ...get().settings, ...me.data.settings };
             await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
             patch.settings = merged;
+          }
+          if ((me.data as any).profile) {
+            const dbProfile = { ...get().profile, ...(me.data as any).profile };
+            await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(dbProfile));
+            patch.profile = dbProfile;
           }
           set(patch);
         })
@@ -217,6 +261,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   login: async (email, password) => {
+    await clearUserCoachCaches();
     const { data } = await authApi.login(email, password);
     await setToken(data.token);
     const authedUser = await applyProStatus(data.user);
@@ -224,24 +269,39 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ user: authedUser, signedOut: false });
     try {
       const me = await usersApi.me();
-      if (me.data.settings) {
-        const merged = { ...get().settings, ...me.data.settings };
-        await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
-        set({ settings: merged });
-      }
-    } catch { /* non fatal */ }
+      const nextSettings = me.data.settings
+        ? { ...DEFAULT_SETTINGS, ...me.data.settings }
+        : DEFAULT_SETTINGS;
+      await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(nextSettings));
+      const serverProfile: Profile = (me.data as any).profile
+        ? { ...(me.data as any).profile, name: authedUser?.display_name }
+        : { name: authedUser?.display_name };
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(serverProfile));
+      set({ settings: nextSettings, profile: serverProfile });
+    } catch {
+      const fallbackProfile: Profile = { name: authedUser?.display_name };
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(fallbackProfile));
+      set({ profile: fallbackProfile });
+    }
   },
 
   register: async (email, password, name) => {
+    await clearUserCoachCaches();
     const { data } = await authApi.register(email, password, name);
     await setToken(data.token);
     if (data.user) await AsyncStorage.setItem(USER_KEY, JSON.stringify(data.user));
-    set({ user: data.user, signedOut: false });
+    const curProfile = { ...get().profile, name: data.user?.display_name || name };
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(curProfile));
+    set({ user: data.user, profile: curProfile, signedOut: false });
+    if (curProfile.focusAreas?.length || curProfile.concerns?.length || curProfile.healthConditions?.length) {
+      await get().updateSettings({ ...profileToSettingsPatch(curProfile), onboarding_complete: true } as any);
+    }
   },
 
   logout: async () => {
     await setToken(null);
     await AsyncStorage.removeItem(USER_KEY);
+    await clearUserCoachCaches();
     clearApiCache();
     set({ user: null });
   },
@@ -249,10 +309,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   signOut: async () => {
     await setToken(null);
     await AsyncStorage.removeItem(USER_KEY);
+    await AsyncStorage.removeItem(PROFILE_KEY);
+    await clearUserCoachCaches();
     clearApiCache();
-    // Keep onboarding + profile so a returning user lands on a clean login
-    // screen instead of being forced through all 10 questions again.
-    set({ user: null, signedOut: true });
+    // Isolate each user account's health profile while skipping redundant 10-step onboarding.
+    set({ user: null, profile: {}, settings: DEFAULT_SETTINGS, signedOut: true });
   },
 
   /** Sign-out returns the user to the 10-step onboarding, not to login. */
@@ -275,6 +336,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
         set({ settings: merged });
       }
+      if ((me.data as any).profile) {
+        const mergedProf = { ...get().profile, ...(me.data as any).profile };
+        await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(mergedProf));
+        set({ profile: mergedProf });
+      }
     } catch { /* ignore */ }
   },
 
@@ -289,6 +355,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     const merged = { ...get().profile, ...patch };
     await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(merged));
     set({ profile: merged });
+    if (get().user) {
+      await get().updateSettings(profileToSettingsPatch(patch) as any);
+    }
   },
 
   refreshConfig: async () => {
@@ -334,12 +403,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(merged));
     set({ onboarded: true, profile: merged });
     await get().updateSettings({
-      gender: merged.gender || 'other',
-      goal_type: merged.goal || 'stay_fit',
-      difficulty: merged.difficulty || 1,
-      weight_kg: merged.weightKg || null,
-      height_cm: merged.heightCm || null,
-      age: merged.age || null,
+      ...profileToSettingsPatch(merged),
       onboarding_complete: true,
     } as any);
   },

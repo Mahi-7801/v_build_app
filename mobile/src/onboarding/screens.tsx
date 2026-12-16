@@ -264,6 +264,16 @@ export function PushupTestScreen({ answers, set, onNext, onBack, onSkip }: StepP
 /* ------------------------------------------------------------------ */
 /* STEP 5 — Is there any pain or discomfort?                           */
 /* ------------------------------------------------------------------ */
+export const HEALTH_CONDITION_OPTIONS = [
+  'Healthy / No conditions',
+  'High BP / Heart caution',
+  'Diabetes / Low stamina',
+  'Asthma / Breathing',
+  'PCOS / Hormonal',
+  'Back / Spine stiffness',
+  'Post-injury recovery',
+] as const;
+
 export function BodyConcernsScreen({ answers, set, onNext, onBack, onSkip }: StepProps) {
   const parts: Array<{ label: string; sub?: string; icon: IconName }> = [
     { label: 'No pain', sub: 'Full range workouts enabled', icon: 'check' },
@@ -277,17 +287,44 @@ export function BodyConcernsScreen({ answers, set, onNext, onBack, onSkip }: Ste
   const toggle = (label: string) => set({
     concerns: togglePainSelection(answers.concerns, label),
   });
+  const toggleHealth = (cond: string) => {
+    const cur = answers.healthConditions || [];
+    if (/^healthy/i.test(cond)) {
+      set({ healthConditions: [cond] });
+      return;
+    }
+    const base = cur.filter((x) => !/^healthy/i.test(x));
+    set({
+      healthConditions: base.includes(cond) ? base.filter((x) => x !== cond) : [...base, cond],
+    });
+  };
   return (
     <ScreenShell
-      step={5} total={8} title={'Is there any pain\nor discomfort?'}
+      step={5} total={8} title={'Pain & Health\nProfile'}
       onBack={onBack} onSkip={onSkip} onNext={onNext} cta="NEXT" ctaDisabled={answers.concerns.length === 0}
     >
       <View style={s.infoBanner}>
         <Image source={IMG.discomfort} resizeMode="contain" style={s.infoIcon} />
         <Text style={s.infoText}>
-          We use your BMI and pain check to replace stressful moves with safer alternatives inside your plan.
+          Groq AI uses your health conditions, BMI, and pain check to customize every exercise on your Home page.
         </Text>
       </View>
+      <SectionLabel>Any health condition?</SectionLabel>
+      <View style={s.customPills}>
+        {HEALTH_CONDITION_OPTIONS.map((cond) => {
+          const on = (answers.healthConditions || []).includes(cond);
+          return (
+            <TouchableOpacity
+              key={cond}
+              onPress={() => toggleHealth(cond)}
+              style={[s.cPill, on && s.cPillOn]}
+            >
+              <Text style={[s.cPillText, on && s.cPillTextOn]}>{cond}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <SectionLabel>Any joint pain or discomfort?</SectionLabel>
       {parts.map((p) => (
         <SelectCard
           key={p.label} icon={p.icon} label={p.label} sub={p.sub} compact

@@ -6,11 +6,52 @@ const { decorateUser } = require('../points');
 const router = express.Router();
 router.use(requireAuth);
 
+const JSON_SETTING_FIELDS = new Set(['focus_areas_json', 'concerns_json', 'health_conditions_json']);
+
+function safeParseJsonArray(val) {
+  if (Array.isArray(val)) return val;
+  if (!val || typeof val !== 'string') return [];
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function buildProfileFromSettings(user, settings) {
+  if (!settings) return null;
+  const focusAreas = safeParseJsonArray(settings.focus_areas_json);
+  const concerns = safeParseJsonArray(settings.concerns_json);
+  const healthConditions = safeParseJsonArray(settings.health_conditions_json);
+  return {
+    name: user?.display_name || undefined,
+    gender: settings.gender || undefined,
+    goal: settings.goal_type || undefined,
+    difficulty: settings.difficulty || undefined,
+    weightKg: settings.weight_kg !== null && settings.weight_kg !== undefined ? Number(settings.weight_kg) : undefined,
+    heightCm: settings.height_cm !== null && settings.height_cm !== undefined ? Number(settings.height_cm) : undefined,
+    age: settings.age !== null && settings.age !== undefined ? Number(settings.age) : undefined,
+    focusAreas: focusAreas.length ? focusAreas : undefined,
+    mainGoal: settings.main_goal || undefined,
+    motivation: settings.motivation || undefined,
+    pushupLevel: settings.pushup_level || undefined,
+    concerns: concerns.length ? concerns : undefined,
+    healthConditions: healthConditions.length ? healthConditions : undefined,
+    activityLevel: settings.activity_level || undefined,
+    weeklyDays: settings.weekly_days ? Number(settings.weekly_days) : undefined,
+    firstDayOfWeek: settings.first_day_of_week || undefined,
+    preferredVoiceLang: settings.preferred_voice_lang || 'te',
+  };
+}
+
 /** Profile + settings, mirroring the original SharedPreferences state. */
 router.get('/me', async (req, res, next) => {
   try {
     const settings = await db.one('SELECT * FROM user_settings WHERE user_id = ?', [req.user.id]);
-    res.json({ user: req.user, settings: settings || null });
+    res.json({
+      user: req.user,
+      settings: settings || null,
+      profile: buildProfileFromSettings(req.user, settings),
+    });
   } catch (e) { next(e); }
 });
 
@@ -129,28 +170,49 @@ const SETTING_FIELDS = [
   'units', 'language', 'theme', 'voice_enabled', 'voice_rate', 'sound_enabled',
   'vibration_enabled', 'keep_screen_on', 'rest_multiplier', 'auto_start_next', 'countdown_sound',
   'google_fit_enabled', 'health_connect_on', 'onboarding_complete',
+  'focus_areas_json', 'concerns_json', 'health_conditions_json',
+  'main_goal', 'motivation', 'pushup_level', 'activity_level',
+  'weekly_days', 'first_day_of_week', 'preferred_voice_lang',
+  'morning_time', 'evening_time', 'tz_offset_min',
 ];
+
+const HEALTH_AFFECTING_FIELDS = new Set([
+  'weight_kg', 'height_cm', 'goal_type', 'difficulty', 'focus_areas_json',
+  'concerns_json', 'health_conditions_json', 'main_goal', 'pushup_level',
+]);
 
 router.put('/me/settings', async (req, res, next) => {
   try {
     const body = req.body || {};
     const sets = [];
     const vals = [];
+    let shouldInvalidateAiHome = false;
     for (const k of SETTING_FIELDS) {
       if (!(k in body)) continue;
+      if (HEALTH_AFFECTING_FIELDS.has(k)) shouldInvalidateAiHome = true;
       sets.push(`\`${k}\` = ?`);
-      vals.push(body[k]);
+      if (JSON_SETTING_FIELDS.has(k) && typeof body[k] !== 'string') {
+        vals.push(JSON.stringify(Array.isArray(body[k]) ? body[k] : []));
+      } else {
+        vals.push(body[k]);
+      }
     }
     if (!sets.length) {
       const current = await db.one('SELECT * FROM user_settings WHERE user_id = ?', [req.user.id]);
-      return res.json({ settings: current });
+      return res.json({ settings: current, profile: buildProfileFromSettings(req.user, current) });
     }
     await db.query(
       `INSERT INTO user_settings (user_id) VALUES (?) ON DUPLICATE KEY UPDATE ${sets.join(', ')}`,
       [req.user.id, ...vals]
     );
+    if (shouldInvalidateAiHome) {
+      await db.query(
+        'UPDATE user_daily_ai_plans SET home_feed_json = NULL, morning_json = NULL, evening_json = NULL WHERE user_id = ? AND plan_date >= CURDATE()',
+        [req.user.id]
+      ).catch(() => { });
+    }
     const settings = await db.one('SELECT * FROM user_settings WHERE user_id = ?', [req.user.id]);
-    res.json({ settings });
+    res.json({ settings, profile: buildProfileFromSettings(req.user, settings) });
   } catch (e) { next(e); }
 });
 

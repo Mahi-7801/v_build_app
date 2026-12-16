@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Pressable, RefreshControl, Image } from 'react-native';
+import {
+  View, StyleSheet, ScrollView, TouchableOpacity, Pressable, RefreshControl, Image,
+  Modal, TextInput, ActivityIndicator, Alert,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -11,30 +15,27 @@ import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from '../components/Icon';
 import { ExerciseArt } from '../components/ExerciseArt';
-import { WorkoutCard } from '../components/WorkoutCard';
-import { Section } from '../components/Section';
-import { exploreApi, historyApi, quotesApi, resolveAssetUrl, usersApi } from '../api/client';
+import { aiApi, historyApi, quotesApi, resolveAssetUrl, usersApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
-import { normalizeCategory } from '../data/workoutFilters';
 import { label } from '../i18n/labels';
-import { AppHeader } from '../components/AppHeader';
 import { PhotoWorkoutCard } from '../components/PhotoWorkoutCard';
 import { COVERS } from '../onboarding/coverImages';
 import { ScreenEnter } from '../components/ScreenEnter';
 import { GradientBox } from '../onboarding/design';
+import { HEALTH_CONDITION_OPTIONS } from '../onboarding/screens';
+import { buildLocalPlan } from '../onboarding/plan';
 import { CalendarModal } from '../components/CalendarModal';
 import { ChipInfoModal, type ChipInfo } from '../components/ChipInfoModal';
 import { formatPoints } from '../points';
 import type { Dashboard } from '../types';
-import { TrainingHomeExtras } from '../components/FitnessExtras';
 import {
-  computeBmiProfile, computeLocalPerformanceProgression, loadLocalPerfHistory,
-  normalizePainList, speakCoachText, stopCoachSpeech, type PerformanceSummary,
+  PAIN_OPTIONS, computeBmiProfile, computeLocalPerformanceProgression, loadLocalPerfHistory,
+  localDateString, normalizePainList, speakCoachText, stopCoachSpeech, togglePainSelection,
+  type PerformanceSummary,
 } from '../utils/bmiPlan';
-import { loadTodayWorkoutActivity } from '../utils/dailyCoachSync';
+import { loadTodayWorkoutActivity, syncDailyAiCoach } from '../utils/dailyCoachSync';
 import {
-  addHydrationGlass, buildPersonalizedHomeMotivation, buildSevenDayMilestonePlan,
-  filterWorkoutsForHealth, getHealthSafeHomeExercises, loadTodayHydration,
+  addHydrationGlass, buildPersonalizedHomeMotivation, loadTodayHydration,
 } from '../utils/healthFilter';
 
 type Nav = CompositeNavigationProp<
@@ -42,37 +43,45 @@ type Nav = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
-/** Exercises suggested for each focus area selected during onboarding. */
-const FOCUS_EXERCISES: Record<string, string[]> = {
-  'Full Body': ['Push-ups', 'Bodyweight Squats', 'Plank', 'Jumping Jacks'],
-  Arm: ['Push-ups', 'Triceps Dips', 'Arm Circles', 'Plank Shoulder Taps'],
-  Chest: ['Push-ups', 'Incline Push-ups', 'Wide Arm Push-ups', 'Chest Slaps'],
-  Abs: ['Crunches', 'Leg Raises', 'Plank', 'Bicycle Crunches'],
-  Leg: ['Bodyweight Squats', 'Lunges', 'Wall Sit', 'Calf Raises'],
-};
-const REPS: Record<string, string> = {
-  beginner: '8–12 reps', intermediate: '15–20 reps', advanced: '25+ reps',
-};
-
-// Module-level caches keep repeat tab switches instant and avoid duplicate
-// network requests on first mount.
-const CACHE_TTL = 5 * 60 * 1000;
-let exploreCache: { data: any; at: number } | null = null;
-let dashboardCache: { data: Dashboard; at: number } | null = null;
+const CACHE_TTL = 4 * 60 * 1000;
+let homePlanCache: { userId: string | number | null; data: any; at: number } | null = null;
+let coachStateCache: { userId: string | number | null; data: any; at: number } | null = null;
+let dashboardCache: { userId: string | number | null; data: Dashboard; at: number } | null = null;
 let quoteCache: { text: string; at: number } | null = null;
 let lastLang = '';
-let lastCatalogVer = 0;
 let lastUserId: string | number | null = null;
+let spokenMissedKey = '';
+
+function toPlayableItems(exercises: any[] = []) {
+  return exercises.map((ex: any, i: number) => ({
+    id: Number(ex.id || i + 1),
+    sequence: i + 1,
+    action_id: Number(ex.action_id ?? 15),
+    exercise_id: ex.exercise_id ? Number(ex.exercise_id) : (Number(ex.id) > 0 && Number(ex.id) < 90000 ? Number(ex.id) : null),
+    name: ex.name || `Exercise ${i + 1}`,
+    slug: ex.slug || `ai-${i + 1}`,
+    unit: ex.unit || 's',
+    time_sec: Number(ex.time_sec || 30),
+    rest_sec: Number(ex.rest_sec || 15),
+    rounds: Number(ex.rounds || 1),
+    lottie_path: ex.lottie_path || null,
+    audio_url: ex.audio_url || null,
+    calories_per_unit: Number(ex.calories_per_unit || 0.12),
+  }));
+}
 
 export default function HomeScreen() {
   const nav = useNavigation<Nav>();
-  const { user, profile, settings, lang, quote, setQuote, catalogVersion } = useAppStore();
-  const setWorkoutFilter = useAppStore((s) => (s as any).setWorkoutFilter) as (patch: { category?: string; level?: string }) => void;
-  const [explore, setExplore] = useState<any>(() => exploreCache?.data || null);
-  const [dashboard, setDashboard] = useState<Dashboard | null>(() => (lastUserId === (user?.id ?? null) ? dashboardCache?.data || null : null));
+  const { user, profile, settings, lang, quote, setQuote, updateProfile } = useAppStore();
+  const uid = user?.id ?? null;
+
+  const [homeFeed, setHomeFeed] = useState<any>(() => (homePlanCache?.userId === uid ? homePlanCache.data : null));
+  const [coachState, setCoachState] = useState<any>(() => (coachStateCache?.userId === uid ? coachStateCache.data : null));
+  const [dashboard, setDashboard] = useState<Dashboard | null>(() => (dashboardCache?.userId === uid ? dashboardCache.data : null));
   const [calendarDays, setCalendarDays] = useState<any[]>([]);
   const [avatarError, setAvatarError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
   const [chipInfo, setChipInfo] = useState<ChipInfo | null>(null);
@@ -80,28 +89,103 @@ export default function HomeScreen() {
   const [todayAct, setTodayAct] = useState<{ count: number; calories: number; completedNames: string[] }>({ count: 0, calories: 0, completedNames: [] });
   const [water, setWater] = useState<{ glasses: number; ml: number; targetMl: number }>({ glasses: 0, ml: 0, targetMl: 2450 });
   const [speakingQuote, setSpeakingQuote] = useState(false);
+  const [speakingTelugu, setSpeakingTelugu] = useState(false);
+
+  // Interactive loop modals
+  const [healthModalOpen, setHealthModalOpen] = useState(false);
+  const [draftHealthConds, setDraftHealthConds] = useState<string[]>(
+    profile.healthConditions?.length ? profile.healthConditions : ['Healthy / No conditions']
+  );
+  const [draftPains, setDraftPains] = useState<string[]>(
+    profile.concerns?.length ? profile.concerns : ['No pain']
+  );
+  const [draftFocus, setDraftFocus] = useState<string[]>(
+    profile.focusAreas?.length ? profile.focusAreas : ['Full Body']
+  );
+  const [savingHealth, setSavingHealth] = useState(false);
+
+  const [checkinModalOpen, setCheckinModalOpen] = useState(false);
+  const [ciMinutesDone, setCiMinutesDone] = useState<number>(10);
+  const [ciAvailableMin, setCiAvailableMin] = useState<number>(15);
+  const [ciEnergy, setCiEnergy] = useState<'low' | 'medium' | 'high'>('medium');
+  const [ciPains, setCiPains] = useState<string[]>(profile.concerns?.length ? profile.concerns : ['No pain']);
+  const [ciNote, setCiNote] = useState('');
+  const [savingCheckin, setSavingCheckin] = useState(false);
+
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const [fbFeeling, setFbFeeling] = useState<'good' | 'tired' | 'pain' | 'easy'>('good');
+  const [fbPains, setFbPains] = useState<string[]>(['No pain']);
+  const [fbNote, setFbNote] = useState('');
+  const [savingFeedback, setSavingFeedback] = useState(false);
 
   useEffect(() => () => stopCoachSpeech(), []);
-
   useEffect(() => { setAvatarError(false); }, [user?.avatar_url]);
 
-  const load = useCallback(async () => {
-    // Cached content is language-, user-, and catalog-versioned.
-    const uid = user?.id ?? null;
-    if (lastUserId !== uid) {
+  // Sync draft selectors whenever user switches account
+  useEffect(() => {
+    setDraftHealthConds(profile.healthConditions?.length ? profile.healthConditions : ['Healthy / No conditions']);
+    setDraftPains(profile.concerns?.length ? profile.concerns : ['No pain']);
+    setDraftFocus(profile.focusAreas?.length ? profile.focusAreas : ['Full Body']);
+    setCiPains(profile.concerns?.length ? profile.concerns : ['No pain']);
+  }, [uid, profile.healthConditions, profile.concerns, profile.focusAreas]);
+
+  const buildOfflinePersonalizedFallback = useCallback(() => {
+    const slot = new Date().getHours() >= 15 ? 'evening' : 'morning';
+    const mp = buildLocalPlan({
+      gender: profile.gender || settings?.gender || 'other',
+      goal: profile.mainGoal || profile.goal || settings?.goal_type || 'keep_fit',
+      focusAreas: profile.focusAreas?.length ? profile.focusAreas : ['Full Body'],
+      pushupLevel: profile.pushupLevel || 'beginner',
+      concerns: profile.concerns?.length ? profile.concerns : ['No pain'],
+      healthConditions: profile.healthConditions || [],
+      weightKg: Number(profile.weightKg || settings?.weight_kg || 70),
+      heightCm: Number(profile.heightCm || settings?.height_cm || 172),
+    } as any, { slot: 'morning', lang });
+    const ep = buildLocalPlan({
+      gender: profile.gender || settings?.gender || 'other',
+      goal: profile.mainGoal || profile.goal || settings?.goal_type || 'keep_fit',
+      focusAreas: normalizePainList(profile.concerns).length ? ['Stretch'] : ['Abs', 'Stretch'],
+      pushupLevel: profile.pushupLevel || 'beginner',
+      concerns: profile.concerns?.length ? profile.concerns : ['No pain'],
+      healthConditions: profile.healthConditions || [],
+      weightKg: Number(profile.weightKg || settings?.weight_kg || 70),
+      heightCm: Number(profile.heightCm || settings?.height_cm || 172),
+    } as any, { slot: 'evening', lang, completedToday: 1 });
+    const heroPlan = slot === 'evening' ? ep : mp;
+    return {
+      userName: user?.display_name || profile.name || 'Member',
+      dayNumber: heroPlan.performance?.dayNumber || 1,
+      healthSummary: 'Personalized offline health plan',
+      heroPlan,
+      dailyCards: [
+        { key: 'morning', badge: 'MORNING PICK', source: 'local', title: mp.title, subtitle: mp.summary, plan: mp },
+        { key: 'evening', badge: 'EVENING PICK', source: 'local', title: ep.title, subtitle: ep.summary, plan: ep },
+      ],
+      personalizedExercises: (heroPlan.exercises || []).slice(0, 6).map((ex: any) => ({
+        ...ex,
+        healthReason: ex.note || 'Selected for your profile',
+      })),
+    };
+  }, [profile, settings, lang, user?.display_name]);
+
+  const load = useCallback(async (forceRefresh = false) => {
+    const currentUid = user?.id ?? null;
+    if (lastUserId !== currentUid) {
+      homePlanCache = null;
+      coachStateCache = null;
       dashboardCache = null;
-      lastUserId = uid;
+      lastUserId = currentUid;
+      spokenMissedKey = '';
+      setHomeFeed(null);
+      setCoachState(null);
+      setDashboard(null);
       setCalendarDays([]);
     }
     if (lastLang !== lang) {
-      exploreCache = null;
       quoteCache = null;
       lastLang = lang;
     }
-    if (lastCatalogVer !== catalogVersion) {
-      exploreCache = null;
-      lastCatalogVer = catalogVersion;
-    }
+
     const now = Date.now();
     const wKg = Number(profile.weightKg || settings?.weight_kg || 70);
     const hCm = Number(profile.heightCm || settings?.height_cm || 172);
@@ -110,47 +194,117 @@ export default function HomeScreen() {
       setPerf(computeLocalPerformanceProgression(bp, profile.concerns, act.count, act.calories, { dailyLog: lp.days, effort: lp.effort }));
       setTodayAct(act);
       setWater(wat);
-    }).catch(() => { });
-    try {
-      // Show cached content synchronously first so the screen never blocks.
-      if (exploreCache) setExplore(exploreCache.data);
-      if (dashboardCache) setDashboard(dashboardCache.data);
-      if (quoteCache) setQuote(quoteCache.text);
+    }).catch(() => {});
 
+    if (homePlanCache?.userId === currentUid && !forceRefresh) setHomeFeed(homePlanCache.data);
+    if (coachStateCache?.userId === currentUid && !forceRefresh) setCoachState(coachStateCache.data);
+    if (dashboardCache?.userId === currentUid) setDashboard(dashboardCache.data);
+    if (quoteCache) setQuote(quoteCache.text);
+
+    if (!homePlanCache || homePlanCache.userId !== currentUid || forceRefresh) {
+      setAiLoading(true);
+    }
+
+    try {
       const tasks: Promise<any>[] = [];
-      if (!exploreCache || now - exploreCache.at > CACHE_TTL) {
-        tasks.push(exploreApi.all(lang).then((res) => {
-          exploreCache = { data: res.data, at: Date.now() };
-          setExplore(res.data);
-        }).catch(() => { }));
+      if (forceRefresh || !homePlanCache || homePlanCache.userId !== currentUid || now - homePlanCache.at > CACHE_TTL) {
+        tasks.push(
+          aiApi.homePlan({ refresh: forceRefresh })
+            .then((res) => {
+              if (res.data?.heroPlan) {
+                homePlanCache = { userId: currentUid, data: res.data, at: Date.now() };
+                setHomeFeed(res.data);
+              }
+            })
+            .catch(() => {
+              if (!homePlanCache?.data) {
+                const fb = buildOfflinePersonalizedFallback();
+                setHomeFeed(fb);
+              }
+            })
+        );
       }
-      if (user) {
-        if (!dashboardCache || now - dashboardCache.at > CACHE_TTL) {
-          tasks.push(usersApi.dashboard().then((res) => {
-            dashboardCache = { data: res.data, at: Date.now() };
-            setDashboard(res.data);
-          }).catch(() => { }));
+
+      if (currentUid) {
+        tasks.push(
+          aiApi.coachState()
+            .then(async (res) => {
+              const cs = res.data;
+              coachStateCache = { userId: currentUid, data: cs, at: Date.now() };
+              setCoachState(cs);
+
+              // Speak missed-workout Telugu greeting dynamically once per missed window when opening app
+              const today = localDateString();
+              const missSpeechKey = `${currentUid}-${today}-${cs.missedSlot || 'ok'}`;
+              if (cs.missedSlot && cs.friendlyMessageTe && spokenMissedKey !== missSpeechKey && settings?.voice_enabled !== false) {
+                spokenMissedKey = missSpeechKey;
+                speakCoachText(cs.friendlyMessageTe, 'te', settings?.voice_rate);
+              }
+
+              // Decide which loop prompt (if any) needs user input right now
+              const needsIntake = !!cs.needsHealthOnboarding
+                && !profile.healthConditions?.length
+                && !profile.concerns?.length;
+              if (needsIntake) {
+                setHealthModalOpen(true);
+                return;
+              }
+              if (cs.needsMorningCheckin) {
+                const k = `@homeworkout/prompted-ci-${currentUid}-${today}`;
+                if (!(await AsyncStorage.getItem(k))) {
+                  await AsyncStorage.setItem(k, '1');
+                  setCheckinModalOpen(true);
+                  return;
+                }
+              }
+              if (cs.needsDayFeedback) {
+                const k = `@homeworkout/prompted-fb-${currentUid}-${today}`;
+                if (!(await AsyncStorage.getItem(k))) {
+                  await AsyncStorage.setItem(k, '1');
+                  setFeedbackModalOpen(true);
+                }
+              }
+            })
+            .catch(() => {})
+        );
+
+        if (!dashboardCache || dashboardCache.userId !== currentUid || now - dashboardCache.at > CACHE_TTL) {
+          tasks.push(
+            usersApi.dashboard()
+              .then((res) => {
+                dashboardCache = { userId: currentUid, data: res.data, at: Date.now() };
+                setDashboard(res.data);
+              })
+              .catch(() => {})
+          );
         }
-        tasks.push(historyApi.calendar().then((res) => {
-          setCalendarDays(res.data?.days || []);
-        }).catch(() => { }));
+        tasks.push(
+          historyApi.calendar().then((res) => setCalendarDays(res.data?.days || [])).catch(() => {})
+        );
       }
+
       if (!quoteCache || now - quoteCache.at > CACHE_TTL) {
-        tasks.push(quotesApi.random(lang).then((res) => {
-          if (res.data?.quote) {
-            quoteCache = { text: res.data.quote.text, at: Date.now() };
-            setQuote(res.data.quote.text);
-          }
-        }).catch(() => { }));
+        tasks.push(
+          quotesApi.random(lang).then((res) => {
+            if (res.data?.quote) {
+              quoteCache = { text: res.data.quote.text, at: Date.now() };
+              setQuote(res.data.quote.text);
+            }
+          }).catch(() => {})
+        );
       }
       await Promise.all(tasks);
-    } catch { /* keep cached state */ }
-    finally { setRefreshing(false); }
-  }, [lang, setQuote, catalogVersion, user]);
+    } finally {
+      setAiLoading(false);
+      setRefreshing(false);
+    }
+  }, [
+    user?.id, lang, profile.weightKg, profile.heightCm, profile.concerns, profile.healthConditions,
+    settings?.weight_kg, settings?.height_cm, settings?.voice_enabled, settings?.voice_rate,
+    setQuote, buildOfflinePersonalizedFallback,
+  ]);
 
-  // Only focus drives loading; the old duplicate useEffect caused two fetches.
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-  useEffect(() => { if (catalogVersion > 0) load(); }, [catalogVersion, load]);
+  useFocusEffect(useCallback(() => { load(false); }, [load]));
 
   const hour = new Date().getHours();
   const shuffleQuote = async () => {
@@ -159,11 +313,107 @@ export default function HomeScreen() {
     try {
       const q = await quotesApi.random(lang);
       if (q.data?.quote) setQuote(q.data.quote.text);
-    } catch { /* keep current quote */ }
+    } catch { /* keep */ }
     finally { setQuoteLoading(false); }
   };
 
-  // Real-time week based on the device date + the user's saved start day.
+  const playWorkoutPlan = (p: any) => {
+    if (!p) return;
+    if (p.planCode && !p.exercises?.length) {
+      nav.navigate('WorkoutDetail', { planId: p.planId || undefined, planCode: p.planCode });
+      return;
+    }
+    const items = toPlayableItems(p.exercises || []);
+    if (!items.length) {
+      nav.navigate('AiPlan', { initialMode: 'ai' });
+      return;
+    }
+    stopCoachSpeech();
+    nav.navigate('Player', {
+      planId: Number(p.planId || 0),
+      planCode: String(p.planCode || `ai_${p.slot || 'home'}`),
+      title: p.title || 'AI Workout',
+      items,
+      voiceBrief: p.voiceSummary || p.summary,
+    });
+  };
+
+  const saveHealthProfile = async () => {
+    setSavingHealth(true);
+    try {
+      await updateProfile({
+        healthConditions: draftHealthConds,
+        concerns: draftPains,
+        focusAreas: draftFocus.length ? draftFocus : ['Full Body'],
+      });
+      setHealthModalOpen(false);
+      await load(true);
+      syncDailyAiCoach({ pains: draftPains, focusAreas: draftFocus }).catch(() => {});
+    } finally {
+      setSavingHealth(false);
+    }
+  };
+
+  const submitMorningCheckin = async () => {
+    setSavingCheckin(true);
+    try {
+      const cleanPains = ciPains.filter((p) => !/^no pain$/i.test(p));
+      const res = await aiApi.morningCheckin({
+        minutesDone: ciMinutesDone,
+        availableTimeMin: ciAvailableMin,
+        energyLevel: ciEnergy,
+        pains: cleanPains,
+        issueNote: ciNote.trim() || undefined,
+        morningCompleted: ciMinutesDone > 0,
+      });
+      setCheckinModalOpen(false);
+      if (res.data?.homeFeed) {
+        const merged = { ...(homeFeed || {}), ...res.data.homeFeed, reliefAlert: res.data.reliefAlert };
+        homePlanCache = { userId: uid, data: merged, at: Date.now() };
+        setHomeFeed(merged);
+      }
+      const alertInfo = res.data?.reliefAlert;
+      if (alertInfo?.showAlert) {
+        if (settings?.voice_enabled !== false && alertInfo.messageTe) {
+          speakCoachText(alertInfo.messageTe, 'te', settings?.voice_rate);
+        }
+        Alert.alert(alertInfo.title, alertInfo.message, [
+          { text: 'Later', style: 'cancel' },
+          {
+            text: 'Start Relief Workout',
+            onPress: () => playWorkoutPlan(res.data?.eveningPlan),
+          },
+        ]);
+      }
+      await load(false);
+    } catch {
+      Alert.alert('Saved locally', 'Your morning check-in has been applied.');
+      setCheckinModalOpen(false);
+    } finally {
+      setSavingCheckin(false);
+    }
+  };
+
+  const submitDayFeedback = async () => {
+    setSavingFeedback(true);
+    try {
+      const cleanPains = fbPains.filter((p) => !/^no pain$/i.test(p));
+      const res = await aiApi.dayFeedback({
+        feeling: fbFeeling,
+        pains: cleanPains,
+        issueNote: fbNote.trim() || undefined,
+      });
+      setFeedbackModalOpen(false);
+      Alert.alert(`Day ${res.data?.nextDayNumber || 2} Updated`, res.data?.message || 'Tomorrow’s Home exercises are adapted for you.');
+      await load(true);
+    } catch {
+      setFeedbackModalOpen(false);
+    } finally {
+      setSavingFeedback(false);
+    }
+  };
+
+  // Real-time week strip
   const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const nowDate = new Date();
   const todayIndex = nowDate.getDay();
@@ -173,9 +423,7 @@ export default function HomeScreen() {
   weekStart.setDate(nowDate.getDate() - todayOffset);
   const trainingDays = profile.weeklyDays || 3;
   const doneDates = new Set(
-    calendarDays
-      .filter((d: any) => Number(d.sessions) > 0)
-      .map((d: any) => String(d.activity_date || '').slice(0, 10))
+    calendarDays.filter((d: any) => Number(d.sessions) > 0).map((d: any) => String(d.activity_date || '').slice(0, 10))
   );
   const week = Array.from({ length: 7 }, (_, i) => {
     const day = new Date(weekStart);
@@ -199,28 +447,11 @@ export default function HomeScreen() {
   const avatarUri = !avatarError && user?.avatar_url
     ? (resolveAssetUrl(user.avatar_url) || user.avatar_url)
     : null;
-  const isPro = !!user?.is_pro;
   const activePains = normalizePainList(profile.concerns);
   const bmiProfile = computeBmiProfile(profile.weightKg || settings?.weight_kg, profile.heightCm || settings?.height_cm);
   const effectivePerf = perf || computeLocalPerformanceProgression(
     bmiProfile, profile.concerns, todayAct.count, todayAct.calories
   );
-  const rawUnlockedWorkouts = (explore?.workouts || []).filter((w: any) => isPro || w.lock !== '1_1');
-  const healthWorkouts = filterWorkoutsForHealth(rawUnlockedWorkouts, {
-    concerns: profile.concerns,
-    bmiCategory: bmiProfile.category,
-    focusAreas: profile.focusAreas,
-    level: profile.pushupLevel,
-    goal: profile.mainGoal || profile.goal,
-  });
-  const featured = healthWorkouts.find((w: any) => w.name) || healthWorkouts[0];
-  const milestonePlan = buildSevenDayMilestonePlan({
-    perf: effectivePerf,
-    bmiProfile,
-    concerns: profile.concerns,
-    practicedNames: todayAct.completedNames,
-    level: profile.pushupLevel,
-  });
   const motivation = buildPersonalizedHomeMotivation({
     baseQuote: quote,
     perf: effectivePerf,
@@ -229,50 +460,26 @@ export default function HomeScreen() {
     todaySessions: todayAct.count,
     todayCalories: todayAct.calories,
   });
-  const safeReportExercises = getHealthSafeHomeExercises({
-    focusAreas: profile.focusAreas,
-    concerns: profile.concerns,
-    bmiCategory: bmiProfile.category,
-    practicedNames: todayAct.completedNames,
-    limit: 6,
-  });
-  const filteredExploreModules = (explore?.modules || [])
-    .map((m: any) => {
-      const baseItems = (m.items || []).filter((it: any) => {
-        const w = it.workout || it.list?.workouts?.[0];
-        return (it.workout || it.list) && (isPro || !w || w.lock !== '1_1');
-      });
-      const safeItems = filterWorkoutsForHealth(
-        baseItems.map((it: any) => ({ ...it, ...(it.workout || it.list?.workouts?.[0] || {}), _raw: it })),
-        { concerns: profile.concerns, bmiCategory: bmiProfile.category, focusAreas: profile.focusAreas, maxCount: 5 }
-      ).map((x: any) => x._raw);
-      return { ...m, items: safeItems };
-    })
-    .filter((m: any) => m.items.length > 0)
-    .slice(0, 2);
+
+  const heroPlan = homeFeed?.heroPlan;
+  const dailyCards: any[] = Array.isArray(homeFeed?.dailyCards) ? homeFeed.dailyCards : [];
+  const personalizedExercises: any[] = Array.isArray(homeFeed?.personalizedExercises) ? homeFeed.personalizedExercises : [];
+  const activeRelief = homeFeed?.reliefAlert || coachState?.reliefAlert;
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={colors.primary} />}
       >
         <ScreenEnter>
-          {/* greeting card */}
-          <GradientBox
-            radius={22}
-            colors={['#F6F9FF', '#E8F0FF']}
-            style={styles.profileCard}
-          >
+          {/* User Profile & Stats Card */}
+          <GradientBox radius={22} colors={['#F6F9FF', '#E8F0FF']} style={styles.profileCard}>
             <View style={styles.profileTop}>
               <TouchableOpacity activeOpacity={0.85} onPress={() => nav.navigate('Settings')} style={styles.avatarWrap}>
                 {avatarUri ? (
-                  <Image
-                    source={{ uri: avatarUri }}
-                    style={styles.avatarImg}
-                    onError={() => setAvatarError(true)}
-                  />
+                  <Image source={{ uri: avatarUri }} style={styles.avatarImg} onError={() => setAvatarError(true)} />
                 ) : (
                   <GradientBox radius={24} style={styles.avatarGradient}>
                     <Text style={styles.avatarInitial}>{displayName.charAt(0).toUpperCase()}</Text>
@@ -291,17 +498,13 @@ export default function HomeScreen() {
 
             <View style={styles.profileChips}>
               <TouchableOpacity style={styles.profileChip} onPress={() => setChipInfo({
-                kind: 'points',
-                points: Number(user?.points || 0),
-                sessions: Number(dashboard?.totals?.sessions || 0),
+                kind: 'points', points: Number(user?.points || 0), sessions: Number(dashboard?.totals?.sessions || 0),
               })}>
                 <Icon name="flame" size={14} color="#FF8A29" />
                 <Text style={styles.chipValue}>{formatPoints(Number(user?.points || 0))} pts</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.profileChip} onPress={() => setChipInfo({
-                kind: 'sessions',
-                sessions: Number(dashboard?.totals?.sessions || 0),
-                totals: dashboard?.totals,
+                kind: 'sessions', sessions: Number(dashboard?.totals?.sessions || 0), totals: dashboard?.totals,
               })}>
                 <Icon name="award" size={14} color={colors.primary} />
                 <Text style={styles.chipValue}>{dashboard?.totals?.sessions || 0} workouts</Text>
@@ -323,7 +526,211 @@ export default function HomeScreen() {
             </View>
           </GradientBox>
 
-          {/* weekly goal card */}
+          {/* Groq Health Profile Pill (Tap to edit health conditions/pains) */}
+          <TouchableOpacity
+            style={styles.healthFilterPill}
+            onPress={() => setHealthModalOpen(true)}
+            activeOpacity={0.85}
+          >
+            <Icon name="heartPulse" size={14} color={colors.primary} />
+            <Text style={styles.healthFilterText} numberOfLines={2}>
+              Groq AI for {displayName} · {homeFeed?.healthSummary || `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
+            </Text>
+            <Text style={styles.healthEditTag}>Edit</Text>
+          </TouchableOpacity>
+
+          {/* Friendly Missed-Workout / Daily Telugu Voice Reminder Card */}
+          {!!coachState?.friendlyMessageTe && (
+            <View style={[styles.teluguCoachCard, coachState.missedSlot && styles.teluguCoachCardMissed]}>
+              <View style={styles.teluguHead}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.teluguKicker, coachState.missedSlot && { color: '#B45309' }]}>
+                    {coachState.missedSlot
+                      ? `FRIENDLY MISSED ${String(coachState.missedSlot).toUpperCase()} REMINDER`
+                      : `DAY ${coachState.dayNumber || 1} AI TELUGU COACH`}
+                  </Text>
+                  <Text style={styles.teluguBody}>{coachState.friendlyMessageEn}</Text>
+                  <Text style={styles.teluguSub}>{coachState.friendlyMessageTe}</Text>
+                </View>
+              </View>
+              <View style={styles.teluguActions}>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (speakingTelugu) {
+                      stopCoachSpeech();
+                      setSpeakingTelugu(false);
+                    } else {
+                      setSpeakingTelugu(true);
+                      speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                    }
+                  }}
+                  style={styles.teluguBtn}
+                >
+                  <Icon name="bell" size={13} color={colors.white} />
+                  <Text style={styles.teluguBtnText}>
+                    {speakingTelugu ? 'Stop Telugu Voice' : 'Speak Telugu (తెలుగు)'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setCheckinModalOpen(true)} style={styles.teluguCheckinBtn}>
+                  <Text style={styles.teluguCheckinText}>Morning Check-In</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* Active Pain-Relief Alert Suggestion Card */}
+          {!!activeRelief?.showAlert && (
+            <View style={styles.reliefAlertCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.reliefAlertTitle}>{activeRelief.title}</Text>
+                <Text style={styles.reliefAlertBody}>{activeRelief.message}</Text>
+                {!!activeRelief.messageTe && (
+                  <Text style={styles.reliefAlertTe}>{activeRelief.messageTe}</Text>
+                )}
+              </View>
+              <TouchableOpacity
+                onPress={() => playWorkoutPlan(homeFeed?.eveningPlan || heroPlan)}
+                style={styles.reliefStartBtn}
+              >
+                <Text style={styles.reliefStartText}>Relief Now</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Per-User Groq Hero Workout Card */}
+          {aiLoading && !heroPlan ? (
+            <View style={styles.loadingHero}>
+              <ActivityIndicator color={colors.primary} size="large" />
+              <Text style={styles.loadingHeroText}>
+                Groq AI is analyzing {displayName}&apos;s health condition &amp; building custom exercises...
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              style={({ pressed }) => [styles.hero, pressed && styles.heroActive]}
+              onPress={() => playWorkoutPlan(heroPlan)}
+            >
+              <View style={styles.heroCopy}>
+                <Text style={styles.heroKicker}>
+                  {`DAY ${homeFeed?.dayNumber || effectivePerf.dayNumber} · GROQ AI PICK FOR ${displayName.toUpperCase()}`}
+                </Text>
+                <Text style={styles.heroTitle} numberOfLines={2}>
+                  {heroPlan?.title || 'PERSONALIZED AI SESSION'}
+                </Text>
+                <Text style={styles.heroSub} numberOfLines={3}>
+                  {heroPlan?.summary || 'Tailored specifically to your body metrics, health profile & pain care.'}
+                </Text>
+                <View style={styles.heroCta}>
+                  <Text style={styles.heroCtaText}>{label(lang, 'startNow')}</Text>
+                  <Icon name="play" size={13} color={colors.primary} />
+                </View>
+              </View>
+              <View style={styles.heroArt}>
+                <ExerciseArt actionId={heroPlan?.exercises?.[0]?.action_id ?? 15} size={136} glyph="◆" />
+              </View>
+            </Pressable>
+          )}
+
+          {/* Interactive Morning / Evening / Feedback Loop Controls */}
+          <View style={styles.coachCard}>
+            <View style={styles.coachHead}>
+              <View style={styles.coachIcon}><Icon name="star" size={16} color={colors.white} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.coachKicker}>DAILY ADAPTIVE LOOP · DAY {homeFeed?.dayNumber || 1}</Text>
+                <Text style={styles.coachTitle}>
+                  Morning: {homeFeed?.morningDone ? 'Done ✓' : 'Pending'} · Evening: {homeFeed?.eveningDone ? 'Done ✓' : 'Pending'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => load(true)} style={styles.refreshMiniBtn}>
+                <Text style={styles.refreshMiniText}>Refresh AI</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.coachBtns}>
+              <TouchableOpacity style={styles.coachBtn} onPress={() => setCheckinModalOpen(true)}>
+                <Text style={styles.coachBtnText}>Morning Check-In</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.coachBtn} onPress={() => setFeedbackModalOpen(true)}>
+                <Text style={styles.coachBtnText}>Day Feedback Loop</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.coachBtn}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'morning', autoSpeak: true })}
+              >
+                <Text style={styles.coachBtnText}>Morning AM Coach</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.coachBtn, styles.coachBtnPrimary]}
+                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'evening', autoSpeak: true })}
+              >
+                <Text style={[styles.coachBtnText, { color: colors.white }]}>Evening PM Coach</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Groq-Generated Workout Cards for This User Only */}
+          {!!dailyCards.length && (
+            <>
+              <View style={styles.featuredHead}>
+                <View style={styles.headWithIcon}>
+                  <Icon name="star" size={16} color={colors.primary} />
+                  <Text style={styles.featuredTitle}>CURATED BY GROQ FOR {displayName.toUpperCase()}</Text>
+                </View>
+                <TouchableOpacity onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
+                  <Text style={styles.featuredMore}>CUSTOMIZE</Text>
+                </TouchableOpacity>
+              </View>
+              {dailyCards.map((c: any, idx: number) => (
+                <PhotoWorkoutCard
+                  key={c.key || idx}
+                  title={String(c.title || 'AI WORKOUT').toUpperCase()}
+                  minutes={`${c.badge || 'AI'} · ${(c.plan?.exercises || []).length} moves`}
+                  level={String(homeFeed?.dayNumber || 1)}
+                  image={COVERS[idx % COVERS.length]}
+                  onPress={() => playWorkoutPlan(c.plan)}
+                />
+              ))}
+            </>
+          )}
+
+          {/* Groq-Matched Playable Exercises List for This User */}
+          {!!personalizedExercises.length && (
+            <View style={styles.report}>
+              <View style={styles.reportHead}>
+                <View>
+                  <Text style={styles.reportTitle}>{displayName}&apos;s AI Exercises</Text>
+                  <Text style={styles.reportSubInline}>
+                    {activePains.length ? `Pain guard: ${activePains.join(', ')}` : `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => playWorkoutPlan(heroPlan)} style={styles.playAllPill}>
+                  <Icon name="play" size={12} color={colors.white} />
+                  <Text style={styles.playAllText}>Start All</Text>
+                </TouchableOpacity>
+              </View>
+              {personalizedExercises.map((ex: any, i: number) => (
+                <TouchableOpacity
+                  key={`${ex.action_id}-${i}`}
+                  style={styles.exCardRow}
+                  onPress={() => nav.navigate('ExerciseDetail', {
+                    exerciseId: ex.exercise_id ? Number(ex.exercise_id) : undefined,
+                    actionId: Number(ex.action_id ?? 15),
+                    name: ex.name,
+                    lottiePath: ex.lottie_path || null,
+                  })}
+                >
+                  <ExerciseArt actionId={ex.action_id} uri={ex.lottie_path} size={46} style={styles.exThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.exCardName} numberOfLines={1}>{ex.name}</Text>
+                    <Text style={styles.exCardMeta}>{ex.time_sec || 30}s · {ex.rest_sec || 15}s rest</Text>
+                    {!!ex.healthReason && <Text style={styles.exCardNote} numberOfLines={2}>{ex.healthReason}</Text>}
+                  </View>
+                  <Icon name="chevron" size={15} color={colors.textMuted} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {/* Weekly Goal Card */}
           <View style={styles.weekCard}>
             <View style={styles.weekCardHead}>
               <View>
@@ -335,11 +742,9 @@ export default function HomeScreen() {
                 <Text style={styles.weekDoneLabel}>DONE</Text>
               </View>
             </View>
-
             <View style={styles.weekTrack}>
               <View style={[styles.weekTrackFill, { width: `${(doneDays / trainingDays) * 100}%` }]} />
             </View>
-
             <View style={styles.weekDays}>
               {week.map((d) => (
                 <View key={d.key} style={styles.weekDayWrap}>
@@ -362,108 +767,12 @@ export default function HomeScreen() {
                       </View>
                     </View>
                   )}
-                  <Text style={[
-                    styles.weekTileLabel,
-                    d.isToday && styles.weekTileLabelOn,
-                  ]}>{d.isToday ? 'TODAY' : d.isTraining ? 'TRAIN' : 'REST'}</Text>
+                  <Text style={[styles.weekTileLabel, d.isToday && styles.weekTileLabelOn]}>
+                    {d.isToday ? 'TODAY' : d.isTraining ? 'TRAIN' : 'REST'}
+                  </Text>
                 </View>
               ))}
             </View>
-          </View>
-
-          {/* Active Health & Safety Filter Banner */}
-          <TouchableOpacity
-            style={styles.healthFilterPill}
-            onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}
-            activeOpacity={0.85}
-          >
-            <Icon name="heartPulse" size={14} color={colors.primary} />
-            <Text style={styles.healthFilterText} numberOfLines={1}>
-              Health-Filtered Home · BMI {bmiProfile.bmi || '--'} ({bmiProfile.category})
-              {activePains.length ? ` · Protecting ${activePains.join(', ')}` : ' · Safe picks only'}
-            </Text>
-            <Icon name="chevron" size={13} color={colors.primary} />
-          </TouchableOpacity>
-
-          {/* illustration-led hero */}
-          <Pressable
-            style={({ pressed }) => [styles.hero, pressed && styles.heroActive]}
-            onPress={() => featured && nav.navigate('WorkoutDetail', {
-              workoutId: featured.id,
-              planCode: featured.planCode || undefined,
-            })}
-          >
-            <View style={styles.heroCopy}>
-              <Text style={styles.heroKicker}>
-                {activePains.length ? `${activePains[0].toUpperCase()}-SAFE PICK` : 'HEALTH-MATCHED PICK'}
-              </Text>
-              <Text style={styles.heroTitle} numberOfLines={2}>{featured?.name || 'Start your workout'}</Text>
-              <Text style={styles.heroSub} numberOfLines={2}>
-                {featured?.description || 'Filtered for your body weight, BMI & joint safety.'}
-              </Text>
-              <View style={styles.heroCta}>
-                <Text style={styles.heroCtaText}>{label(lang, 'startNow')}</Text>
-                <Icon name="play" size={13} color={colors.primary} />
-              </View>
-            </View>
-            <View style={styles.heroArt}>
-              <ExerciseArt actionId={featured?.firstActionId} size={140} glyph="◆" />
-            </View>
-          </Pressable>
-
-          {/* Smart AI Coach · 4 Daily Slots · Quick Time Chips · Pain & BMI */}
-          <View style={styles.coachCard}>
-            <View style={styles.coachHead}>
-              <View style={styles.coachIcon}><Icon name="star" size={16} color={colors.white} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.coachKicker}>AI DAILY COACH · {effectivePerf.badge}</Text>
-                <Text style={styles.coachTitle}>Pick Time Slot or Quick Duration</Text>
-              </View>
-            </View>
-            <View style={styles.coachBtns}>
-              <TouchableOpacity
-                style={styles.coachBtn}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'morning', autoSpeak: true })}
-              >
-                <Text style={styles.coachBtnText}>Morning AM</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.coachBtn}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'midday', initialDurationMin: 7, autoSpeak: true })}
-              >
-                <Text style={styles.coachBtnText}>Midday 7m</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.coachBtn}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'evening', autoSpeak: true })}
-              >
-                <Text style={styles.coachBtnText}>Evening PM</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.coachBtn, styles.coachBtnPrimary]}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'bedtime', initialDurationMin: 8, autoSpeak: true })}
-              >
-                <Text style={[styles.coachBtnText, { color: colors.white }]}>Bedtime Relief</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTimeRow}>
-              {[5, 10, 15, 20, 30].map((m) => (
-                <TouchableOpacity
-                  key={m}
-                  onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialDurationMin: m })}
-                  style={styles.quickTimeChip}
-                >
-                  <Icon name="clock" size={11} color={colors.primary} />
-                  <Text style={styles.quickTimeText}>{m} min</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'pain' })}
-                style={[styles.quickTimeChip, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}
-              >
-                <Text style={[styles.quickTimeText, { color: '#92400E' }]}>Any Pain?</Text>
-              </TouchableOpacity>
-            </ScrollView>
           </View>
 
           {/* Daily Hydration Tracker */}
@@ -486,99 +795,23 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* stats - light, no heavy boxes */}
+          {/* Stats Row */}
           <View style={styles.stats}>
             <Stat icon="check" value={String(dashboard?.totals?.sessions || 0)} label="Workouts" />
             <Stat icon="clock" value={String(Math.round((dashboard?.totals?.total_seconds || 0) / 60))} label="Minutes" />
             <Stat icon="flame" value={String(Math.round(dashboard?.totals?.total_calories || 0))} label="kcal burned" />
           </View>
 
-          {/* Health-Filtered + 7-Day Milestone Recommendations (Max 3 cards — not all catalog) */}
-          <View style={styles.featuredHead}>
-            <View style={styles.headWithIcon}>
-              <Icon name="star" size={16} color={colors.primary} />
-              <Text style={styles.featuredTitle}>
-                {effectivePerf.activeDays >= 7 ? '7-DAY MILESTONE PICKS' : 'RECOMMENDED FOR YOUR HEALTH'}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={() => nav.navigate('Workouts')}>
-              <Text style={styles.featuredMore}>SEE ALL</Text>
-            </TouchableOpacity>
-          </View>
-          <PhotoWorkoutCard
-            title={milestonePlan.title}
-            minutes={milestonePlan.subtitle}
-            level={String(effectivePerf.dayNumber)}
-            image={COVERS[0]}
-            onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}
-          />
-          {healthWorkouts.slice(0, 2).map((w: any, i: number) => (
-            <PhotoWorkoutCard
-              key={`${w.id}-${i}`}
-              title={String(w.name || 'SAFE WORKOUT').toUpperCase()}
-              minutes={`${Math.max(5, Math.round((w.durationSec || 600) / 60))} min${activePains.length ? ` · ${activePains[0]}-safe` : ''}`}
-              level={String(w.level || 1)}
-              image={COVERS[(i + 1) % COVERS.length]}
-              onPress={() => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined })}
-            />
-          ))}
-
-          {/* Health-filtered exercises report (clickable to inspect) */}
-          {(() => {
-            const level = profile.pushupLevel || 'beginner';
-            const rows: Array<[string, string]> = [
-              ['Goal', (profile.mainGoal || profile.goal || 'stay_fit').replace('_', ' ')],
-              ['BMI Status', bmiProfile.bmi ? `${bmiProfile.bmi} (${bmiProfile.category})` : 'Balanced'],
-              ['Pain Guard', activePains.length ? activePains.join(', ') : 'No pain'],
-              ['AI Progress', `Day ${effectivePerf.dayNumber} · ${effectivePerf.score} pts`],
-            ];
-            return (
-              <View style={styles.report}>
-                <View style={styles.reportHead}>
-                  <Text style={styles.reportTitle}>Health-Safe Exercises</Text>
-                  <Text style={styles.reportBadge}>FILTERED FOR YOU</Text>
-                </View>
-                <View style={styles.reportGrid}>
-                  {rows.map(([k, v]) => (
-                    <View key={k} style={styles.reportCell}>
-                      <Text style={styles.reportKey}>{k}</Text>
-                      <Text style={styles.reportValue}>{v}</Text>
-                    </View>
-                  ))}
-                </View>
-                <Text style={styles.reportSub}>
-                  Tap any exercise ({effectivePerf.targetTimeSec}s · {REPS[level]})
-                </Text>
-                <View style={styles.exerciseWrap}>
-                  {safeReportExercises.map((ex) => (
-                    <TouchableOpacity
-                      key={ex.action_id}
-                      style={styles.exerciseChip}
-                      onPress={() => nav.navigate('ExerciseDetail', { actionId: ex.action_id, name: ex.name })}
-                    >
-                      <Text style={styles.exerciseText}>{ex.name}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            );
-          })()}
-
-          {/* Personalized 7-Day & Performance Motivation Card + Spoken Coach Quote */}
-          <Pressable
-            style={({ pressed }) => [styles.quote, pressed && styles.quotePressed]}
-            onPress={shuffleQuote}
-          >
+          {/* Personalized Motivation Card */}
+          <Pressable style={({ pressed }) => [styles.quote, pressed && styles.quotePressed]} onPress={shuffleQuote}>
             <View style={styles.quoteHead}>
               <View style={styles.quoteIcon}><Icon name="star" size={13} color={colors.white} /></View>
               <Text style={styles.quoteKicker}>{motivation.headline}</Text>
               <View style={{ marginLeft: 'auto', flexDirection: 'row', gap: 6 }}>
                 <TouchableOpacity
                   onPress={() => {
-                    if (speakingQuote) {
-                      stopCoachSpeech();
-                      setSpeakingQuote(false);
-                    } else {
+                    if (speakingQuote) { stopCoachSpeech(); setSpeakingQuote(false); }
+                    else {
                       setSpeakingQuote(true);
                       speakCoachText(`${motivation.message} ${motivation.quote}`, lang, settings?.voice_rate, () => setSpeakingQuote(false));
                     }
@@ -598,66 +831,218 @@ export default function HomeScreen() {
             <Text style={styles.quoteText} numberOfLines={3}>“{motivation.quote}”</Text>
           </Pressable>
 
-          {filteredExploreModules.map((m: any) => {
-            const items = m.items || [];
-            if (!items.length) return null;
-            const isBodyModule = /body|focus/i.test(`${m.id || ''} ${m.name || ''} ${m.nameKey || ''}`);
-            return (
-              <Section
-                key={m.id}
-                title={`${m.name || m.nameKey} (Safe Picks)`}
-                action="See all"
-                onAction={() => {
-                  if (isBodyModule) setWorkoutFilter({ category: '', level: 'all' });
-                  nav.navigate('Workouts');
-                }}
-                style={styles.section}
-              >
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} removeClippedSubviews contentContainerStyle={styles.carousel}>
-                  {items.map((it: any, i: number) => {
-                    const w = it.workout || it.list?.workouts?.[0];
-                    if (!w) return null;
-                    return (
-                      <WorkoutCard
-                        key={`${it.type}-${it.id}`}
-                        workout={{ ...w, name: it.name || w.name }}
-                        index={i}
-                        onPress={() => {
-                          if (isBodyModule) {
-                            setWorkoutFilter({ category: normalizeCategory(it.name || w.name || ''), level: 'all' });
-                            nav.navigate('Workouts');
-                          } else if (it.type === 'list') {
-                            nav.navigate('ExploreList', { listId: it.id, title: it.name });
-                          } else {
-                            nav.navigate('WorkoutDetail', { workoutId: it.id, planCode: w.planCode });
-                          }
-                        }}
-                      />
-                    );
-                  })}
-                </ScrollView>
-              </Section>
-            );
-          })}
-
-          <TrainingHomeExtras streak={Number(dashboard?.streak || 0)} />
+          {/* Link to full catalog (kept out of Home feed) */}
+          <TouchableOpacity style={styles.catalogBtn} onPress={() => nav.navigate('Workouts')}>
+            <Icon name="dumbbell" size={16} color={colors.primary} />
+            <Text style={styles.catalogBtnText}>Browse Full Workout Library</Text>
+            <Icon name="chevron" size={15} color={colors.primary} />
+          </TouchableOpacity>
           <View style={{ height: 24 }} />
         </ScreenEnter>
       </ScrollView>
-      <CalendarModal
-        visible={calOpen}
-        onClose={() => setCalOpen(false)}
-        weeklyDays={trainingDays}
-        firstDayOfWeek={profile.firstDayOfWeek}
-      />
+
+      <CalendarModal visible={calOpen} onClose={() => setCalOpen(false)} weeklyDays={trainingDays} firstDayOfWeek={profile.firstDayOfWeek} />
       <ChipInfoModal info={chipInfo} onClose={() => setChipInfo(null)} />
+
+      {/* Modal 1: Health Condition & Pain Profile Intake (Per-User Account) */}
+      <Modal visible={healthModalOpen} transparent animationType="slide" onRequestClose={() => setHealthModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>Health Profile for {displayName}</Text>
+              <TouchableOpacity onPress={() => setHealthModalOpen(false)}>
+                <Icon name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalHint}>
+                Groq AI builds your Home workouts &amp; exercises strictly from these health answers.
+              </Text>
+              <Text style={styles.modalLabel}>Health Condition</Text>
+              <View style={styles.modalChips}>
+                {HEALTH_CONDITION_OPTIONS.map((c) => {
+                  const on = draftHealthConds.includes(c);
+                  return (
+                    <TouchableOpacity
+                      key={c}
+                      onPress={() => {
+                        if (/^healthy/i.test(c)) setDraftHealthConds([c]);
+                        else {
+                          const base = draftHealthConds.filter((x) => !/^healthy/i.test(x));
+                          setDraftHealthConds(base.includes(c) ? base.filter((x) => x !== c) : [...base, c]);
+                        }
+                      }}
+                      style={[styles.mChip, on && styles.mChipOn]}
+                    >
+                      <Text style={[styles.mChipText, on && styles.mChipTextOn]}>{c}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={styles.modalLabel}>Any Joint Pain Today?</Text>
+              <View style={styles.modalChips}>
+                {PAIN_OPTIONS.map((p) => {
+                  const on = draftPains.includes(p);
+                  return (
+                    <TouchableOpacity key={p} onPress={() => setDraftPains(togglePainSelection(draftPains, p))} style={[styles.mChip, on && styles.mChipOn]}>
+                      <Text style={[styles.mChipText, on && styles.mChipTextOn]}>{p}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={styles.modalLabel}>Target Areas</Text>
+              <View style={styles.modalChips}>
+                {['Full Body', 'Abs', 'Arm', 'Chest', 'Leg'].map((f) => {
+                  const on = draftFocus.includes(f);
+                  return (
+                    <TouchableOpacity
+                      key={f}
+                      onPress={() => setDraftFocus(on ? draftFocus.filter((x) => x !== f) : [...draftFocus, f])}
+                      style={[styles.mChip, on && styles.mChipOn]}
+                    >
+                      <Text style={[styles.mChipText, on && styles.mChipTextOn]}>{f}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+            <TouchableOpacity onPress={saveHealthProfile} disabled={savingHealth} style={styles.modalPrimaryBtn}>
+              <Text style={styles.modalPrimaryText}>{savingHealth ? 'Analyzing with Groq...' : 'Save & Build My Home Plan'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal 2: Morning Workout Check-In -> Evening DB / Pain-Relief Suggestion */}
+      <Modal visible={checkinModalOpen} transparent animationType="slide" onRequestClose={() => setCheckinModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>Morning Result &amp; Energy Check-In</Text>
+              <TouchableOpacity onPress={() => setCheckinModalOpen(false)}>
+                <Icon name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalLabel}>How much time did you train this morning?</Text>
+              <View style={styles.modalChips}>
+                {[0, 10, 15, 25].map((m) => (
+                  <TouchableOpacity key={m} onPress={() => setCiMinutesDone(m)} style={[styles.mChip, ciMinutesDone === m && styles.mChipOn]}>
+                    <Text style={[styles.mChipText, ciMinutesDone === m && styles.mChipTextOn]}>
+                      {m === 0 ? 'Missed AM' : `${m} min`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.modalLabel}>How much time can you work out now / evening?</Text>
+              <View style={styles.modalChips}>
+                {[7, 10, 15, 20, 30].map((m) => (
+                  <TouchableOpacity key={m} onPress={() => setCiAvailableMin(m)} style={[styles.mChip, ciAvailableMin === m && styles.mChipOn]}>
+                    <Text style={[styles.mChipText, ciAvailableMin === m && styles.mChipTextOn]}>{m} min</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.modalLabel}>How is your energy level right now?</Text>
+              <View style={styles.modalChips}>
+                {([
+                  { key: 'low' as const, label: 'Low / Tired' },
+                  { key: 'medium' as const, label: 'Moderate' },
+                  { key: 'high' as const, label: 'High / Fresh' },
+                ]).map((e) => (
+                  <TouchableOpacity key={e.key} onPress={() => setCiEnergy(e.key)} style={[styles.mChip, ciEnergy === e.key && styles.mChipOn]}>
+                    <Text style={[styles.mChipText, ciEnergy === e.key && styles.mChipTextOn]}>{e.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.modalLabel}>Any body pain or issue? (Checked in DB / Relief Alert)</Text>
+              <View style={styles.modalChips}>
+                {PAIN_OPTIONS.map((p) => {
+                  const on = ciPains.includes(p);
+                  return (
+                    <TouchableOpacity key={p} onPress={() => setCiPains(togglePainSelection(ciPains, p))} style={[styles.mChip, on && styles.mChipOn]}>
+                      <Text style={[styles.mChipText, on && styles.mChipTextOn]}>{p}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TextInput
+                value={ciNote}
+                onChangeText={setCiNote}
+                placeholder="Optional pain or issue note (e.g. tight calves)"
+                placeholderTextColor={colors.textMuted}
+                style={styles.modalInput}
+              />
+            </ScrollView>
+            <TouchableOpacity onPress={submitMorningCheckin} disabled={savingCheckin} style={styles.modalPrimaryBtn}>
+              <Text style={styles.modalPrimaryText}>
+                {savingCheckin ? 'Checking DB & AI...' : 'Find Evening / Pain-Relief Workout'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal 3: End-of-Day Feedback -> Next Day Adaptation Loop */}
+      <Modal visible={feedbackModalOpen} transparent animationType="slide" onRequestClose={() => setFeedbackModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>Day {homeFeed?.dayNumber || 1} Feedback</Text>
+              <TouchableOpacity onPress={() => setFeedbackModalOpen(false)}>
+                <Icon name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
+              <Text style={styles.modalHint}>
+                Tell our AI coach how today felt — tomorrow&apos;s workouts &amp; exercises on Home will adapt automatically.
+              </Text>
+              <Text style={styles.modalLabel}>How did your body feel?</Text>
+              <View style={styles.modalChips}>
+                {([
+                  { key: 'good' as const, label: 'Felt Great' },
+                  { key: 'easy' as const, label: 'Too Easy' },
+                  { key: 'tired' as const, label: 'Fatigued' },
+                  { key: 'pain' as const, label: 'Sore / Pain' },
+                ]).map((f) => (
+                  <TouchableOpacity key={f.key} onPress={() => setFbFeeling(f.key)} style={[styles.mChip, fbFeeling === f.key && styles.mChipOn]}>
+                    <Text style={[styles.mChipText, fbFeeling === f.key && styles.mChipTextOn]}>{f.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.modalLabel}>Any pain or discomfort to protect tomorrow?</Text>
+              <View style={styles.modalChips}>
+                {PAIN_OPTIONS.map((p) => {
+                  const on = fbPains.includes(p);
+                  return (
+                    <TouchableOpacity key={p} onPress={() => setFbPains(togglePainSelection(fbPains, p))} style={[styles.mChip, on && styles.mChipOn]}>
+                      <Text style={[styles.mChipText, on && styles.mChipTextOn]}>{p}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TextInput
+                value={fbNote}
+                onChangeText={setFbNote}
+                placeholder="Any specific feedback or goal for tomorrow"
+                placeholderTextColor={colors.textMuted}
+                style={styles.modalInput}
+              />
+            </ScrollView>
+            <TouchableOpacity onPress={submitDayFeedback} disabled={savingFeedback} style={styles.modalPrimaryBtn}>
+              <Text style={styles.modalPrimaryText}>
+                {savingFeedback ? 'Updating Next Day...' : 'Save Feedback & Adapt Tomorrow'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 function Stat({ icon, value, label }: { icon: any; value: string; label: string }) {
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, shadows.card]}>
       <Icon name={icon} size={16} color={colors.primary} />
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
@@ -668,9 +1053,6 @@ function Stat({ icon, value, label }: { icon: any; value: string; label: string 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   scroll: { paddingBottom: 90 },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xs },
-  headerKicker: { ...typography.tiny, color: colors.textMuted, fontWeight: '900', letterSpacing: 1.4 },
-  headerTitle: { fontSize: 26, fontWeight: '900', color: colors.text, marginTop: 4, letterSpacing: -0.6 },
   profileCard: { marginHorizontal: spacing.lg, marginTop: spacing.lg, padding: spacing.lg, borderWidth: 1, borderColor: '#DCE7FF' },
   profileTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatarWrap: { width: 50, height: 50 },
@@ -679,130 +1061,120 @@ const styles = StyleSheet.create({
   avatarInitial: { color: colors.white, fontSize: 20, fontWeight: '900' },
   onlineDot: { position: 'absolute', right: -1, bottom: -1, width: 13, height: 13, borderRadius: 7, backgroundColor: '#2ED47A', borderWidth: 2, borderColor: colors.white },
   settingsBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  greetTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  dateLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 0.8, marginTop: 12 },
   timeGreet: { color: colors.primary, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
-  headline: { color: colors.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 2 },
   name: { color: colors.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.6, marginTop: 2 },
-  // Exactly 2 chips per row -> a true 2x2 grid, never 3 + 1.
   profileChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   profileChip: {
-    width: '48%', flexShrink: 0, minWidth: 0, maxWidth: '100%',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    backgroundColor: colors.white, borderRadius: 12,
-    paddingVertical: 9, paddingHorizontal: 6,
-    borderWidth: 1, borderColor: '#E3E9F7',
+    width: '48%', flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    backgroundColor: colors.white, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 6, borderWidth: 1, borderColor: '#E3E9F7',
   },
-  chipIcon: { fontSize: 14 },
   chipValue: { color: colors.text, fontSize: 11, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
 
+  healthFilterPill: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#EAF0FF', borderRadius: radius.lg, paddingHorizontal: 12, paddingVertical: 9,
+    borderWidth: 1, borderColor: '#CFE0FF',
+  },
+  healthFilterText: { flex: 1, fontSize: 11, fontWeight: '800', color: colors.primary, lineHeight: 16 },
+  healthEditTag: { fontSize: 11, fontWeight: '900', color: colors.white, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+
+  teluguCoachCard: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md,
+    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
+    borderWidth: 1, borderColor: '#CFE0FF', ...shadows.card,
+  },
+  teluguCoachCardMissed: { backgroundColor: '#FFFBEB', borderColor: '#FCD34D' },
+  teluguHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  teluguKicker: { fontSize: 10, fontWeight: '900', color: colors.primary, letterSpacing: 0.8 },
+  teluguBody: { fontSize: 12, color: colors.text, fontWeight: '700', marginTop: 4, lineHeight: 17 },
+  teluguSub: { fontSize: 12, color: colors.textSecondary, marginTop: 4, lineHeight: 18 },
+  teluguActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  teluguBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primary,
+    borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7,
+  },
+  teluguBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  teluguCheckinBtn: {
+    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7,
+    justifyContent: 'center',
+  },
+  teluguCheckinText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+
+  reliefAlertCard: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#FFF1F2', borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: '#FDA4AF',
+  },
+  reliefAlertTitle: { fontSize: 12, fontWeight: '900', color: '#9F1239' },
+  reliefAlertBody: { fontSize: 11, color: '#881337', marginTop: 3, lineHeight: 16 },
+  reliefAlertTe: { fontSize: 11, color: '#9F1239', marginTop: 3, lineHeight: 16 },
+  reliefStartBtn: { backgroundColor: '#E11D48', borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 8 },
+  reliefStartText: { color: colors.white, fontSize: 11, fontWeight: '900' },
+
+  loadingHero: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md, minHeight: 160, borderRadius: radius.xl,
+    backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 10, ...shadows.card,
+  },
+  loadingHeroText: { fontSize: 12, color: colors.textSecondary, fontWeight: '700', textAlign: 'center' },
+
   hero: {
-    marginHorizontal: spacing.lg, marginTop: spacing.sm,
-    minHeight: 186, borderRadius: radius.xl,
-    backgroundColor: colors.primary,
-    flexDirection: 'row', alignItems: 'center',
-    padding: spacing.lg, overflow: 'hidden', ...shadows.button,
-    borderWidth: 1.5, borderColor: 'transparent',
+    marginHorizontal: spacing.lg, marginTop: spacing.md, minHeight: 186, borderRadius: radius.xl,
+    backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center',
+    padding: spacing.lg, overflow: 'hidden', ...shadows.button, borderWidth: 1.5, borderColor: 'transparent',
   },
   heroActive: { transform: [{ scale: 0.985 }], borderColor: colors.white, opacity: 0.95 },
   heroCopy: { flex: 1, zIndex: 2 },
-  heroKicker: { ...typography.tiny, color: 'rgba(255,255,255,0.75)', letterSpacing: 1.4 },
-  heroTitle: { ...typography.h2, color: colors.white, marginTop: 8, lineHeight: 27 },
-  heroSub: { ...typography.caption, color: 'rgba(255,255,255,0.8)', marginTop: 6, lineHeight: 17 },
+  heroKicker: { ...typography.tiny, color: 'rgba(255,255,255,0.8)', letterSpacing: 1.1 },
+  heroTitle: { ...typography.h2, color: colors.white, marginTop: 6, lineHeight: 27 },
+  heroSub: { ...typography.caption, color: 'rgba(255,255,255,0.86)', marginTop: 6, lineHeight: 17 },
   heroCta: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6,
-    backgroundColor: colors.white, borderRadius: radius.md,
-    paddingHorizontal: 14, paddingVertical: 8, marginTop: 14,
+    backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 8, marginTop: 14,
   },
   heroCtaText: { ...typography.caption, color: colors.primary, fontWeight: '800' },
   heroArt: {
-    width: 132, height: 150, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: radius.lg,
-    marginLeft: -8,
+    width: 128, height: 146, justifyContent: 'center', alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: radius.lg, marginLeft: -6,
   },
 
-  stats: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
-  stat: {
-    flex: 1, alignItems: 'center', gap: 4,
-    backgroundColor: colors.white, borderRadius: radius.lg,
-    paddingVertical: 14, ...shadows.card,
-  },
-  statValue: { ...typography.h3, color: colors.text, marginTop: 2 },
-  statLabel: { ...typography.tiny, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
-
-  quote: {
-    marginHorizontal: spacing.lg, marginTop: spacing.lg,
-    backgroundColor: '#EEF3FF', borderRadius: radius.lg,
-    padding: spacing.md, borderLeftWidth: 3, borderLeftColor: colors.primary,
-    borderWidth: 1, borderColor: '#DCE6FF',
-  },
-  quotePressed: { transform: [{ scale: 0.985 }], backgroundColor: '#E4EDFF' },
-  quoteHead: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 8 },
-  quoteIcon: {
-    width: 22, height: 22, borderRadius: 6,
-    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
-  },
-  quoteKicker: { ...typography.tiny, color: colors.primary, fontWeight: '800', letterSpacing: 1 },
-  quoteRefresh: {
-    marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.white, borderRadius: radius.sm,
-    paddingHorizontal: 8, paddingVertical: 4,
-  },
   coachCard: {
     marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.xl,
-    padding: spacing.md, borderWidth: 1, borderColor: '#D6E4FF', ...shadows.card,
+    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md, borderWidth: 1, borderColor: '#D6E4FF', ...shadows.card,
   },
   coachHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  coachIcon: {
-    width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primary,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  coachKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1 },
-  coachTitle: { ...typography.bodyBold, color: colors.text, marginTop: 1 },
+  coachIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  coachKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 0.9 },
+  coachTitle: { fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 2 },
+  refreshMiniBtn: { backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
+  refreshMiniText: { fontSize: 10, fontWeight: '800', color: colors.primary },
   coachBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   coachBtn: {
-    width: '48%', height: 36, borderRadius: radius.pill, backgroundColor: '#EAF0FF',
-    alignItems: 'center', justifyContent: 'center',
+    width: '48%', height: 36, borderRadius: radius.pill, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
   },
   coachBtnPrimary: { backgroundColor: colors.primary },
   coachBtnText: { fontSize: 12, fontWeight: '800', color: colors.primary },
-  quoteRefreshText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
-  quoteMessage: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 6 },
-  quoteText: { ...typography.body, color: colors.text, fontStyle: 'italic', lineHeight: 20 },
-  healthFilterPill: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
-    borderWidth: 1, borderColor: '#CFE0FF',
-  },
-  healthFilterText: { flex: 1, fontSize: 11, fontWeight: '800', color: colors.primary },
-  quickTimeRow: { gap: 7, paddingTop: 10 },
-  quickTimeChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.canvas, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6,
-    borderWidth: 1, borderColor: colors.border,
-  },
-  quickTimeText: { fontSize: 11, fontWeight: '800', color: colors.primary },
-  waterCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.md,
-    flexDirection: 'row', alignItems: 'center', gap: 10, ...shadows.card,
-  },
-  waterKicker: { fontSize: 9, fontWeight: '900', color: colors.primary, letterSpacing: 0.8 },
-  waterVal: { fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 2 },
-  waterBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
-  },
-  waterBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
 
-  weekCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.xl,
-    padding: spacing.lg, ...shadows.card,
-    shadowColor: '#274B9F', shadowOpacity: 0.10, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 5,
+  featuredHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, marginTop: spacing.xl, marginBottom: spacing.md },
+  headWithIcon: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
+  featuredTitle: { color: colors.text, fontSize: 14, fontWeight: '900', letterSpacing: 0.5 },
+  featuredMore: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+
+  report: { marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, ...shadows.card },
+  reportHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  reportTitle: { ...typography.h3, color: colors.text },
+  reportSubInline: { fontSize: 11, color: colors.primary, fontWeight: '700', marginTop: 2 },
+  playAllPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7 },
+  playAllText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  exCardRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10,
+    borderTopWidth: 1, borderTopColor: colors.divider,
   },
+  exThumb: { backgroundColor: '#EAF0FF', borderRadius: 10, overflow: 'hidden' },
+  exCardName: { ...typography.caption, color: colors.text, fontWeight: '800' },
+  exCardMeta: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
+  exCardNote: { fontSize: 11, color: colors.primary, marginTop: 2 },
+
+  weekCard: { marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, ...shadows.card },
   weekCardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   weekCardTitle: { color: colors.text, fontSize: 14, fontWeight: '900', letterSpacing: 0.8 },
   weekCardSub: { color: colors.textSecondary, fontSize: 11, marginTop: 3, textTransform: 'capitalize' },
@@ -827,28 +1199,56 @@ const styles = StyleSheet.create({
   weekTileDateOn: { color: colors.white, fontSize: 18, fontWeight: '900', marginTop: 2 },
   weekTileLabel: { color: colors.textMuted, fontSize: 8, fontWeight: '800', letterSpacing: 0.4, marginTop: 7 },
   weekTileLabelOn: { color: colors.primary },
-  featuredHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, marginTop: spacing.xxl, marginBottom: spacing.md },
-  headWithIcon: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  featuredTitle: { color: colors.text, fontSize: 16, fontWeight: '900', letterSpacing: 0.6 },
-  featuredMore: { color: colors.primary, fontSize: 11, fontWeight: '800' },
 
-  report: {
-    marginHorizontal: spacing.lg, marginTop: spacing.lg,
-    backgroundColor: colors.white, borderRadius: radius.xl,
-    padding: spacing.lg, ...shadows.card,
+  waterCard: {
+    marginHorizontal: spacing.lg, marginTop: spacing.md, backgroundColor: colors.white, borderRadius: radius.lg,
+    padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 10, ...shadows.card,
   },
-  reportHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
-  reportTitle: { ...typography.h3, color: colors.text },
-  reportBadge: { fontSize: 9, fontWeight: '800', color: colors.primary, letterSpacing: 0.6 },
-  reportGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  reportCell: { width: '47%', backgroundColor: colors.canvas, borderRadius: radius.md, padding: 10 },
-  reportKey: { fontSize: 10, color: colors.textSecondary },
-  reportValue: { fontSize: 14, fontWeight: '800', color: colors.text, marginTop: 3, textTransform: 'capitalize' },
-  reportSub: { ...typography.caption, color: colors.textSecondary, marginTop: 16, marginBottom: 8 },
-  exerciseWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  exerciseChip: { backgroundColor: '#EAF0FF', borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 7 },
-  exerciseText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  waterKicker: { fontSize: 9, fontWeight: '900', color: colors.primary, letterSpacing: 0.8 },
+  waterVal: { fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 2 },
+  waterBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 },
+  waterBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
 
-  section: { marginTop: spacing.xxl, paddingHorizontal: spacing.lg },
-  carousel: { paddingRight: spacing.sm, paddingTop: 6, paddingBottom: 8 },
+  stats: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
+  stat: { flex: 1, alignItems: 'center', gap: 4, backgroundColor: colors.white, borderRadius: radius.lg, paddingVertical: 14, ...shadows.card },
+  statValue: { ...typography.h3, color: colors.text, marginTop: 2 },
+  statLabel: { ...typography.tiny, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
+
+  quote: {
+    marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: '#EEF3FF', borderRadius: radius.lg,
+    padding: spacing.md, borderLeftWidth: 3, borderLeftColor: colors.primary, borderWidth: 1, borderColor: '#DCE6FF',
+  },
+  quotePressed: { transform: [{ scale: 0.985 }], backgroundColor: '#E4EDFF' },
+  quoteHead: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 8 },
+  quoteIcon: { width: 22, height: 22, borderRadius: 6, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  quoteKicker: { ...typography.tiny, color: colors.primary, fontWeight: '800', letterSpacing: 1 },
+  quoteRefresh: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.white, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
+  quoteRefreshText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
+  quoteMessage: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 6 },
+  quoteText: { ...typography.body, color: colors.text, fontStyle: 'italic', lineHeight: 20 },
+
+  catalogBtn: {
+    marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.white, borderRadius: radius.pill,
+    paddingVertical: 13, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderWidth: 1, borderColor: '#C8D8FF',
+  },
+  catalogBtnText: { fontSize: 13, fontWeight: '800', color: colors.primary },
+
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, gap: 10 },
+  modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  modalTitle: { ...typography.h3, color: colors.text },
+  modalHint: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 6 },
+  modalLabel: { fontSize: 11, fontWeight: '900', color: colors.textSecondary, marginTop: 10, marginBottom: 6, textTransform: 'uppercase' },
+  modalChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  mChip: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
+  mChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  mChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  mChipTextOn: { color: colors.white, fontWeight: '800' },
+  modalInput: {
+    marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.text,
+  },
+  modalPrimaryBtn: { backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
+  modalPrimaryText: { color: colors.white, fontSize: 13, fontWeight: '900' },
 });

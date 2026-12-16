@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const config = require('../config');
-const { optionalAuth } = require('../middleware/auth');
+const { optionalAuth, requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -589,20 +589,28 @@ function fallbackPlan(a, exRows = []) {
 
 function buildPrompt(a, candidateNames, bmiInfo, pains, perf = null) {
   const excludes = Array.isArray(a.excludeTitles) ? a.excludeTitles.slice(0, 6) : [];
-  const slot = a.slot === 'morning' || a.slot === 'evening' ? a.slot : 'daily';
+  const slot = a.slot === 'morning' || a.slot === 'evening' || a.slot === 'midday' || a.slot === 'bedtime' ? a.slot : 'daily';
   const completedToday = Math.max(0, Number(a.completedToday || 0));
   const todayCalories = Math.max(0, Number(a.todayCalories || 0));
-  return `You are a certified personal trainer designing a safe, personalized home workout plan.
+  const healthConds = Array.isArray(a.healthConditions) ? a.healthConditions.filter((c) => c && !/^(none|healthy)/i.test(c)) : [];
+  const userName = String(a.userName || '').trim();
+  const energyNote = a.energyLevel ? `Current energy level: ${a.energyLevel}.` : '';
+  const feedbackNote = a.issueNote ? `Recent feedback/issue: "${String(a.issueNote).slice(0, 180)}".` : '';
+  return `You are a certified personal trainer designing a safe, personalized home workout plan${userName ? ` exclusively for ${userName}` : ''}.
 
 USER PROFILE:
-- Time slot: ${slot} (${slot === 'morning' ? 'energizing morning activation' : slot === 'evening' ? (completedToday > 0 ? 'evening recovery/stretch after daytime workout' : 'evening catch-up session') : 'general daily session'})
+- User Name: ${userName || 'Member'}
+- Time slot: ${slot} (${slot === 'morning' ? 'energizing morning activation' : slot === 'midday' ? 'quick desk posture reset' : slot === 'bedtime' ? 'gentle bedtime stretch & relaxation' : slot === 'evening' ? (completedToday > 0 ? 'evening recovery/stretch after daytime workout' : 'evening catch-up session') : 'general daily session'})
 - Goal: ${a.goal || 'keep_fit'}
 - Level: ${a.pushupLevel || a.level || 'beginner'}
+- Health Conditions (CRITICAL — respect medical/stamina safety): ${healthConds.length ? healthConds.join(', ') : 'General healthy'}
 - Day-by-Day Performance: ${perf ? `Day ${perf.dayNumber} · ${perf.score} Score · ${perf.trend} (${perf.timeBonusSec >= 0 ? `+${perf.timeBonusSec}` : perf.timeBonusSec}s/move, sets=${perf.targetSets})` : 'Day 1 Baseline'}
 - Focus areas: ${(a.focusAreas || ['Full Body']).join(', ')}
 - Pain / discomfort areas (MUST avoid aggravating moves): ${pains.length ? pains.map((p) => p.label).join(', ') : 'None (pain-free)'}
+- Pain severity: ${a.painSeverity || 'mild'}
 - Body Weight / BMI: ${bmiInfo.weightKg > 0 ? `${bmiInfo.weightKg} kg, ` : ''}${bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory}) -> ${bmiInfo.goalBias}` : 'Not provided'}
 - Completed workouts today: ${completedToday} (${Math.round(todayCalories)} kcal)
+- ${energyNote} ${feedbackNote}
 - Variation number (pick fresh exercise variety if > 0): ${Number(a.variation || 0)}
 - Titles to avoid repeating: ${excludes.length ? excludes.join('; ') : 'None'}
 - Target duration minutes: ${Number(a.durationMin || 15)}
@@ -650,6 +658,17 @@ async function loadUserSnapshot(req, body = {}) {
     heightCm: body.heightCm ?? null,
     goal: body.goal || 'keep_fit',
     level: body.pushupLevel || body.level || 'beginner',
+    pushupLevel: body.pushupLevel || body.level || 'beginner',
+    focusAreas: Array.isArray(body.focusAreas) ? body.focusAreas : null,
+    concerns: Array.isArray(body.concerns) ? body.concerns : null,
+    healthConditions: Array.isArray(body.healthConditions) ? body.healthConditions : null,
+    weeklyDays: body.weeklyDays || null,
+    firstDayOfWeek: body.firstDayOfWeek || null,
+    userName: req.user?.display_name || body.userName || '',
+    preferredVoiceLang: body.preferredVoiceLang || 'te',
+    morningTime: '07:30',
+    eveningTime: '18:30',
+    tzOffsetMin: Number.isFinite(Number(body.tzOffsetMin)) ? Number(body.tzOffsetMin) : -330,
     completedToday: Number(body.completedToday || 0),
     todayCalories: Number(body.todayCalories || 0),
     weightTrendKg: Number(body.weightTrendKg || 0),
@@ -662,7 +681,14 @@ async function loadUserSnapshot(req, body = {}) {
       ? String(body.localDate)
       : new Date().toISOString().slice(0, 10);
     const [settings, healthRows, todayRow, recentDays] = await Promise.all([
-      db.one('SELECT weight_kg, height_cm, goal_type, difficulty, language FROM user_settings WHERE user_id = ?', [req.user.id]),
+      db.one(
+        `SELECT weight_kg, height_cm, goal_type, difficulty, language,
+                focus_areas_json, concerns_json, health_conditions_json,
+                main_goal, pushup_level, weekly_days, first_day_of_week,
+                preferred_voice_lang, morning_time, evening_time, tz_offset_min
+         FROM user_settings WHERE user_id = ?`,
+        [req.user.id]
+      ),
       db.query('SELECT weight_kg FROM health_records WHERE user_id = ? AND weight_kg IS NOT NULL ORDER BY record_date DESC LIMIT 2', [req.user.id]),
       db.one(
         `SELECT COUNT(*) AS sessions_done, COALESCE(SUM(total_calories), 0) AS calories_done
@@ -683,14 +709,57 @@ async function loadUserSnapshot(req, body = {}) {
         [req.user.id]
       ),
     ]);
+    const parseArr = (raw) => {
+      if (Array.isArray(raw)) return raw;
+      if (!raw || typeof raw !== 'string') return [];
+      try { const p = JSON.parse(raw); return Array.isArray(p) ? p : []; } catch { return []; }
+    };
     if (!out.weightKg && healthRows[0]?.weight_kg) out.weightKg = Number(healthRows[0].weight_kg);
     if (!out.weightKg && settings?.weight_kg) out.weightKg = Number(settings.weight_kg);
     if (!out.heightCm && settings?.height_cm) out.heightCm = Number(settings.height_cm);
     if (healthRows.length >= 2) {
       out.weightTrendKg = Math.round((Number(healthRows[0].weight_kg) - Number(healthRows[1].weight_kg)) * 10) / 10;
     }
-    if (!body.goal && settings?.goal_type) out.goal = settings.goal_type;
+    if (!body.goal && (settings?.main_goal || settings?.goal_type)) out.goal = settings.main_goal || settings.goal_type;
     if (!body.lang && settings?.language) out.lang = settings.language;
+    if (settings?.preferred_voice_lang) out.preferredVoiceLang = settings.preferred_voice_lang;
+    if (settings?.morning_time) out.morningTime = settings.morning_time;
+    if (settings?.evening_time) out.eveningTime = settings.evening_time;
+    if (settings?.tz_offset_min !== null && settings?.tz_offset_min !== undefined) out.tzOffsetMin = Number(settings.tz_offset_min);
+    if (!out.focusAreas?.length) {
+      const dbFocus = parseArr(settings?.focus_areas_json);
+      if (dbFocus.length) out.focusAreas = dbFocus;
+    }
+    if (!out.concerns?.length) {
+      const dbConcerns = parseArr(settings?.concerns_json);
+      if (dbConcerns.length) out.concerns = dbConcerns;
+    }
+    if (!out.healthConditions?.length) {
+      const dbHealth = parseArr(settings?.health_conditions_json);
+      if (dbHealth.length) out.healthConditions = dbHealth;
+    }
+    if (!body.pushupLevel && settings?.pushup_level) {
+      out.pushupLevel = settings.pushup_level;
+      out.level = settings.pushup_level;
+    }
+    if (!out.weeklyDays && settings?.weekly_days) out.weeklyDays = Number(settings.weekly_days);
+    if (!out.firstDayOfWeek && settings?.first_day_of_week) out.firstDayOfWeek = settings.first_day_of_week;
+    // Also detect yesterday's feedback issue to adjust today's recovery safely
+    const lastFeedback = await db.one(
+      'SELECT day_feedback_json FROM user_daily_ai_plans WHERE user_id = ? AND plan_date < ? AND day_feedback_json IS NOT NULL ORDER BY plan_date DESC LIMIT 1',
+      [req.user.id, todayDate]
+    ).catch(() => null);
+    if (lastFeedback?.day_feedback_json) {
+      try {
+        const fb = typeof lastFeedback.day_feedback_json === 'string'
+          ? JSON.parse(lastFeedback.day_feedback_json) : lastFeedback.day_feedback_json;
+        if (Array.isArray(fb?.pains) && fb.pains.length) {
+          out.concerns = Array.from(new Set([...(out.concerns || []), ...fb.pains]));
+        }
+        if (fb?.issueNote) out.issueNote = fb.issueNote;
+        if (fb?.feeling === 'hard' || fb?.feeling === 'pain') out.effort = out.effort || 'hard';
+      } catch { /* ignore */ }
+    }
     if (todayRow) {
       out.completedToday = Math.max(out.completedToday, Number(todayRow.sessions_done || 0));
       out.todayCalories = Math.max(out.todayCalories, Number(todayRow.calories_done || 0));
@@ -733,7 +802,18 @@ async function generateSlotPlan(answers, exRows) {
   if (!apiKey) return base;
 
   try {
-    const pains = canonicalPain(answers.concerns || answers.painAreas || []);
+  const effectiveHealthPains = [...canonicalPain(answers.concerns || answers.painAreas || [])];
+    for (const hc of (answers.healthConditions || [])) {
+      const s = String(hc || '');
+      if (/bp|heart|asthma|breath|fatigue|diabet/i.test(s)) {
+        effectiveHealthPains.push({ label: s, key: 'ankle' }); // treat cardiovascular/stamina cautions as low-impact
+      } else if (/back|spine|posture/i.test(s)) {
+        effectiveHealthPains.push({ label: s, key: 'lower_back' });
+      } else if (/injury|knee/i.test(s)) {
+        effectiveHealthPains.push({ label: s, key: 'knee' });
+      }
+    }
+    const pains = effectiveHealthPains;
     const bmiInfo = computeBmiInfo(answers);
     const levelNum = String(answers.pushupLevel || answers.level || 'beginner') === 'advanced'
       ? 3
@@ -868,6 +948,520 @@ router.all('/performance', optionalAuth, async (req, res) => {
     bmiCategory: bmiInfo.bmiCategory,
     performance: perf,
   });
+});
+
+function getClientLocalClock(tzOffsetMin = -330, clientLocalDate = null, clientLocalHour = null) {
+  const tz = Number.isFinite(Number(tzOffsetMin)) ? Number(tzOffsetMin) : -330;
+  const now = new Date(Date.now() - tz * 60_000);
+  const localDate = /^\d{4}-\d{2}-\d{2}$/.test(String(clientLocalDate || ''))
+    ? String(clientLocalDate)
+    : now.toISOString().slice(0, 10);
+  const localHour = clientLocalHour !== null && clientLocalHour !== undefined && Number.isFinite(Number(clientLocalHour))
+    ? Number(clientLocalHour)
+    : now.getUTCHours();
+  return { localDate, localHour };
+}
+
+function parseJsonSafe(raw, fallback = null) {
+  if (raw === null || raw === undefined) return fallback;
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+
+function buildFriendlyTeluguReminder({ userName, missedSlot, pains = [], morningDone, eveningDone, dayNumber = 1 }) {
+  const name = String(userName || '').trim() || 'మిత్రమా';
+  const painNoteTe = pains.length
+    ? `మీ ${pains.map((p) => p.label).join(', ')} నొప్పికి ఇబ్బంది కలగని సులభమైన వ్యాయామాలు సిద్ధంగా ఉన్నాయి.`
+    : 'మీ ఆరోగ్య పరిస్థితికి తగిన వ్యాయామాలు సిద్ధంగా ఉన్నాయి.';
+  if (missedSlot === 'evening') {
+    const en = morningDone
+      ? `Hey ${userName || 'there'}! You rocked your morning workout, and your quick evening recovery session is waiting. ${pains.length ? `Let's ease your ${pains.map((p) => p.label).join(', ')} safely.` : 'Do a light evening stretch before rest!'}`
+      : `Hey ${userName || 'there'}! You missed today's workout window. Even a gentle 10-minute session will keep your Day ${dayNumber} streak alive!`;
+    const te = morningDone
+      ? `హలో ${name} గారు! ఈరోజు ఉదయం మీరు వర్కౌట్ పూర్తి చేశారు, చాలా బాగుంది. కానీ సాయంత్రం వర్కౌట్ ఇంకా మిస్ అయ్యారు. ${painNoteTe} ఇప్పుడే చిన్న సెషన్ చేయండి!`
+      : `నమస్తే ${name} గారు! ఈరోజు మీరు ఉదయం మరియు సాయంత్రం వర్కౌట్ మిస్ అయ్యారు. పర్వాలేదు! ${painNoteTe} రోజు ${dayNumber} కంటిన్యూ చేయడానికి చిన్న 10 నిమిషాల వర్కౌట్ ప్రారంభించండి.`;
+    return { en, te };
+  }
+  if (missedSlot === 'morning') {
+    const en = `Good afternoon ${userName || 'friend'}! You missed your morning workout today — no worries, we moved your Day ${dayNumber} routine to a quick afternoon/evening session.`;
+    const te = `నమస్తే ${name} గారు! ఈరోజు ఉదయం మీరు వర్కౌట్ మిస్ అయ్యారు. పర్వాలేదు! ${painNoteTe} మీ రోజు ${dayNumber} శక్తిని కొనసాగించడానికి సాయంత్రం ప్లాన్ సిద్ధం చేశాము.`;
+    return { en, te };
+  }
+  const en = `Welcome back ${userName || 'friend'}! Your Day ${dayNumber} AI coach tailored workouts to your health profile${pains.length ? ` and ${pains[0].label} care` : ''}.`;
+  const te = `స్వాగతం ${name} గారు! మీ ఆరోగ్య స్థితికి తగ్గట్టుగా రోజు ${dayNumber} AI వర్కౌట్ సిద్ధంగా ఉంది. ${painNoteTe}`;
+  return { en, te };
+}
+
+/** Search MySQL workout_plans + workout_plan_items for a safe DB workout matching user evening availability & pains. */
+async function findMatchingDbEveningPlan({ availableMin = 15, energyLevel = 'medium', pains = [], healthConditions = [] }) {
+  try {
+    const maxSec = Math.max(420, availableMin * 60 + 240);
+    const maxLevel = energyLevel === 'low' ? 1 : energyLevel === 'high' ? 3 : 2;
+    const plans = await db.query(
+      `SELECT id, code, name, description, category, level, duration_sec, total_exercises
+       FROM workout_plans
+       WHERE level <= ? AND (duration_sec = 0 OR duration_sec <= ?)
+       ORDER BY (CASE WHEN category = 'stretch' THEN 0 ELSE 1 END), ABS(duration_sec - ?) ASC, level ASC
+       LIMIT 18`,
+      [maxLevel, maxSec, availableMin * 60]
+    );
+    const avoidPatterns = [
+      ...pains.map((p) => PAIN_AVOID[p.key]).filter(Boolean),
+      ...(energyLevel === 'low' || healthConditions.some((c) => /bp|heart|asthma|fatigue/i.test(c))
+        ? [/jump|burpee|hop|high knee|sprint/i]
+        : []),
+    ];
+
+    for (const p of plans) {
+      const items = await db.query(
+        `SELECT i.id, i.sequence, i.action_id, i.time_sec, i.rest_sec, i.rounds,
+                e.id AS exercise_id, e.name, e.slug, e.unit, e.image_path, e.lottie_path, e.audio_url,
+                e.primary_muscle, e.calories_per_unit
+         FROM workout_plan_items i
+         LEFT JOIN exercises e ON e.id = i.exercise_id
+         WHERE i.plan_id = ?
+         ORDER BY i.day_id, i.sequence
+         LIMIT 12`,
+        [p.id]
+      );
+      if (!items.length) continue;
+      const unsafe = items.some((it) => avoidPatterns.some((rx) => rx.test(`${it.name || ''} ${it.slug || ''}`)));
+      if (!unsafe) {
+        return {
+          planId: Number(p.id),
+          planCode: p.code,
+          title: String(p.name || 'Database Match').toUpperCase(),
+          subtitle: `Matched from workout database · ${Math.max(5, Math.round((p.duration_sec || availableMin * 60) / 60))} min`,
+          summary: p.description || 'Selected from your database as a safe workout matching today’s energy and joints.',
+          slot: 'evening',
+          source: 'database_match',
+          exercises: items.map((it, idx) => ({
+            id: Number(it.exercise_id || it.id),
+            exercise_id: it.exercise_id ? Number(it.exercise_id) : null,
+            action_id: Number(it.action_id ?? 15),
+            sequence: idx + 1,
+            slug: it.slug || `db-${idx + 1}`,
+            name: it.name || `Exercise ${idx + 1}`,
+            unit: it.unit || 's',
+            time_sec: Number(it.time_sec || 30),
+            rest_sec: Number(it.rest_sec || 15),
+            rounds: Number(it.rounds || 1),
+            lottie_path: it.lottie_path || null,
+            audio_url: it.audio_url || null,
+            note: 'Safe match from your workout database.',
+          })),
+        };
+      }
+    }
+  } catch { /* fall back to Groq pain-relief generator */ }
+  return null;
+}
+
+async function generateHomeFeedForUser(snap, exRows, options = {}) {
+  const baseFocus = snap.focusAreas?.length ? snap.focusAreas : ['Full Body'];
+  const effectiveConcerns = Array.from(new Set([
+    ...(snap.concerns || []),
+    ...(options.extraPains || []),
+  ]));
+  const morningInputs = {
+    ...snap,
+    concerns: effectiveConcerns,
+    slot: options.activeSlot || 'morning',
+    durationMin: options.durationMin || (snap.pushupLevel === 'advanced' ? 18 : snap.pushupLevel === 'intermediate' ? 15 : 12),
+    variation: options.variation || 0,
+    lockFocus: true,
+  };
+  const recoveryFocus = effectiveConcerns.some((c) => !/^(no pain|none)$/i.test(c))
+    ? ['Stretch']
+    : ['Abs', 'Stretch'];
+  const morningPlan = options.morningOverride || await generateSlotPlan(morningInputs, exRows);
+  const morningExNames = (morningPlan.exercises || []).map((e) => e.name);
+  const eveningPlan = options.eveningOverride || await generateSlotPlan({
+    ...snap,
+    concerns: effectiveConcerns,
+    focusAreas: recoveryFocus,
+    slot: 'evening',
+    durationMin: Math.min(15, morningInputs.durationMin),
+    excludeExerciseNames: morningExNames,
+    excludeTitles: [morningPlan.title],
+    completedToday: 1,
+    painSeverity: options.painSeverity || (effectiveConcerns.some((c) => !/^(no pain|none)$/i.test(c)) ? 'moderate' : 'mild'),
+    energyLevel: options.energyLevel,
+    issueNote: options.issueNote || snap.issueNote,
+  }, exRows);
+
+  const bmiInfo = computeBmiInfo(snap);
+  const healthLabel = (snap.healthConditions || []).filter((c) => c && !/^(none|healthy)/i.test(c)).join(', ');
+  const painLabel = canonicalPain(effectiveConcerns).map((p) => p.label).join(', ');
+  const userName = snap.userName || 'Member';
+  const heroPlan = options.preferEvening ? eveningPlan : morningPlan;
+
+  return {
+    generatedForUser: userName,
+    dayNumber: Number(heroPlan?.performance?.dayNumber || options.dayNumber || 1),
+    healthSummary: [
+      bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi} (${bmiInfo.category})` : null,
+      healthLabel || null,
+      painLabel ? `Protecting: ${painLabel}` : null,
+    ].filter(Boolean).join(' · ') || 'Personalized by Groq AI',
+    heroPlan,
+    dailyCards: [
+      {
+        key: 'morning',
+        badge: 'MORNING AI PICK',
+        source: morningPlan.generatedBy || 'groq',
+        title: morningPlan.title,
+        subtitle: morningPlan.summary,
+        plan: morningPlan,
+      },
+      {
+        key: 'evening',
+        badge: eveningPlan.source === 'database_match' ? 'DB MATCHED EVENING' : 'EVENING ADAPTED PICK',
+        source: eveningPlan.source || eveningPlan.generatedBy || 'groq',
+        title: eveningPlan.title,
+        subtitle: eveningPlan.summary,
+        plan: eveningPlan,
+      },
+    ],
+    personalizedExercises: (heroPlan.exercises || []).slice(0, 6).map((ex) => ({
+      ...ex,
+      healthReason: ex.note || `Selected by AI for ${userName}'s profile`,
+    })),
+    morningPlan,
+    eveningPlan,
+  };
+}
+
+/** Personalized per-user Home feed (never shared prebuilt catalog). */
+router.all('/home-plan', optionalAuth, async (req, res, next) => {
+  try {
+    const body = req.method === 'GET' ? (req.query || {}) : (req.body || {});
+    const forceRefresh = body.refresh === '1' || body.refresh === true || body.refresh === 'true';
+    const snap = await loadUserSnapshot(req, body);
+    const { localDate, localHour } = getClientLocalClock(snap.tzOffsetMin, body.localDate, body.localHour);
+
+    let row = null;
+    if (req.user?.id && !req.user.is_admin) {
+      row = await db.one(
+        'SELECT * FROM user_daily_ai_plans WHERE user_id = ? AND plan_date = ?',
+        [req.user.id, localDate]
+      ).catch(() => null);
+    }
+
+    if (!forceRefresh && row?.home_feed_json) {
+      const cached = parseJsonSafe(row.home_feed_json);
+      if (cached?.heroPlan) {
+        return res.json({
+          userId: req.user?.id || null,
+          userName: snap.userName || 'Member',
+          planDate: localDate,
+          dayNumber: Number(row.day_number || cached.dayNumber || 1),
+          morningDone: !!row.morning_done,
+          eveningDone: !!row.evening_done,
+          reliefAlert: parseJsonSafe(row.relief_alert_json),
+          checkin: parseJsonSafe(row.morning_checkin_json),
+          dayFeedback: parseJsonSafe(row.day_feedback_json),
+          ...cached,
+        });
+      }
+    }
+
+    // Determine progressive dayNumber across prior active days
+    let prevDaysCount = 0;
+    if (req.user?.id && !req.user.is_admin) {
+      const cntRow = await db.one(
+        'SELECT COUNT(*) AS n FROM user_daily_ai_plans WHERE user_id = ? AND plan_date < ? AND (morning_done = 1 OR evening_done = 1)',
+        [req.user.id, localDate]
+      ).catch(() => null);
+      prevDaysCount = Number(cntRow?.n || 0);
+    }
+    const dayNumber = Math.max(1, prevDaysCount + 1, Number(snap.performanceInput?.dayNumber || 1));
+
+    const exRows = await loadDbExercises();
+    const feed = await generateHomeFeedForUser(snap, exRows, {
+      activeSlot: localHour >= 15 ? 'evening' : 'morning',
+      preferEvening: !!row?.morning_done && !row?.evening_done,
+      dayNumber,
+    });
+
+    if (req.user?.id && !req.user.is_admin) {
+      await db.query(
+        `INSERT INTO user_daily_ai_plans (user_id, plan_date, day_number, home_feed_json, morning_json, evening_json)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           day_number = VALUES(day_number),
+           home_feed_json = VALUES(home_feed_json),
+           morning_json = COALESCE(morning_json, VALUES(morning_json)),
+           evening_json = COALESCE(evening_json, VALUES(evening_json))`,
+        [
+          req.user.id,
+          localDate,
+          dayNumber,
+          JSON.stringify(feed),
+          JSON.stringify(feed.morningPlan),
+          JSON.stringify(feed.eveningPlan),
+        ]
+      ).catch(() => {});
+    }
+
+    return res.json({
+      userId: req.user?.id || null,
+      userName: snap.userName || 'Member',
+      planDate: localDate,
+      dayNumber,
+      morningDone: !!row?.morning_done,
+      eveningDone: !!row?.evening_done,
+      reliefAlert: parseJsonSafe(row?.relief_alert_json),
+      checkin: parseJsonSafe(row?.morning_checkin_json),
+      dayFeedback: parseJsonSafe(row?.day_feedback_json),
+      ...feed,
+    });
+  } catch (e) { next(e); }
+});
+
+/** Check daily morning/evening completion, missed alerts, Telugu greetings & pending feedback prompts. */
+router.get('/coach-state', requireAuth, async (req, res, next) => {
+  try {
+    const snap = await loadUserSnapshot(req, req.query || {});
+    const { localDate, localHour } = getClientLocalClock(
+      req.query?.tzOffsetMin ?? snap.tzOffsetMin,
+      req.query?.localDate,
+      req.query?.localHour
+    );
+
+    const [settingsRow, todayRow] = await Promise.all([
+      db.one('SELECT focus_areas_json, health_conditions_json, concerns_json FROM user_settings WHERE user_id = ?', [req.user.id]),
+      db.one('SELECT * FROM user_daily_ai_plans WHERE user_id = ? AND plan_date = ?', [req.user.id, localDate]),
+    ]);
+
+    const hasFocus = parseJsonSafe(settingsRow?.focus_areas_json, []).length > 0;
+    const hasHealth = parseJsonSafe(settingsRow?.health_conditions_json, []).length > 0
+      || parseJsonSafe(settingsRow?.concerns_json, []).length > 0;
+    const needsHealthOnboarding = !hasFocus || !hasHealth;
+
+    const morningDone = !!todayRow?.morning_done || (snap.completedToday > 0 && localHour < 14);
+    const eveningDone = !!todayRow?.evening_done || (snap.completedToday >= 2);
+    const checkinDone = !!todayRow?.morning_checkin_json;
+    const feedbackDone = !!todayRow?.day_feedback_json;
+    const reliefAlert = parseJsonSafe(todayRow?.relief_alert_json);
+
+    const morningHour = Number(String(snap.morningTime || '07:30').split(':')[0]) || 7;
+    const eveningHour = Number(String(snap.eveningTime || '18:30').split(':')[0]) || 18;
+    let missedSlot = null;
+    if (localHour >= eveningHour + 1 && !eveningDone) {
+      missedSlot = 'evening';
+    } else if (localHour >= Math.max(11, morningHour + 3) && localHour < eveningHour && !morningDone) {
+      missedSlot = 'morning';
+    }
+
+    const needsMorningCheckin = !needsHealthOnboarding && !eveningDone && !checkinDone && (morningDone || localHour >= 11);
+    const needsDayFeedback = !needsHealthOnboarding && (morningDone || eveningDone || snap.completedToday > 0) && !feedbackDone && (eveningDone || localHour >= 20);
+    const dayNumber = Number(todayRow?.day_number || snap.performanceInput?.dayNumber || 1);
+    const pains = canonicalPain(snap.concerns || []);
+    const { en, te } = buildFriendlyTeluguReminder({
+      userName: snap.userName || req.user.display_name,
+      missedSlot,
+      pains,
+      morningDone,
+      eveningDone,
+      dayNumber,
+    });
+
+    return res.json({
+      userName: snap.userName || req.user.display_name,
+      planDate: localDate,
+      dayNumber,
+      needsHealthOnboarding,
+      morningDone,
+      eveningDone,
+      checkinDone,
+      feedbackDone,
+      missedSlot,
+      needsMorningCheckin,
+      needsDayFeedback,
+      reliefAlert,
+      friendlyMessageEn: en,
+      friendlyMessageTe: te,
+      preferredVoiceLang: snap.preferredVoiceLang || 'te',
+      morningTime: snap.morningTime || '07:30',
+      eveningTime: snap.eveningTime || '18:30',
+    });
+  } catch (e) { next(e); }
+});
+
+/** After morning workout or on app open: capture time, energy consumed & pains -> DB match OR Groq pain-relief alert. */
+router.post('/morning-checkin', requireAuth, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const snap = await loadUserSnapshot(req, b);
+    const { localDate } = getClientLocalClock(b.tzOffsetMin ?? snap.tzOffsetMin, b.localDate);
+    const minutesDone = Math.max(0, Number(b.minutesDone || 0));
+    const availableTimeMin = Math.max(5, Math.min(45, Number(b.availableTimeMin || 15)));
+    const energyLevel = ['low', 'medium', 'high'].includes(String(b.energyLevel || '').toLowerCase())
+      ? String(b.energyLevel).toLowerCase()
+      : 'medium';
+    const reportedPains = canonicalPain([...(snap.concerns || []), ...(Array.isArray(b.pains) ? b.pains : [])]);
+    const hasActivePain = canonicalPain(Array.isArray(b.pains) ? b.pains : []).length > 0 || !!String(b.issueNote || '').trim();
+    const issueNote = String(b.issueNote || '').trim().slice(0, 300);
+
+    const exRows = await loadDbExercises();
+    let dbMatch = null;
+    if (!hasActivePain) {
+      dbMatch = await findMatchingDbEveningPlan({
+        availableMin: availableTimeMin,
+        energyLevel,
+        pains: reportedPains,
+        healthConditions: snap.healthConditions || [],
+      });
+    }
+
+    const painSeverity = hasActivePain || energyLevel === 'low' ? 'moderate' : 'mild';
+    const mergedPainList = Array.from(new Set([...(snap.concerns || []), ...(Array.isArray(b.pains) ? b.pains : [])]));
+    const eveningPlan = dbMatch || await generateSlotPlan({
+      ...snap,
+      concerns: mergedPainList,
+      focusAreas: hasActivePain ? ['Stretch'] : (energyLevel === 'low' ? ['Stretch', 'Abs'] : snap.focusAreas || ['Full Body']),
+      slot: 'evening',
+      durationMin: availableTimeMin,
+      painSeverity,
+      energyLevel,
+      issueNote,
+      completedToday: Math.max(1, snap.completedToday),
+    }, exRows);
+
+    const userName = snap.userName || req.user.display_name || 'Friend';
+    const painLabels = canonicalPain(b.pains || []).map((p) => p.label).join(' & ') || (issueNote ? issueNote : 'body discomfort');
+    const reliefAlert = hasActivePain || !dbMatch
+      ? {
+        showAlert: true,
+        source: dbMatch ? 'database_match' : 'ai_pain_relief',
+        title: hasActivePain ? `Pain-Relief Suggestion for ${userName}` : `Evening Workout Ready (${availableTimeMin} min)`,
+        message: hasActivePain
+          ? `We checked your body status (${painLabels}). Suggestion: Do this gentle workout for relief of your body pains — "${eveningPlan.title}".`
+          : `No prebuilt DB match fit all your constraints, so Groq AI created "${eveningPlan.title}" for your ${energyLevel} energy (${availableTimeMin} min).`,
+        messageTe: hasActivePain
+          ? `${userName} గారు! మీకు ${painLabels} నొప్పి ఉన్నందున, ఈ సులభమైన వర్కౌట్ చేయమని సూచిస్తున్నాము: "${eveningPlan.title}".`
+          : `${userName} గారు! మీ శక్తికి (${energyLevel}) తగిన ${availableTimeMin} నిమిషాల సాయంత్రం AI వర్కౌట్ "${eveningPlan.title}" సిద్ధంగా ఉంది.`,
+      }
+      : {
+        showAlert: false,
+        source: 'database_match',
+        title: `Matched DB Workout: ${eveningPlan.title}`,
+        message: `Found a safe workout in our database matching your ${availableTimeMin}-min evening slot and ${energyLevel} energy!`,
+        messageTe: `${userName} గారు! డేటాబేస్ నుండి మీకు సరిపోయే సేఫ్ సాయంత్రం వర్కౌట్ "${eveningPlan.title}" జోడించాము.`,
+      };
+
+    const existingRow = await db.one('SELECT * FROM user_daily_ai_plans WHERE user_id = ? AND plan_date = ?', [req.user.id, localDate]).catch(() => null);
+    const feed = await generateHomeFeedForUser(snap, exRows, {
+      extraPains: Array.isArray(b.pains) ? b.pains : [],
+      eveningOverride: eveningPlan,
+      preferEvening: true,
+      painSeverity,
+      energyLevel,
+      issueNote,
+      dayNumber: Number(existingRow?.day_number || 1),
+    });
+
+    const checkinObj = { minutesDone, availableTimeMin, energyLevel, pains: b.pains || [], issueNote, checkedAt: new Date().toISOString() };
+    await db.query(
+      `INSERT INTO user_daily_ai_plans
+         (user_id, plan_date, morning_done, evening_json, home_feed_json, morning_checkin_json, relief_alert_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         morning_done = GREATEST(morning_done, VALUES(morning_done)),
+         evening_json = VALUES(evening_json),
+         home_feed_json = VALUES(home_feed_json),
+         morning_checkin_json = VALUES(morning_checkin_json),
+         relief_alert_json = VALUES(relief_alert_json)`,
+      [
+        req.user.id,
+        localDate,
+        minutesDone > 0 || b.morningCompleted ? 1 : 0,
+        JSON.stringify(eveningPlan),
+        JSON.stringify(feed),
+        JSON.stringify(checkinObj),
+        JSON.stringify(reliefAlert),
+      ]
+    );
+
+    return res.json({
+      ok: true,
+      source: eveningPlan.source || (dbMatch ? 'database_match' : 'ai_pain_relief'),
+      reliefAlert,
+      eveningPlan,
+      homeFeed: feed,
+    });
+  } catch (e) { next(e); }
+});
+
+/** Day N complete -> record feedback & pre-adapt tomorrow's Home recommendations cleanly. */
+router.post('/day-feedback', requireAuth, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const snap = await loadUserSnapshot(req, b);
+    const { localDate } = getClientLocalClock(b.tzOffsetMin ?? snap.tzOffsetMin, b.localDate);
+    const feedback = {
+      feeling: b.feeling || 'good', // 'good' | 'tired' | 'pain' | 'easy'
+      pains: Array.isArray(b.pains) ? b.pains : [],
+      issueNote: String(b.issueNote || '').trim().slice(0, 300),
+      submittedAt: new Date().toISOString(),
+    };
+
+    const existing = await db.one('SELECT day_number FROM user_daily_ai_plans WHERE user_id = ? AND plan_date = ?', [req.user.id, localDate]).catch(() => null);
+    const dayNum = Number(existing?.day_number || 1);
+
+    await db.query(
+      `INSERT INTO user_daily_ai_plans (user_id, plan_date, day_number, day_feedback_json)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE day_feedback_json = VALUES(day_feedback_json)`,
+      [req.user.id, localDate, dayNum, JSON.stringify(feedback)]
+    );
+
+    // Pre-build Day N+1 Home preview adapted to today's feedback
+    const nextDt = new Date(`${localDate}T00:00:00Z`);
+    nextDt.setUTCDate(nextDt.getUTCDate() + 1);
+    const nextDate = nextDt.toISOString().slice(0, 10);
+    const exRows = await loadDbExercises();
+    const nextFeed = await generateHomeFeedForUser(
+      { ...snap, effort: feedback.feeling === 'pain' || feedback.feeling === 'tired' ? 'hard' : feedback.feeling === 'easy' ? 'easy' : 'just_right' },
+      exRows,
+      {
+        extraPains: feedback.pains,
+        issueNote: feedback.issueNote,
+        dayNumber: dayNum + 1,
+        painSeverity: feedback.feeling === 'pain' ? 'moderate' : 'mild',
+        variation: dayNum,
+      }
+    );
+
+    await db.query(
+      `INSERT INTO user_daily_ai_plans (user_id, plan_date, day_number, home_feed_json, morning_json, evening_json)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         day_number = VALUES(day_number),
+         home_feed_json = VALUES(home_feed_json),
+         morning_json = VALUES(morning_json),
+         evening_json = VALUES(evening_json)`,
+      [
+        req.user.id,
+        nextDate,
+        dayNum + 1,
+        JSON.stringify(nextFeed),
+        JSON.stringify(nextFeed.morningPlan),
+        JSON.stringify(nextFeed.eveningPlan),
+      ]
+    ).catch(() => {});
+
+    return res.json({
+      ok: true,
+      nextDayNumber: dayNum + 1,
+      nextDate,
+      nextDayPreview: nextFeed,
+      message: feedback.pains.length || feedback.issueNote
+        ? `Thanks! Day ${dayNum + 1} on your Home page has been adjusted gently to ease ${feedback.pains.join(', ') || feedback.issueNote}.`
+        : `Awesome Day ${dayNum}! Day ${dayNum + 1} step-up recommendations are ready on your Home page.`,
+    });
+  } catch (e) { next(e); }
 });
 
 module.exports = router;

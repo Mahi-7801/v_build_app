@@ -71,9 +71,12 @@ export default function App() {
   const { version: installedVersion } = getInstalledAppVersion();
   const updateAvailable = !updateDismissed && !!appUpdateUrl && isNewerVersion(latestAppVersion, installedVersion);
 
-  const openAiSlotScreen = useCallback((slot: 'morning' | 'evening') => {
+  const openAiSlotScreen = useCallback((slot: 'morning' | 'evening', voiceScript?: string) => {
+    if (voiceScript && useAppStore.getState().settings?.voice_enabled !== false) {
+      speakCoachText(voiceScript, 'te', useAppStore.getState().settings?.voice_rate);
+    }
     if (navigationRef.isReady()) {
-      navigationRef.navigate('AiPlan', { initialMode: 'ai', initialSlot: slot, autoSpeak: true });
+      navigationRef.navigate('AiPlan', { initialMode: 'ai', initialSlot: slot, autoSpeak: !voiceScript });
     } else {
       pendingAiSlotRef.current = slot;
     }
@@ -81,7 +84,7 @@ export default function App() {
 
   useEffect(() => {
     init().catch((err) => console.warn('[App] init error:', err));
-    setupNotifications((slot) => openAiSlotScreen(slot)).catch((err) => console.warn('[App] setupNotifications error:', err));
+    setupNotifications((slot, voiceScript) => openAiSlotScreen(slot, voiceScript)).catch((err) => console.warn('[App] setupNotifications error:', err));
   }, [init, openAiSlotScreen]);
 
   useEffect(() => {

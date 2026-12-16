@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { aiApi, getToken, healthApi, historyApi, remindersApi } from '../api/client';
 import { buildLocalPlan } from '../onboarding/plan';
-import { syncAiRoutineReminders } from '../notifications';
+import { cancelMissedSlotAlarm, syncAiRoutineReminders } from '../notifications';
 import { useAppStore } from '../store/useAppStore';
 import {
   buildVoiceCoachScript, computeBmiProfile, computeLocalPerformanceProgression,
@@ -69,6 +69,7 @@ export async function recordTodayWorkoutCompletion(opts: {
       totalExercises: opts.totalExercises,
     }),
     recordCompletedMuscles(opts.exerciseNames || []),
+    cancelMissedSlotAlarm(new Date().getHours() < 14 ? 'morning' : 'evening'),
   ]);
   return next;
 }
@@ -244,6 +245,9 @@ export async function syncDailyAiCoach(opts?: {
     completedToday: activity.count,
     lang,
     voiceRate: settings?.voice_rate,
+    userName: user?.display_name || profile?.name,
+    morningDone: activity.count > 0 && new Date().getHours() < 14,
+    eveningDone: activity.count >= 2 || (activity.count > 0 && new Date().getHours() >= 14),
   });
 
   if (opts?.syncServerSlots && user && getToken()) {

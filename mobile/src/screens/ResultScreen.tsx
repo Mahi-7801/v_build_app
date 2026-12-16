@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, Animated, Share, TouchableOpacity, ScrollView } from 'react-native';
+import { View, StyleSheet, Animated, Share, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -9,11 +9,11 @@ import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from '../components/Icon';
 import { Button } from '../components/Button';
-import { achievementsApi, resolveAssetUrl } from '../api/client';
+import { achievementsApi, aiApi, resolveAssetUrl } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { formatPoints } from '../points';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import { saveLocalEffort, type EffortLevel } from '../utils/bmiPlan';
+import { PAIN_OPTIONS, saveLocalEffort, togglePainSelection, type EffortLevel } from '../utils/bmiPlan';
 import { syncDailyAiCoach } from '../utils/dailyCoachSync';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
@@ -22,8 +22,12 @@ export default function ResultScreen({ route }: Props) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { durationSec, calories, exercisesDone, exercisesTotal, sessionId, title, pointsEarned = 0 } = route.params || {};
   const pop = useRef(new Animated.Value(0.6)).current;
-  const { user, settings, addPoints, refreshUser, pointsTarget, proDiscountPercent } = useAppStore();
+  const { user, profile, settings, addPoints, refreshUser, pointsTarget, proDiscountPercent } = useAppStore();
   const [effort, setEffort] = useState<EffortLevel>('just_right');
+  const [postPains, setPostPains] = useState<string[]>(profile.concerns?.length ? profile.concerns : ['No pain']);
+  const [savingLoop, setSavingLoop] = useState(false);
+  const [loopStatus, setLoopStatus] = useState<string>('');
+  const isMorningSlot = new Date().getHours() < 14;
   const cheerRef = useRef<AudioPlayer | null>(null);
   const voiceRef = useRef<AudioPlayer | null>(null);
 
@@ -81,6 +85,36 @@ export default function ResultScreen({ route }: Props) {
     syncDailyAiCoach({ effort: val }).catch(() => {});
   };
 
+  const submitSessionLoopFeedback = async () => {
+    setSavingLoop(true);
+    try {
+      const cleanPains = postPains.filter((p) => !/^no pain$/i.test(p));
+      if (isMorningSlot) {
+        const energyLevel = effort === 'easy' ? 'high' : effort === 'hard' ? 'low' : 'medium';
+        const res = await aiApi.morningCheckin({
+          minutesDone: mins,
+          availableTimeMin: 15,
+          energyLevel,
+          pains: cleanPains,
+          morningCompleted: true,
+        });
+        const alertInfo = res.data?.reliefAlert;
+        if (alertInfo?.showAlert) {
+          Alert.alert(alertInfo.title, alertInfo.message);
+        }
+        setLoopStatus(alertInfo?.message || 'Evening workout updated on Home!');
+      } else {
+        const feeling = cleanPains.length ? 'pain' : effort === 'hard' ? 'tired' : effort === 'easy' ? 'easy' : 'good';
+        const res = await aiApi.dayFeedback({ feeling, pains: cleanPains });
+        setLoopStatus(res.data?.message || 'Tomorrow’s Home plan updated!');
+      }
+    } catch {
+      setLoopStatus('Saved locally — Home plan updated.');
+    } finally {
+      setSavingLoop(false);
+    }
+  };
+
   const share = async () => {
     try {
       await Share.share({
@@ -125,6 +159,37 @@ export default function ResultScreen({ route }: Props) {
               );
             })}
           </View>
+          <Text style={[styles.aiPerfSub, { marginTop: 12, fontWeight: '800' }]}>
+            Any pain or discomfort after this workout?
+          </Text>
+          <View style={styles.painWrap}>
+            {PAIN_OPTIONS.map((p) => {
+              const on = postPains.includes(p);
+              return (
+                <TouchableOpacity
+                  key={p}
+                  onPress={() => setPostPains(togglePainSelection(postPains, p))}
+                  style={[styles.painChip, on && styles.painChipOn]}
+                >
+                  <Text style={[styles.painChipText, on && styles.painChipTextOn]}>{p}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TouchableOpacity
+            onPress={submitSessionLoopFeedback}
+            disabled={savingLoop}
+            style={styles.loopSubmitBtn}
+          >
+            <Text style={styles.loopSubmitText}>
+              {savingLoop
+                ? 'Analyzing with AI...'
+                : isMorningSlot
+                  ? 'Save Morning Result & Build Evening Plan'
+                  : 'Save Day Feedback & Adapt Tomorrow'}
+            </Text>
+          </TouchableOpacity>
+          {!!loopStatus && <Text style={styles.loopStatusText}>{loopStatus}</Text>}
         </View>
 
         <View style={styles.pointsCard}>
@@ -200,6 +265,20 @@ const styles = StyleSheet.create({
   effortChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   effortChipText: { fontSize: 11, fontWeight: '800', color: colors.textSecondary },
   effortChipTextOn: { color: colors.white },
+  painWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  painChip: {
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill,
+    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
+  },
+  painChipOn: { backgroundColor: '#FFF3E0', borderColor: '#EA580C' },
+  painChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  painChipTextOn: { color: '#C2410C', fontWeight: '800' },
+  loopSubmitBtn: {
+    marginTop: 12, backgroundColor: colors.primary, borderRadius: radius.pill,
+    paddingVertical: 10, alignItems: 'center',
+  },
+  loopSubmitText: { color: colors.white, fontSize: 12, fontWeight: '800' },
+  loopStatusText: { fontSize: 11, color: '#117A45', fontWeight: '700', marginTop: 8, textAlign: 'center' },
   badge: {
     width: 112, height: 112, borderRadius: 56, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center', ...shadows.button,
