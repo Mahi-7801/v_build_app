@@ -38,11 +38,11 @@
     "plugins": [
       "expo-asset"
     ],
+    "owner": "mahi7801",
     "extra": {
       "eas": {
-        "projectId": "aadd50a7-1067-44e9-b09e-b8a3a7a192d7"
+        "projectId": "902d521a-f329-47bf-b059-c8dee19eb549"
       }
-    },
-    "owner": "mahibujjipapa"
+    }
   }
 }
