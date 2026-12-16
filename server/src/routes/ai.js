@@ -364,8 +364,17 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'dail
   const preferPatterns = pains.map((p) => PAIN_PREFER[p.key]).filter(Boolean);
   const excludeSet = new Set((excludeExerciseNames || []).map((n) => norm(n)).filter(Boolean));
 
+  const areaSynonyms = {
+    arm: 'arm|tricep|bicep|push|dip|plank|chest|upper',
+    arms: 'arm|tricep|bicep|push|dip|chest|upper',
+    chest: 'chest|push|dip|pectoral|arm',
+    abs: 'abs|core|crunch|plank|heel|flutter|bicycle|sit|abdominal',
+    leg: 'leg|squat|glute|bridge|calf|lunge|thigh|wall sit',
+    legs: 'leg|squat|glute|bridge|calf|lunge|thigh|wall sit',
+    stretch: 'stretch|pose|cobra|cat|child|mobility|relief',
+  };
   const areaRegex = areas.length && !areas.includes('Full Body')
-    ? new RegExp(areas.map((a) => norm(a)).join('|'), 'i')
+    ? new RegExp(areas.map((a) => areaSynonyms[norm(a)] || norm(a)).join('|'), 'i')
     : null;
 
   const safe = exRows.filter((ex) => {
@@ -379,15 +388,15 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'dail
     : exRows.filter((ex) => !avoidPatterns.some((rx) => rx.test(`${ex.name} ${ex.slug || ''}`)));
   const pool = relaxedSafe.length >= 5 ? relaxedSafe : exRows;
 
-  // Score exercises by pain safety, target muscle area, and Morning/Evening circadian suitability.
+  // Prioritize requested muscle area while protecting injured joints.
   return [...pool].sort((a, b) => {
     const aText = `${a.name} ${a.primary_muscle || ''}`;
     const bText = `${b.name} ${b.primary_muscle || ''}`;
-    const aPref = preferPatterns.some((rx) => rx.test(aText)) ? 3 : 0;
-    const bPref = preferPatterns.some((rx) => rx.test(bText)) ? 3 : 0;
-    const aArea = areaRegex && areaRegex.test(aText) ? 2 : 0;
-    const bArea = areaRegex && areaRegex.test(bText) ? 2 : 0;
-    const morningRx = /warm|stretch|bridge|plank|arm circle|jack|squat|cat cow/i;
+    const aArea = areaRegex && areaRegex.test(aText) ? 5 : 0;
+    const bArea = areaRegex && areaRegex.test(bText) ? 5 : 0;
+    const aPref = preferPatterns.some((rx) => rx.test(aText)) ? 2 : 0;
+    const bPref = preferPatterns.some((rx) => rx.test(bText)) ? 2 : 0;
+    const morningRx = /warm|stretch|bridge|plank|arm circle|jack|squat|cat cow|push/i;
     const middayRx = /stretch|wall|crunch|arm circle|cat cow|child|plank/i;
     const eveningRx = /stretch|pose|cobra|bridge|plank|crunch|wall sit|calf|quad|shoulder/i;
     const bedtimeRx = /stretch|pose|child|cobra|cat cow|lumbar|quad|calf|butterfly/i;
@@ -396,9 +405,9 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'dail
         : slot === 'bedtime' ? bedtimeRx
           : slot === 'evening' ? eveningRx
             : null;
-    const aSlot = slotRx && slotRx.test(aText) ? 2 : 0;
-    const bSlot = slotRx && slotRx.test(bText) ? 2 : 0;
-    return (bPref + bArea + bSlot) - (aPref + aArea + aSlot) || Number(a.level || 1) - Number(b.level || 1);
+    const aSlot = slotRx && slotRx.test(aText) ? 1 : 0;
+    const bSlot = slotRx && slotRx.test(bText) ? 1 : 0;
+    return (bArea + bPref + bSlot) - (aArea + aPref + aSlot) || Number(a.level || 1) - Number(b.level || 1);
   });
 }
 
@@ -439,7 +448,13 @@ function fallbackPlan(a, exRows = []) {
   const todayCalories = Math.max(0, Number(a.todayCalories || 0));
   const level = String(a.pushupLevel || a.level || 'beginner').toLowerCase();
   const baseLevelNum = level === 'advanced' ? 3 : level === 'intermediate' ? 2 : 1;
-  const pains = canonicalPain(a.concerns || a.painAreas || []);
+  const pains = [...canonicalPain(a.concerns || a.painAreas || [])];
+  for (const hc of (a.healthConditions || [])) {
+    const s = String(hc || '');
+    if (/bp|heart|asthma|breath|fatigue|diabet/i.test(s)) pains.push({ label: s, key: 'ankle' });
+    else if (/back|spine|posture/i.test(s)) pains.push({ label: s, key: 'lower_back' });
+    else if (/injury|knee/i.test(s)) pains.push({ label: s, key: 'knee' });
+  }
   const bmiInfo = computeBmiInfo(a);
   const perf = computePerformanceProgression(
     {
@@ -799,7 +814,7 @@ async function generateSlotPlan(answers, exRows) {
   const apiKey = (process.env.GROQ_API_KEY || config.groq.apiKey || '').trim();
   const model = (process.env.GROQ_MODEL || config.groq.model || 'openai/gpt-oss-20b').trim();
 
-  if (!apiKey) return base;
+  if (!apiKey) return { ...base, groqStatus: 'missing_groq_api_key' };
 
   try {
   const effectiveHealthPains = [...canonicalPain(answers.concerns || answers.painAreas || [])];
@@ -844,14 +859,14 @@ async function generateSlotPlan(answers, exRows) {
     if (!response.ok) {
       const text = await response.text();
       console.error('[ai] groq error', response.status, text.slice(0, 300));
-      return base;
+      return { ...base, groqStatus: `http_${response.status}` };
     }
 
     const payload = await response.json();
     const content = payload?.choices?.[0]?.message?.content;
     const plan = JSON.parse(content || '{}');
     if (!plan.title || !Array.isArray(plan.exercises) || !plan.exercises.length) {
-      return base;
+      return { ...base, groqStatus: 'empty_json' };
     }
 
     // Hydrate every AI-picked exercise against real DB exercise rows so animations & audio play.
@@ -877,10 +892,11 @@ async function generateSlotPlan(answers, exRows) {
       notificationTitle,
       notificationBody,
       generatedBy: 'groq',
+      groqStatus: 'ok',
     };
   } catch (e) {
     console.error('[ai] generation failed:', e.message);
-    return base;
+    return { ...base, groqStatus: `error_${e.message}` };
   }
 }
 
@@ -1100,7 +1116,7 @@ async function generateHomeFeedForUser(snap, exRows, options = {}) {
     generatedForUser: userName,
     dayNumber: Number(heroPlan?.performance?.dayNumber || options.dayNumber || 1),
     healthSummary: [
-      bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi} (${bmiInfo.category})` : null,
+      bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory})` : null,
       healthLabel || null,
       painLabel ? `Protecting: ${painLabel}` : null,
     ].filter(Boolean).join(' · ') || 'Personalized by Groq AI',
