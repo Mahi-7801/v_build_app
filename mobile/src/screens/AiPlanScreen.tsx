@@ -195,7 +195,7 @@ export default function AiPlanScreen() {
         durationMin: dur,
         variation: nextVar,
         effort: ef,
-      }).catch(() => {});
+      }).catch(() => { });
     }
     setLoading(false);
 
@@ -352,7 +352,7 @@ export default function AiPlanScreen() {
       durationMin,
       scheduleOverride: saved,
       syncServerSlots: true,
-    }).catch(() => {});
+    }).catch(() => { });
   };
 
   const previewSlotVoice = async (target: 'morning' | 'evening') => {
@@ -395,7 +395,7 @@ export default function AiPlanScreen() {
     setSpeaking(false);
     const nextPains = togglePainSelection(pains, picked);
     setPains(nextPains);
-    updateProfile({ concerns: nextPains }).catch(() => {});
+    updateProfile({ concerns: nextPains }).catch(() => { });
     if (painDebounceRef.current) clearTimeout(painDebounceRef.current);
     painDebounceRef.current = setTimeout(() => {
       generatePlan(variation, [], false, slot, nextPains);
@@ -431,9 +431,9 @@ export default function AiPlanScreen() {
       concerns: pains,
       weightKg,
       heightCm,
-    }).catch(() => {});
+    }).catch(() => { });
     if (user) {
-      updateSettings({ height_cm: heightCm, weight_kg: weightKg } as any).catch(() => {});
+      updateSettings({ height_cm: heightCm, weight_kg: weightKg } as any).catch(() => { });
     }
     setCustomizeOpen(false);
     const nextVar = variation + 1;
@@ -802,7 +802,7 @@ export default function AiPlanScreen() {
               <View style={styles.planTagRow}>
                 <View style={styles.planTag}>
                   <Text style={styles.planTagText}>
-                    {plan.generatedBy === 'groq' ? 'GROQ AI COACH' : 'SMART BMI COACH'}
+                    {plan.generatedBy === 'groq' ? 'PERSONAL AI COACH' : 'SMART BMI COACH'}
                   </Text>
                 </View>
                 {activePains.length > 0 && (

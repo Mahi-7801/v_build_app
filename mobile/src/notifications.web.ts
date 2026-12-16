@@ -11,6 +11,7 @@ export async function ensureNotifications(): Promise<boolean> { return false; }
 export async function scheduleReminder(_r: any) {}
 export async function syncReminders(_list: any[]): Promise<boolean> { return false; }
 export async function cancelMissedSlotAlarm(_slot: 'morning' | 'evening'): Promise<void> {}
+export async function triggerReliefVoiceNotification(_opts: any): Promise<boolean> { return false; }
 export async function syncAiRoutineReminders(_opts: any): Promise<boolean> { return false; }
 export async function testAiSlotReminder(_opts: any): Promise<boolean> { return false; }
 export async function checkDueAiDailyReminders(): Promise<any> { return null; }

@@ -254,10 +254,13 @@ export async function syncDailyAiCoach(opts?: {
     remindersApi.syncDailySlots({
       morningEnabled: schedule.morningEnabled,
       morningTime: schedule.morningTime,
+      afternoonEnabled: !!schedule.afternoonEnabled,
+      afternoonTime: schedule.afternoonTime || '14:00',
       eveningEnabled: schedule.eveningEnabled,
       eveningTime: schedule.eveningTime,
       voiceEnabled: schedule.autoSpeak,
       morningTitle: bundle.morning?.notificationTitle || 'Morning AI Coach',
+      afternoonTitle: 'Afternoon Smart Check-In',
       eveningTitle: bundle.evening?.notificationTitle || 'Evening AI Coach',
     }).catch(() => {});
   }

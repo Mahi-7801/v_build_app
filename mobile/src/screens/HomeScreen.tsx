@@ -26,12 +26,13 @@ import { HEALTH_CONDITION_OPTIONS } from '../onboarding/screens';
 import { buildLocalPlan } from '../onboarding/plan';
 import { CalendarModal } from '../components/CalendarModal';
 import { ChipInfoModal, type ChipInfo } from '../components/ChipInfoModal';
+import { triggerReliefVoiceNotification } from '../notifications';
 import { formatPoints } from '../points';
 import type { Dashboard } from '../types';
 import {
-  PAIN_OPTIONS, computeBmiProfile, computeLocalPerformanceProgression, loadLocalPerfHistory,
-  localDateString, normalizePainList, speakCoachText, stopCoachSpeech, togglePainSelection,
-  type PerformanceSummary,
+  PAIN_OPTIONS, computeBmiProfile, computeLocalPerformanceProgression, loadDailyAiSchedule,
+  loadLocalPerfHistory, localDateString, normalizePainList, saveDailyAiSchedule,
+  speakCoachText, stopCoachSpeech, togglePainSelection, type PerformanceSummary,
 } from '../utils/bmiPlan';
 import { loadTodayWorkoutActivity, syncDailyAiCoach } from '../utils/dailyCoachSync';
 import {
@@ -43,14 +44,25 @@ type Nav = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
+type CoachPopup = {
+  kind: 'missed' | 'relief';
+  slot?: 'morning' | 'evening';
+  title: string;
+  bodyEn: string;
+  bodyTe: string;
+  actionPlan?: any;
+  actionLabel?: string;
+};
+
 const CACHE_TTL = 4 * 60 * 1000;
 let homePlanCache: { userId: string | number | null; data: any; at: number } | null = null;
 let coachStateCache: { userId: string | number | null; data: any; at: number } | null = null;
+let weeklyCache: { userId: string | number | null; data: any; at: number } | null = null;
 let dashboardCache: { userId: string | number | null; data: Dashboard; at: number } | null = null;
 let quoteCache: { text: string; at: number } | null = null;
 let lastLang = '';
 let lastUserId: string | number | null = null;
-let spokenMissedKey = '';
+let handledSessionAlertKey = '';
 
 function toPlayableItems(exercises: any[] = []) {
   return exercises.map((ex: any, i: number) => ({
@@ -72,11 +84,12 @@ function toPlayableItems(exercises: any[] = []) {
 
 export default function HomeScreen() {
   const nav = useNavigation<Nav>();
-  const { user, profile, settings, lang, quote, setQuote, updateProfile } = useAppStore();
+  const { user, profile, settings, lang, quote, setQuote, updateProfile, updateSettings } = useAppStore();
   const uid = user?.id ?? null;
 
   const [homeFeed, setHomeFeed] = useState<any>(() => (homePlanCache?.userId === uid ? homePlanCache.data : null));
   const [coachState, setCoachState] = useState<any>(() => (coachStateCache?.userId === uid ? coachStateCache.data : null));
+  const [weeklyReport, setWeeklyReport] = useState<any>(() => (weeklyCache?.userId === uid ? weeklyCache.data : null));
   const [dashboard, setDashboard] = useState<Dashboard | null>(() => (dashboardCache?.userId === uid ? dashboardCache.data : null));
   const [calendarDays, setCalendarDays] = useState<any[]>([]);
   const [avatarError, setAvatarError] = useState(false);
@@ -91,7 +104,11 @@ export default function HomeScreen() {
   const [speakingQuote, setSpeakingQuote] = useState(false);
   const [speakingTelugu, setSpeakingTelugu] = useState(false);
 
-  // Interactive loop modals
+  // Clean popup modals (replacing cluttered Home banners)
+  const [coachPopup, setCoachPopup] = useState<CoachPopup | null>(null);
+  const [weeklyModalOpen, setWeeklyModalOpen] = useState(false);
+  const [applyingSchedule, setApplyingSchedule] = useState(false);
+
   const [healthModalOpen, setHealthModalOpen] = useState(false);
   const [draftHealthConds, setDraftHealthConds] = useState<string[]>(
     profile.healthConditions?.length ? profile.healthConditions : ['Healthy / No conditions']
@@ -105,6 +122,7 @@ export default function HomeScreen() {
   const [savingHealth, setSavingHealth] = useState(false);
 
   const [checkinModalOpen, setCheckinModalOpen] = useState(false);
+  const [ciPromptMode, setCiPromptMode] = useState<'morning_pre' | 'afternoon' | 'evening'>('afternoon');
   const [ciMinutesDone, setCiMinutesDone] = useState<number>(10);
   const [ciAvailableMin, setCiAvailableMin] = useState<number>(15);
   const [ciEnergy, setCiEnergy] = useState<'low' | 'medium' | 'high'>('medium');
@@ -121,7 +139,6 @@ export default function HomeScreen() {
   useEffect(() => () => stopCoachSpeech(), []);
   useEffect(() => { setAvatarError(false); }, [user?.avatar_url]);
 
-  // Sync draft selectors whenever user switches account
   useEffect(() => {
     setDraftHealthConds(profile.healthConditions?.length ? profile.healthConditions : ['Healthy / No conditions']);
     setDraftPains(profile.concerns?.length ? profile.concerns : ['No pain']);
@@ -155,7 +172,7 @@ export default function HomeScreen() {
     return {
       userName: user?.display_name || profile.name || 'Member',
       dayNumber: heroPlan.performance?.dayNumber || 1,
-      healthSummary: 'Personalized offline health plan',
+      healthSummary: 'Personalized Smart Coach Plan',
       heroPlan,
       dailyCards: [
         { key: 'morning', badge: 'MORNING PICK', source: 'local', title: mp.title, subtitle: mp.summary, plan: mp },
@@ -173,11 +190,13 @@ export default function HomeScreen() {
     if (lastUserId !== currentUid) {
       homePlanCache = null;
       coachStateCache = null;
+      weeklyCache = null;
       dashboardCache = null;
       lastUserId = currentUid;
-      spokenMissedKey = '';
+      handledSessionAlertKey = '';
       setHomeFeed(null);
       setCoachState(null);
+      setWeeklyReport(null);
       setDashboard(null);
       setCalendarDays([]);
     }
@@ -198,6 +217,7 @@ export default function HomeScreen() {
 
     if (homePlanCache?.userId === currentUid && !forceRefresh) setHomeFeed(homePlanCache.data);
     if (coachStateCache?.userId === currentUid && !forceRefresh) setCoachState(coachStateCache.data);
+    if (weeklyCache?.userId === currentUid && !forceRefresh) setWeeklyReport(weeklyCache.data);
     if (dashboardCache?.userId === currentUid) setDashboard(dashboardCache.data);
     if (quoteCache) setQuote(quoteCache.text);
 
@@ -207,18 +227,21 @@ export default function HomeScreen() {
 
     try {
       const tasks: Promise<any>[] = [];
+      let latestHomeFeed: any = homePlanCache?.data || null;
       if (forceRefresh || !homePlanCache || homePlanCache.userId !== currentUid || now - homePlanCache.at > CACHE_TTL) {
         tasks.push(
           aiApi.homePlan({ refresh: forceRefresh })
             .then((res) => {
               if (res.data?.heroPlan) {
                 homePlanCache = { userId: currentUid, data: res.data, at: Date.now() };
+                latestHomeFeed = res.data;
                 setHomeFeed(res.data);
               }
             })
             .catch(() => {
               if (!homePlanCache?.data) {
                 const fb = buildOfflinePersonalizedFallback();
+                latestHomeFeed = fb;
                 setHomeFeed(fb);
               }
             })
@@ -232,16 +255,9 @@ export default function HomeScreen() {
               const cs = res.data;
               coachStateCache = { userId: currentUid, data: cs, at: Date.now() };
               setCoachState(cs);
+              if (cs.checkinPromptMode) setCiPromptMode(cs.checkinPromptMode);
 
-              // Speak missed-workout Telugu greeting dynamically once per missed window when opening app
               const today = localDateString();
-              const missSpeechKey = `${currentUid}-${today}-${cs.missedSlot || 'ok'}`;
-              if (cs.missedSlot && cs.friendlyMessageTe && spokenMissedKey !== missSpeechKey && settings?.voice_enabled !== false) {
-                spokenMissedKey = missSpeechKey;
-                speakCoachText(cs.friendlyMessageTe, 'te', settings?.voice_rate);
-              }
-
-              // Decide which loop prompt (if any) needs user input right now
               const needsIntake = !!cs.needsHealthOnboarding
                 && !profile.healthConditions?.length
                 && !profile.concerns?.length;
@@ -249,24 +265,74 @@ export default function HomeScreen() {
                 setHealthModalOpen(true);
                 return;
               }
+
+              // Fire Telugu Reminder/Relief Alert notification & clean popup modal once per window
+              const alertKey = `${currentUid}-${today}-${cs.missedSlot || (cs.reliefAlert?.showAlert ? 'relief' : 'none')}`;
+              if ((cs.missedSlot || cs.reliefAlert?.showAlert) && handledSessionAlertKey !== alertKey) {
+                handledSessionAlertKey = alertKey;
+                const isRelief = !!cs.reliefAlert?.showAlert && !cs.missedSlot;
+                const popupTitle = isRelief
+                  ? (cs.reliefAlert.title || 'Pain-Relief Workout Ready')
+                  : `Friendly ${cs.missedSlot === 'morning' ? 'Morning' : 'Evening'} Reminder`;
+                const bodyEn = isRelief ? cs.reliefAlert.message : cs.friendlyMessageEn;
+                const bodyTe = isRelief ? (cs.reliefAlert.messageTe || cs.friendlyMessageTe) : cs.friendlyMessageTe;
+                const slot = cs.missedSlot === 'morning' ? 'morning' : 'evening';
+
+                const notiKey = `@homeworkout/notified-${alertKey}`;
+                if (!(await AsyncStorage.getItem(notiKey))) {
+                  await AsyncStorage.setItem(notiKey, '1');
+                  triggerReliefVoiceNotification({
+                    title: popupTitle,
+                    body: bodyTe || bodyEn,
+                    voiceScript: bodyTe || bodyEn,
+                    slot,
+                  }).catch(() => {});
+                }
+                if (settings?.voice_enabled !== false && bodyTe) {
+                  setSpeakingTelugu(true);
+                  speakCoachText(bodyTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                }
+                setCoachPopup({
+                  kind: isRelief ? 'relief' : 'missed',
+                  slot,
+                  title: popupTitle,
+                  bodyEn,
+                  bodyTe,
+                  actionPlan: latestHomeFeed?.eveningPlan || latestHomeFeed?.heroPlan,
+                  actionLabel: isRelief ? 'Start Relief Workout' : 'Quick Session Now',
+                });
+                return;
+              }
+
               if (cs.needsMorningCheckin) {
-                const k = `@homeworkout/prompted-ci-${currentUid}-${today}`;
-                if (!(await AsyncStorage.getItem(k))) {
-                  await AsyncStorage.setItem(k, '1');
+                const modeKey = `@homeworkout/prompted-ci-${currentUid}-${today}-${cs.checkinPromptMode || 'day'}`;
+                if (!(await AsyncStorage.getItem(modeKey))) {
+                  await AsyncStorage.setItem(modeKey, '1');
                   setCheckinModalOpen(true);
                   return;
                 }
               }
               if (cs.needsDayFeedback) {
-                const k = `@homeworkout/prompted-fb-${currentUid}-${today}`;
-                if (!(await AsyncStorage.getItem(k))) {
-                  await AsyncStorage.setItem(k, '1');
+                const fbKey = `@homeworkout/prompted-fb-${currentUid}-${today}`;
+                if (!(await AsyncStorage.getItem(fbKey))) {
+                  await AsyncStorage.setItem(fbKey, '1');
                   setFeedbackModalOpen(true);
                 }
               }
             })
             .catch(() => {})
         );
+
+        if (forceRefresh || !weeklyCache || weeklyCache.userId !== currentUid || now - weeklyCache.at > CACHE_TTL) {
+          tasks.push(
+            aiApi.weeklyReport()
+              .then((res) => {
+                weeklyCache = { userId: currentUid, data: res.data, at: Date.now() };
+                setWeeklyReport(res.data);
+              })
+              .catch(() => {})
+          );
+        }
 
         if (!dashboardCache || dashboardCache.userId !== currentUid || now - dashboardCache.at > CACHE_TTL) {
           tasks.push(
@@ -332,7 +398,7 @@ export default function HomeScreen() {
     nav.navigate('Player', {
       planId: Number(p.planId || 0),
       planCode: String(p.planCode || `ai_${p.slot || 'home'}`),
-      title: p.title || 'AI Workout',
+      title: p.title || 'Personal Workout',
       items,
       voiceBrief: p.voiceSummary || p.summary,
     });
@@ -359,12 +425,12 @@ export default function HomeScreen() {
     try {
       const cleanPains = ciPains.filter((p) => !/^no pain$/i.test(p));
       const res = await aiApi.morningCheckin({
-        minutesDone: ciMinutesDone,
+        minutesDone: ciPromptMode === 'morning_pre' ? 0 : ciMinutesDone,
         availableTimeMin: ciAvailableMin,
         energyLevel: ciEnergy,
         pains: cleanPains,
         issueNote: ciNote.trim() || undefined,
-        morningCompleted: ciMinutesDone > 0,
+        morningCompleted: ciPromptMode !== 'morning_pre' && ciMinutesDone > 0,
       });
       setCheckinModalOpen(false);
       if (res.data?.homeFeed) {
@@ -374,20 +440,30 @@ export default function HomeScreen() {
       }
       const alertInfo = res.data?.reliefAlert;
       if (alertInfo?.showAlert) {
-        if (settings?.voice_enabled !== false && alertInfo.messageTe) {
-          speakCoachText(alertInfo.messageTe, 'te', settings?.voice_rate);
+        const msgTe = alertInfo.messageTe || alertInfo.message;
+        triggerReliefVoiceNotification({
+          title: alertInfo.title || 'Pain-Relief Workout Ready',
+          body: msgTe,
+          voiceScript: msgTe,
+          slot: 'evening',
+        }).catch(() => {});
+        if (settings?.voice_enabled !== false && msgTe) {
+          setSpeakingTelugu(true);
+          speakCoachText(msgTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
         }
-        Alert.alert(alertInfo.title, alertInfo.message, [
-          { text: 'Later', style: 'cancel' },
-          {
-            text: 'Start Relief Workout',
-            onPress: () => playWorkoutPlan(res.data?.eveningPlan),
-          },
-        ]);
+        setCoachPopup({
+          kind: 'relief',
+          slot: 'evening',
+          title: alertInfo.title || 'Pain-Relief Suggestion',
+          bodyEn: alertInfo.message,
+          bodyTe: msgTe,
+          actionPlan: res.data?.eveningPlan,
+          actionLabel: 'Start Relief Workout',
+        });
       }
       await load(false);
     } catch {
-      Alert.alert('Saved locally', 'Your morning check-in has been applied.');
+      Alert.alert('Saved locally', 'Your check-in has been applied.');
       setCheckinModalOpen(false);
     } finally {
       setSavingCheckin(false);
@@ -413,7 +489,42 @@ export default function HomeScreen() {
     }
   };
 
-  // Real-time week strip
+  const applySuggestedReminderTimes = async () => {
+    const sug = weeklyReport?.suggestedSchedule;
+    if (!sug) return;
+    setApplyingSchedule(true);
+    try {
+      const cur = await loadDailyAiSchedule();
+      const nextSched = await saveDailyAiSchedule({
+        ...cur,
+        morningEnabled: true,
+        morningTime: sug.morningTime || cur.morningTime,
+        afternoonEnabled: !!sug.afternoonEnabled,
+        afternoonTime: sug.afternoonTime || '14:00',
+        eveningEnabled: true,
+        eveningTime: sug.eveningTime || cur.eveningTime,
+      });
+      await updateSettings({
+        morning_time: nextSched.morningTime,
+        afternoon_enabled: nextSched.afternoonEnabled ? 1 : 0,
+        afternoon_time: nextSched.afternoonTime,
+        evening_time: nextSched.eveningTime,
+        preferred_voice_lang: 'te',
+      } as any);
+      await syncDailyAiCoach({ scheduleOverride: nextSched, syncServerSlots: true });
+      if (settings?.voice_enabled !== false && weeklyReport?.reportTe) {
+        speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate);
+      }
+      Alert.alert(
+        'Voice Reminders Updated',
+        `Synced Telugu voice reminders to your 7-day habit times (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
+      );
+      setWeeklyModalOpen(false);
+    } finally {
+      setApplyingSchedule(false);
+    }
+  };
+
   const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const nowDate = new Date();
   const todayIndex = nowDate.getDay();
@@ -442,7 +553,7 @@ export default function HomeScreen() {
   const todayName = DAY_NAMES[todayIndex];
   const doneDays = week.filter((d) => d.isTraining && (d.isPast || d.isToday) && d.done).length;
 
-  const timeGreeting = hour < 12 ? 'GOOD MORNING' : hour < 18 ? 'GOOD AFTERNOON' : 'GOOD EVENING';
+  const timeGreeting = hour < 12 ? 'GOOD MORNING' : hour < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING';
   const displayName = user?.display_name || profile?.name || 'Athlete';
   const avatarUri = !avatarError && user?.avatar_url
     ? (resolveAssetUrl(user.avatar_url) || user.avatar_url)
@@ -464,7 +575,7 @@ export default function HomeScreen() {
   const heroPlan = homeFeed?.heroPlan;
   const dailyCards: any[] = Array.isArray(homeFeed?.dailyCards) ? homeFeed.dailyCards : [];
   const personalizedExercises: any[] = Array.isArray(homeFeed?.personalizedExercises) ? homeFeed.personalizedExercises : [];
-  const activeRelief = homeFeed?.reliefAlert || coachState?.reliefAlert;
+  const isReliefHero = !!(homeFeed?.reliefAlert?.showAlert || coachState?.reliefAlert?.showAlert);
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
@@ -474,7 +585,7 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={colors.primary} />}
       >
         <ScreenEnter>
-          {/* User Profile & Stats Card */}
+          {/* User Profile Card */}
           <GradientBox radius={22} colors={['#F6F9FF', '#E8F0FF']} style={styles.profileCard}>
             <View style={styles.profileTop}>
               <TouchableOpacity activeOpacity={0.85} onPress={() => nav.navigate('Settings')} style={styles.avatarWrap}>
@@ -526,7 +637,7 @@ export default function HomeScreen() {
             </View>
           </GradientBox>
 
-          {/* Groq Health Profile Pill (Tap to edit health conditions/pains) */}
+          {/* Clean Health Profile Pill */}
           <TouchableOpacity
             style={styles.healthFilterPill}
             onPress={() => setHealthModalOpen(true)}
@@ -534,75 +645,17 @@ export default function HomeScreen() {
           >
             <Icon name="heartPulse" size={14} color={colors.primary} />
             <Text style={styles.healthFilterText} numberOfLines={2}>
-              Groq AI for {displayName} · {homeFeed?.healthSummary || `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
+              Personal Coach · {homeFeed?.healthSummary || `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
             </Text>
             <Text style={styles.healthEditTag}>Edit</Text>
           </TouchableOpacity>
 
-          {/* Friendly Missed-Workout / Daily Telugu Voice Reminder Card */}
-          {!!coachState?.friendlyMessageTe && (
-            <View style={[styles.teluguCoachCard, coachState.missedSlot && styles.teluguCoachCardMissed]}>
-              <View style={styles.teluguHead}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.teluguKicker, coachState.missedSlot && { color: '#B45309' }]}>
-                    {coachState.missedSlot
-                      ? `FRIENDLY MISSED ${String(coachState.missedSlot).toUpperCase()} REMINDER`
-                      : `DAY ${coachState.dayNumber || 1} AI TELUGU COACH`}
-                  </Text>
-                  <Text style={styles.teluguBody}>{coachState.friendlyMessageEn}</Text>
-                  <Text style={styles.teluguSub}>{coachState.friendlyMessageTe}</Text>
-                </View>
-              </View>
-              <View style={styles.teluguActions}>
-                <TouchableOpacity
-                  onPress={() => {
-                    if (speakingTelugu) {
-                      stopCoachSpeech();
-                      setSpeakingTelugu(false);
-                    } else {
-                      setSpeakingTelugu(true);
-                      speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
-                    }
-                  }}
-                  style={styles.teluguBtn}
-                >
-                  <Icon name="bell" size={13} color={colors.white} />
-                  <Text style={styles.teluguBtnText}>
-                    {speakingTelugu ? 'Stop Telugu Voice' : 'Speak Telugu (తెలుగు)'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setCheckinModalOpen(true)} style={styles.teluguCheckinBtn}>
-                  <Text style={styles.teluguCheckinText}>Morning Check-In</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* Active Pain-Relief Alert Suggestion Card */}
-          {!!activeRelief?.showAlert && (
-            <View style={styles.reliefAlertCard}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.reliefAlertTitle}>{activeRelief.title}</Text>
-                <Text style={styles.reliefAlertBody}>{activeRelief.message}</Text>
-                {!!activeRelief.messageTe && (
-                  <Text style={styles.reliefAlertTe}>{activeRelief.messageTe}</Text>
-                )}
-              </View>
-              <TouchableOpacity
-                onPress={() => playWorkoutPlan(homeFeed?.eveningPlan || heroPlan)}
-                style={styles.reliefStartBtn}
-              >
-                <Text style={styles.reliefStartText}>Relief Now</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Per-User Groq Hero Workout Card */}
+          {/* Clean Per-User Hero Workout Card */}
           {aiLoading && !heroPlan ? (
             <View style={styles.loadingHero}>
               <ActivityIndicator color={colors.primary} size="large" />
               <Text style={styles.loadingHeroText}>
-                Groq AI is analyzing {displayName}&apos;s health condition &amp; building custom exercises...
+                Building {displayName}&apos;s personalized health workout...
               </Text>
             </View>
           ) : (
@@ -612,94 +665,81 @@ export default function HomeScreen() {
             >
               <View style={styles.heroCopy}>
                 <Text style={styles.heroKicker}>
-                  {`DAY ${homeFeed?.dayNumber || effectivePerf.dayNumber} · GROQ AI PICK FOR ${displayName.toUpperCase()}`}
+                  {`DAY ${homeFeed?.dayNumber || effectivePerf.dayNumber}${isReliefHero ? ' · PAIN RELIEF' : ''} · FOR ${displayName.toUpperCase()}`}
                 </Text>
                 <Text style={styles.heroTitle} numberOfLines={2}>
-                  {heroPlan?.title || 'PERSONALIZED AI SESSION'}
+                  {heroPlan?.title || 'PERSONALIZED WORKOUT'}
                 </Text>
-                <Text style={styles.heroSub} numberOfLines={3}>
-                  {heroPlan?.summary || 'Tailored specifically to your body metrics, health profile & pain care.'}
+                <Text style={styles.heroSub} numberOfLines={2}>
+                  {heroPlan?.summary || 'Tailored cleanly to your body metrics and health needs.'}
                 </Text>
-                <View style={styles.heroCta}>
-                  <Text style={styles.heroCtaText}>{label(lang, 'startNow')}</Text>
-                  <Icon name="play" size={13} color={colors.primary} />
+                <View style={styles.heroCtaRow}>
+                  <View style={styles.heroCta}>
+                    <Text style={styles.heroCtaText}>{label(lang, 'startNow')}</Text>
+                    <Icon name="play" size={13} color={colors.primary} />
+                  </View>
+                  {!!coachState?.friendlyMessageTe && (
+                    <TouchableOpacity
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        setCoachPopup({
+                          kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
+                          slot: coachState?.missedSlot || 'evening',
+                          title: coachState?.missedSlot ? 'Voice Reminder Alert' : 'Your Daily Coach Brief',
+                          bodyEn: coachState.friendlyMessageEn,
+                          bodyTe: coachState.friendlyMessageTe,
+                          actionPlan: heroPlan,
+                          actionLabel: isReliefHero ? 'Start Relief' : 'Start Session',
+                        });
+                        if (!speakingTelugu) {
+                          setSpeakingTelugu(true);
+                          speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                        }
+                      }}
+                      style={styles.heroVoicePill}
+                    >
+                      <Icon name="bell" size={13} color={colors.white} />
+                      <Text style={styles.heroVoiceText}>తెలుగు</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               </View>
               <View style={styles.heroArt}>
-                <ExerciseArt actionId={heroPlan?.exercises?.[0]?.action_id ?? 15} size={136} glyph="◆" />
+                <ExerciseArt actionId={heroPlan?.exercises?.[0]?.action_id ?? 15} size={132} glyph="◆" />
               </View>
             </Pressable>
           )}
 
-          {/* Interactive Morning / Evening / Feedback Loop Controls */}
-          <View style={styles.coachCard}>
-            <View style={styles.coachHead}>
-              <View style={styles.coachIcon}><Icon name="star" size={16} color={colors.white} /></View>
+          {/* Sleek 2-Action Bar: Time Check-In & 7-Day Habit AI Report */}
+          <View style={styles.quickActionPair}>
+            <TouchableOpacity style={styles.quickActionCard} onPress={() => setCheckinModalOpen(true)}>
+              <View style={styles.quickActionIcon}><Icon name="heartPulse" size={16} color={colors.primary} /></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.coachKicker}>DAILY ADAPTIVE LOOP · DAY {homeFeed?.dayNumber || 1}</Text>
-                <Text style={styles.coachTitle}>
-                  Morning: {homeFeed?.morningDone ? 'Done ✓' : 'Pending'} · Evening: {homeFeed?.eveningDone ? 'Done ✓' : 'Pending'}
+                <Text style={styles.quickActionTitle}>Check-In &amp; Relief</Text>
+                <Text style={styles.quickActionSub} numberOfLines={1}>
+                  {hour < 12 ? 'Morning plan check' : hour < 17 ? 'Energy & time update' : 'Evening pain check'}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => load(true)} style={styles.refreshMiniBtn}>
-                <Text style={styles.refreshMiniText}>Refresh AI</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.coachBtns}>
-              <TouchableOpacity style={styles.coachBtn} onPress={() => setCheckinModalOpen(true)}>
-                <Text style={styles.coachBtnText}>Morning Check-In</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.coachBtn} onPress={() => setFeedbackModalOpen(true)}>
-                <Text style={styles.coachBtnText}>Day Feedback Loop</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.coachBtn}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'morning', autoSpeak: true })}
-              >
-                <Text style={styles.coachBtnText}>Morning AM Coach</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.coachBtn, styles.coachBtnPrimary]}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai', initialSlot: 'evening', autoSpeak: true })}
-              >
-                <Text style={[styles.coachBtnText, { color: colors.white }]}>Evening PM Coach</Text>
-              </TouchableOpacity>
-            </View>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.quickActionCard} onPress={() => setWeeklyModalOpen(true)}>
+              <View style={styles.quickActionIcon}><Icon name="clock" size={16} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.quickActionTitle}>Habit &amp; Week Report</Text>
+                <Text style={styles.quickActionSub} numberOfLines={1}>
+                  {weeklyReport?.habitPattern || 'Best reminder times'}
+                </Text>
+              </View>
+            </TouchableOpacity>
           </View>
 
-          {/* Groq-Generated Workout Cards for This User Only */}
-          {!!dailyCards.length && (
-            <>
-              <View style={styles.featuredHead}>
-                <View style={styles.headWithIcon}>
-                  <Icon name="star" size={16} color={colors.primary} />
-                  <Text style={styles.featuredTitle}>CURATED BY GROQ FOR {displayName.toUpperCase()}</Text>
-                </View>
-                <TouchableOpacity onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
-                  <Text style={styles.featuredMore}>CUSTOMIZE</Text>
-                </TouchableOpacity>
-              </View>
-              {dailyCards.map((c: any, idx: number) => (
-                <PhotoWorkoutCard
-                  key={c.key || idx}
-                  title={String(c.title || 'AI WORKOUT').toUpperCase()}
-                  minutes={`${c.badge || 'AI'} · ${(c.plan?.exercises || []).length} moves`}
-                  level={String(homeFeed?.dayNumber || 1)}
-                  image={COVERS[idx % COVERS.length]}
-                  onPress={() => playWorkoutPlan(c.plan)}
-                />
-              ))}
-            </>
-          )}
-
-          {/* Groq-Matched Playable Exercises List for This User */}
+          {/* Today's Personalized Exercises */}
           {!!personalizedExercises.length && (
             <View style={styles.report}>
               <View style={styles.reportHead}>
-                <View>
-                  <Text style={styles.reportTitle}>{displayName}&apos;s AI Exercises</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.reportTitle}>{displayName}&apos;s Exercises</Text>
                   <Text style={styles.reportSubInline}>
-                    {activePains.length ? `Pain guard: ${activePains.join(', ')}` : `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
+                    {activePains.length ? `Joint protection: ${activePains.join(', ')}` : `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => playWorkoutPlan(heroPlan)} style={styles.playAllPill}>
@@ -728,6 +768,31 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               ))}
             </View>
+          )}
+
+          {/* Personalized Morning / Evening Plans */}
+          {!!dailyCards.length && (
+            <>
+              <View style={styles.featuredHead}>
+                <View style={styles.headWithIcon}>
+                  <Icon name="star" size={16} color={colors.primary} />
+                  <Text style={styles.featuredTitle}>DAILY ROUTINE FOR {displayName.toUpperCase()}</Text>
+                </View>
+                <TouchableOpacity onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
+                  <Text style={styles.featuredMore}>COACH &amp; TIMERS</Text>
+                </TouchableOpacity>
+              </View>
+              {dailyCards.map((c: any, idx: number) => (
+                <PhotoWorkoutCard
+                  key={c.key || idx}
+                  title={String(c.title || 'PERSONAL WORKOUT').toUpperCase()}
+                  minutes={`${c.badge || 'DAILY'} · ${(c.plan?.exercises || []).length} moves`}
+                  level={String(homeFeed?.dayNumber || 1)}
+                  image={COVERS[idx % COVERS.length]}
+                  onPress={() => playWorkoutPlan(c.plan)}
+                />
+              ))}
+            </>
           )}
 
           {/* Weekly Goal Card */}
@@ -802,7 +867,7 @@ export default function HomeScreen() {
             <Stat icon="flame" value={String(Math.round(dashboard?.totals?.total_calories || 0))} label="kcal burned" />
           </View>
 
-          {/* Personalized Motivation Card */}
+          {/* Motivation Card */}
           <Pressable style={({ pressed }) => [styles.quote, pressed && styles.quotePressed]} onPress={shuffleQuote}>
             <View style={styles.quoteHead}>
               <View style={styles.quoteIcon}><Icon name="star" size={13} color={colors.white} /></View>
@@ -831,7 +896,7 @@ export default function HomeScreen() {
             <Text style={styles.quoteText} numberOfLines={3}>“{motivation.quote}”</Text>
           </Pressable>
 
-          {/* Link to full catalog (kept out of Home feed) */}
+          {/* Footer Library Link */}
           <TouchableOpacity style={styles.catalogBtn} onPress={() => nav.navigate('Workouts')}>
             <Icon name="dumbbell" size={16} color={colors.primary} />
             <Text style={styles.catalogBtnText}>Browse Full Workout Library</Text>
@@ -844,7 +909,133 @@ export default function HomeScreen() {
       <CalendarModal visible={calOpen} onClose={() => setCalOpen(false)} weeklyDays={trainingDays} firstDayOfWeek={profile.firstDayOfWeek} />
       <ChipInfoModal info={chipInfo} onClose={() => setChipInfo(null)} />
 
-      {/* Modal 1: Health Condition & Pain Profile Intake (Per-User Account) */}
+      {/* Centered Clean Popup Alert for Reminder & Pain-Relief (with Telugu Audio) */}
+      <Modal visible={!!coachPopup} transparent animationType="fade" onRequestClose={() => { stopCoachSpeech(); setCoachPopup(null); }}>
+        <View style={styles.centerBackdrop}>
+          <View style={[styles.popupCard, coachPopup?.kind === 'relief' && styles.popupCardRelief]}>
+            <View style={styles.popupHead}>
+              <View style={[styles.popupBadge, coachPopup?.kind === 'relief' && { backgroundColor: '#FEE2E2' }]}>
+                <Icon
+                  name={coachPopup?.kind === 'relief' ? 'heartPulse' : 'bell'}
+                  size={20}
+                  color={coachPopup?.kind === 'relief' ? '#E11D48' : colors.primary}
+                />
+              </View>
+              <Text style={styles.popupTitle}>{coachPopup?.title}</Text>
+              <TouchableOpacity onPress={() => { stopCoachSpeech(); setCoachPopup(null); }}>
+                <Icon name="close" size={20} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.popupBodyEn}>{coachPopup?.bodyEn}</Text>
+            {!!coachPopup?.bodyTe && (
+              <View style={styles.popupTeBox}>
+                <Text style={styles.popupTeText}>{coachPopup.bodyTe}</Text>
+              </View>
+            )}
+            <View style={styles.popupBtns}>
+              {!!coachPopup?.bodyTe && (
+                <TouchableOpacity
+                  onPress={() => {
+                    if (speakingTelugu) { stopCoachSpeech(); setSpeakingTelugu(false); }
+                    else {
+                      setSpeakingTelugu(true);
+                      speakCoachText(coachPopup.bodyTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                    }
+                  }}
+                  style={styles.popupVoiceBtn}
+                >
+                  <Icon name="bell" size={14} color={colors.primary} />
+                  <Text style={styles.popupVoiceText}>{speakingTelugu ? 'Stop Voice' : 'Speak Telugu'}</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                onPress={() => {
+                  const target = coachPopup?.actionPlan;
+                  stopCoachSpeech();
+                  setCoachPopup(null);
+                  if (target) playWorkoutPlan(target);
+                }}
+                style={[styles.popupPrimaryBtn, coachPopup?.kind === 'relief' && { backgroundColor: '#E11D48' }]}
+              >
+                <Text style={styles.popupPrimaryText}>{coachPopup?.actionLabel || 'Start Now'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Weekly Habit & Optimal Reminder Timing Modal */}
+      <Modal visible={weeklyModalOpen} transparent animationType="slide" onRequestClose={() => setWeeklyModalOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>7-Day Habit &amp; Timing Report</Text>
+              <TouchableOpacity onPress={() => setWeeklyModalOpen(false)}>
+                <Icon name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              <View style={styles.weekPatternBadge}>
+                <Text style={styles.weekPatternText}>
+                  {weeklyReport?.habitPattern || 'Tracking your daily routine'}
+                </Text>
+              </View>
+              <Text style={styles.modalHint}>{weeklyReport?.reportEn || 'Open and complete workouts across the week so we can learn your best training times.'}</Text>
+              {!!weeklyReport?.reportTe && (
+                <View style={styles.popupTeBox}>
+                  <Text style={styles.popupTeText}>{weeklyReport.reportTe}</Text>
+                </View>
+              )}
+              {!!weeklyReport?.windows && (
+                <View style={styles.windowList}>
+                  {([
+                    { key: 'morning', label: 'Morning (5 AM – 12 PM)' },
+                    { key: 'afternoon', label: 'Afternoon (12 PM – 5 PM)' },
+                    { key: 'evening', label: 'Evening (5 PM – 11 PM)' },
+                  ] as const).map((w) => {
+                    const stat = weeklyReport.windows[w.key] || { opens: 0, workouts: 0, avgTime: '--', sharePct: 0 };
+                    return (
+                      <View key={w.key} style={styles.windowRow}>
+                        <View style={styles.windowRowTop}>
+                          <Text style={styles.windowLbl}>{w.label}</Text>
+                          <Text style={styles.windowTime}>Best: {stat.avgTime}</Text>
+                        </View>
+                        <View style={styles.windowTrack}>
+                          <View style={[styles.windowFill, { width: `${Math.max(stat.sharePct ? 8 : 0, Number(stat.sharePct || 0))}%` }]} />
+                        </View>
+                        <Text style={styles.windowMeta}>
+                          {stat.opens} app opens · {stat.workouts} workouts completed ({stat.sharePct}%)
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+              {!!weeklyReport?.reportTe && (
+                <TouchableOpacity
+                  onPress={() => speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate)}
+                  style={styles.secondarySheetBtn}
+                >
+                  <Text style={styles.secondarySheetText}>Speak Telugu</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                onPress={applySuggestedReminderTimes}
+                disabled={applyingSchedule || !weeklyReport?.suggestedSchedule}
+                style={[styles.modalPrimaryBtn, { flex: 1, marginTop: 0 }]}
+              >
+                <Text style={styles.modalPrimaryText}>
+                  {applyingSchedule ? 'Syncing...' : 'Set Smart Reminder Times'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Health Condition & Pain Profile Modal */}
       <Modal visible={healthModalOpen} transparent animationType="slide" onRequestClose={() => setHealthModalOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
@@ -856,7 +1047,7 @@ export default function HomeScreen() {
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
               <Text style={styles.modalHint}>
-                Groq AI builds your Home workouts &amp; exercises strictly from these health answers.
+                Smart Coach customizes every exercise on your Home page directly from your health answers.
               </Text>
               <Text style={styles.modalLabel}>Health Condition</Text>
               <View style={styles.modalChips}>
@@ -907,34 +1098,44 @@ export default function HomeScreen() {
               </View>
             </ScrollView>
             <TouchableOpacity onPress={saveHealthProfile} disabled={savingHealth} style={styles.modalPrimaryBtn}>
-              <Text style={styles.modalPrimaryText}>{savingHealth ? 'Analyzing with Groq...' : 'Save & Build My Home Plan'}</Text>
+              <Text style={styles.modalPrimaryText}>{savingHealth ? 'Building Personal Plan...' : 'Save & Build My Home Plan'}</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      {/* Modal 2: Morning Workout Check-In -> Evening DB / Pain-Relief Suggestion */}
+      {/* Time-Aware Check-In & AI Condition Feedback Modal */}
       <Modal visible={checkinModalOpen} transparent animationType="slide" onRequestClose={() => setCheckinModalOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
             <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>Morning Result &amp; Energy Check-In</Text>
+              <Text style={styles.modalTitle}>
+                {ciPromptMode === 'morning_pre'
+                  ? `Morning Check-In · ${displayName}`
+                  : ciPromptMode === 'afternoon'
+                    ? `Afternoon Check-In · ${displayName}`
+                    : `Evening Check-In · ${displayName}`}
+              </Text>
               <TouchableOpacity onPress={() => setCheckinModalOpen(false)}>
                 <Icon name="close" size={20} color={colors.text} />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-              <Text style={styles.modalLabel}>How much time did you train this morning?</Text>
-              <View style={styles.modalChips}>
-                {[0, 10, 15, 25].map((m) => (
-                  <TouchableOpacity key={m} onPress={() => setCiMinutesDone(m)} style={[styles.mChip, ciMinutesDone === m && styles.mChipOn]}>
-                    <Text style={[styles.mChipText, ciMinutesDone === m && styles.mChipTextOn]}>
-                      {m === 0 ? 'Missed AM' : `${m} min`}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={styles.modalLabel}>How much time can you work out now / evening?</Text>
+              {ciPromptMode !== 'morning_pre' && (
+                <>
+                  <Text style={styles.modalLabel}>How much time did you train earlier today?</Text>
+                  <View style={styles.modalChips}>
+                    {[0, 10, 15, 25].map((m) => (
+                      <TouchableOpacity key={m} onPress={() => setCiMinutesDone(m)} style={[styles.mChip, ciMinutesDone === m && styles.mChipOn]}>
+                        <Text style={[styles.mChipText, ciMinutesDone === m && styles.mChipTextOn]}>
+                          {m === 0 ? 'Missed Earlier' : `${m} min`}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
+              <Text style={styles.modalLabel}>How much time can you work out now?</Text>
               <View style={styles.modalChips}>
                 {[7, 10, 15, 20, 30].map((m) => (
                   <TouchableOpacity key={m} onPress={() => setCiAvailableMin(m)} style={[styles.mChip, ciAvailableMin === m && styles.mChipOn]}>
@@ -942,7 +1143,7 @@ export default function HomeScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
-              <Text style={styles.modalLabel}>How is your energy level right now?</Text>
+              <Text style={styles.modalLabel}>How is your energy level?</Text>
               <View style={styles.modalChips}>
                 {([
                   { key: 'low' as const, label: 'Low / Tired' },
@@ -954,7 +1155,7 @@ export default function HomeScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
-              <Text style={styles.modalLabel}>Any body pain or issue? (Checked in DB / Relief Alert)</Text>
+              <Text style={styles.modalLabel}>Any body pain or condition right now?</Text>
               <View style={styles.modalChips}>
                 {PAIN_OPTIONS.map((p) => {
                   const on = ciPains.includes(p);
@@ -968,21 +1169,21 @@ export default function HomeScreen() {
               <TextInput
                 value={ciNote}
                 onChangeText={setCiNote}
-                placeholder="Optional pain or issue note (e.g. tight calves)"
+                placeholder="Any pain, fatigue, or health note"
                 placeholderTextColor={colors.textMuted}
                 style={styles.modalInput}
               />
             </ScrollView>
             <TouchableOpacity onPress={submitMorningCheckin} disabled={savingCheckin} style={styles.modalPrimaryBtn}>
               <Text style={styles.modalPrimaryText}>
-                {savingCheckin ? 'Checking DB & AI...' : 'Find Evening / Pain-Relief Workout'}
+                {savingCheckin ? 'Matching Exercises...' : 'Get Condition-Matched Workout'}
               </Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      {/* Modal 3: End-of-Day Feedback -> Next Day Adaptation Loop */}
+      {/* End-of-Day Feedback -> Next Day Loop */}
       <Modal visible={feedbackModalOpen} transparent animationType="slide" onRequestClose={() => setFeedbackModalOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalSheet}>
@@ -994,7 +1195,7 @@ export default function HomeScreen() {
             </View>
             <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
               <Text style={styles.modalHint}>
-                Tell our AI coach how today felt — tomorrow&apos;s workouts &amp; exercises on Home will adapt automatically.
+                Tell Smart Coach how today felt — tomorrow&apos;s workouts &amp; exercises on Home will adapt automatically.
               </Text>
               <Text style={styles.modalLabel}>How did your body feel?</Text>
               <View style={styles.modalChips}>
@@ -1023,14 +1224,14 @@ export default function HomeScreen() {
               <TextInput
                 value={fbNote}
                 onChangeText={setFbNote}
-                placeholder="Any specific feedback or goal for tomorrow"
+                placeholder="Any specific feedback or issue"
                 placeholderTextColor={colors.textMuted}
                 style={styles.modalInput}
               />
             </ScrollView>
             <TouchableOpacity onPress={submitDayFeedback} disabled={savingFeedback} style={styles.modalPrimaryBtn}>
               <Text style={styles.modalPrimaryText}>
-                {savingFeedback ? 'Updating Next Day...' : 'Save Feedback & Adapt Tomorrow'}
+                {savingFeedback ? 'Adapting Tomorrow...' : 'Save Feedback & Adapt Tomorrow'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1079,38 +1280,6 @@ const styles = StyleSheet.create({
   healthFilterText: { flex: 1, fontSize: 11, fontWeight: '800', color: colors.primary, lineHeight: 16 },
   healthEditTag: { fontSize: 11, fontWeight: '900', color: colors.white, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
 
-  teluguCoachCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
-    borderWidth: 1, borderColor: '#CFE0FF', ...shadows.card,
-  },
-  teluguCoachCardMissed: { backgroundColor: '#FFFBEB', borderColor: '#FCD34D' },
-  teluguHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  teluguKicker: { fontSize: 10, fontWeight: '900', color: colors.primary, letterSpacing: 0.8 },
-  teluguBody: { fontSize: 12, color: colors.text, fontWeight: '700', marginTop: 4, lineHeight: 17 },
-  teluguSub: { fontSize: 12, color: colors.textSecondary, marginTop: 4, lineHeight: 18 },
-  teluguActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  teluguBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primary,
-    borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7,
-  },
-  teluguBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
-  teluguCheckinBtn: {
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7,
-    justifyContent: 'center',
-  },
-  teluguCheckinText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
-
-  reliefAlertCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#FFF1F2', borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: '#FDA4AF',
-  },
-  reliefAlertTitle: { fontSize: 12, fontWeight: '900', color: '#9F1239' },
-  reliefAlertBody: { fontSize: 11, color: '#881337', marginTop: 3, lineHeight: 16 },
-  reliefAlertTe: { fontSize: 11, color: '#9F1239', marginTop: 3, lineHeight: 16 },
-  reliefStartBtn: { backgroundColor: '#E11D48', borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 8 },
-  reliefStartText: { color: colors.white, fontSize: 11, fontWeight: '900' },
-
   loadingHero: {
     marginHorizontal: spacing.lg, marginTop: spacing.md, minHeight: 160, borderRadius: radius.xl,
     backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 10, ...shadows.card,
@@ -1127,32 +1296,35 @@ const styles = StyleSheet.create({
   heroKicker: { ...typography.tiny, color: 'rgba(255,255,255,0.8)', letterSpacing: 1.1 },
   heroTitle: { ...typography.h2, color: colors.white, marginTop: 6, lineHeight: 27 },
   heroSub: { ...typography.caption, color: 'rgba(255,255,255,0.86)', marginTop: 6, lineHeight: 17 },
+  heroCtaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   heroCta: {
-    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6,
-    backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 8, marginTop: 14,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 8,
   },
   heroCtaText: { ...typography.caption, color: colors.primary, fontWeight: '800' },
+  heroVoicePill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 7,
+  },
+  heroVoiceText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   heroArt: {
-    width: 128, height: 146, justifyContent: 'center', alignItems: 'center',
+    width: 124, height: 142, justifyContent: 'center', alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: radius.lg, marginLeft: -6,
   },
 
-  coachCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md, borderWidth: 1, borderColor: '#D6E4FF', ...shadows.card,
+  quickActionPair: {
+    flexDirection: 'row', gap: 10, marginHorizontal: spacing.lg, marginTop: spacing.md,
   },
-  coachHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  coachIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  coachKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 0.9 },
-  coachTitle: { fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 2 },
-  refreshMiniBtn: { backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
-  refreshMiniText: { fontSize: 10, fontWeight: '800', color: colors.primary },
-  coachBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  coachBtn: {
-    width: '48%', height: 36, borderRadius: radius.pill, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
+  quickActionCard: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9,
+    backgroundColor: colors.white, borderRadius: radius.lg, padding: 12,
+    borderWidth: 1, borderColor: '#DCE7FF', ...shadows.card,
   },
-  coachBtnPrimary: { backgroundColor: colors.primary },
-  coachBtnText: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  quickActionIcon: {
+    width: 34, height: 34, borderRadius: 10, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
+  },
+  quickActionTitle: { fontSize: 12, fontWeight: '900', color: colors.text },
+  quickActionSub: { fontSize: 10, color: colors.textSecondary, marginTop: 2 },
 
   featuredHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, marginTop: spacing.xl, marginBottom: spacing.md },
   headWithIcon: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
@@ -1233,6 +1405,51 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#C8D8FF',
   },
   catalogBtnText: { fontSize: 13, fontWeight: '800', color: colors.primary },
+
+  centerBackdrop: {
+    flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: spacing.lg,
+  },
+  popupCard: {
+    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg,
+    borderWidth: 1, borderColor: '#CFE0FF', ...shadows.card, gap: 10,
+  },
+  popupCardRelief: { borderColor: '#FDA4AF' },
+  popupHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  popupBadge: {
+    width: 38, height: 38, borderRadius: 12, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
+  },
+  popupTitle: { flex: 1, ...typography.h3, color: colors.text },
+  popupBodyEn: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+  popupTeBox: { backgroundColor: '#F4F7FF', borderRadius: radius.md, padding: 11, borderLeftWidth: 3, borderLeftColor: colors.primary },
+  popupTeText: { fontSize: 13, color: colors.text, lineHeight: 20, fontWeight: '600' },
+  popupBtns: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  popupVoiceBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingVertical: 11,
+  },
+  popupVoiceText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  popupPrimaryBtn: {
+    flex: 1.2, backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 11, alignItems: 'center', justifyContent: 'center',
+  },
+  popupPrimaryText: { color: colors.white, fontSize: 12, fontWeight: '900' },
+
+  weekPatternBadge: {
+    alignSelf: 'flex-start', backgroundColor: '#E7F8EF', borderRadius: radius.pill,
+    paddingHorizontal: 11, paddingVertical: 5, marginBottom: 8,
+  },
+  weekPatternText: { fontSize: 11, fontWeight: '900', color: '#117A45' },
+  windowList: { gap: 10, marginTop: 12 },
+  windowRow: { backgroundColor: colors.canvas, borderRadius: radius.md, padding: 10, gap: 5 },
+  windowRowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  windowLbl: { fontSize: 12, fontWeight: '800', color: colors.text },
+  windowTime: { fontSize: 11, fontWeight: '900', color: colors.primary },
+  windowTrack: { height: 7, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' },
+  windowFill: { height: 7, borderRadius: 4, backgroundColor: colors.primary },
+  windowMeta: { fontSize: 11, color: colors.textSecondary },
+  secondarySheetBtn: {
+    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 13, alignItems: 'center', justifyContent: 'center',
+  },
+  secondarySheetText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, gap: 10 },

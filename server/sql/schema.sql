@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS user_settings (
   first_day_of_week   VARCHAR(16)    NULL,
   preferred_voice_lang VARCHAR(10)   NOT NULL DEFAULT 'te',
   morning_time        VARCHAR(8)     NOT NULL DEFAULT '07:30',
+  afternoon_enabled   TINYINT(1)     NOT NULL DEFAULT 0,
+  afternoon_time      VARCHAR(8)     NOT NULL DEFAULT '14:00',
   evening_time        VARCHAR(8)     NOT NULL DEFAULT '18:30',
   tz_offset_min       SMALLINT       NOT NULL DEFAULT -330,
   updated_at          DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -526,4 +528,20 @@ CREATE TABLE IF NOT EXISTS user_daily_ai_plans (
   UNIQUE KEY uq_user_daily_ai (user_id, plan_date),
   KEY idx_user_daily_date (user_id, plan_date),
   CONSTRAINT fk_daily_ai_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7-day app open & workout timing tracker for weekly habit & reminder analysis
+CREATE TABLE IF NOT EXISTS user_open_events (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id      BIGINT UNSIGNED NOT NULL,
+  local_date   DATE            NOT NULL,
+  local_hour   TINYINT         NOT NULL,
+  local_minute TINYINT         NOT NULL DEFAULT 0,
+  slot         VARCHAR(16)     NOT NULL,
+  event_type   VARCHAR(24)     NOT NULL DEFAULT 'app_open',
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_open_user_date_hour (user_id, local_date, local_hour, event_type),
+  KEY idx_open_user_date (user_id, local_date),
+  CONSTRAINT fk_open_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

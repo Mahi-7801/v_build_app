@@ -306,7 +306,7 @@ export function BodyConcernsScreen({ answers, set, onNext, onBack, onSkip }: Ste
       <View style={s.infoBanner}>
         <Image source={IMG.discomfort} resizeMode="contain" style={s.infoIcon} />
         <Text style={s.infoText}>
-          Groq AI uses your health conditions, BMI, and pain check to customize every exercise on your Home page.
+          Smart Coach uses your health conditions, BMI, and pain check to customize every exercise on your Home page.
         </Text>
       </View>
       <SectionLabel>Any health condition?</SectionLabel>

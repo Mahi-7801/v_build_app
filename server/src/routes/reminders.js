@@ -35,7 +35,7 @@ router.post('/', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/** Upsert smart Morning / Evening AI voice coach schedules for the signed-in user. */
+/** Upsert smart Morning / Afternoon / Evening AI voice coach schedules for the signed-in user. */
 router.post('/daily-slots', async (req, res, next) => {
   try {
     const b = req.body || {};
@@ -43,6 +43,14 @@ router.post('/daily-slots', async (req, res, next) => {
       { type: 'morning', enabled: b.morningEnabled !== false, time: b.morningTime || '07:30', title: b.morningTitle || 'Morning AI Coach' },
       { type: 'evening', enabled: b.eveningEnabled !== false, time: b.eveningTime || '18:30', title: b.eveningTitle || 'Evening AI Coach' },
     ];
+    if ('afternoonEnabled' in b || b.afternoonTime) {
+      slots.push({
+        type: 'afternoon',
+        enabled: !!b.afternoonEnabled,
+        time: b.afternoonTime || '14:00',
+        title: b.afternoonTitle || 'Afternoon Smart Check-In',
+      });
+    }
     const voiceFlag = b.voiceEnabled !== false ? 1 : 0;
     const saved = [];
     for (const s of slots) {

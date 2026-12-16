@@ -1119,7 +1119,7 @@ async function generateHomeFeedForUser(snap, exRows, options = {}) {
       bmiInfo.bmi > 0 ? `BMI ${bmiInfo.bmi} (${bmiInfo.bmiCategory})` : null,
       healthLabel || null,
       painLabel ? `Protecting: ${painLabel}` : null,
-    ].filter(Boolean).join(' · ') || 'Personalized by Groq AI',
+    ].filter(Boolean).join(' · ') || 'Personalized Smart Coach',
     heroPlan,
     dailyCards: [
       {
@@ -1235,18 +1235,28 @@ router.all('/home-plan', optionalAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-/** Check daily morning/evening completion, missed alerts, Telugu greetings & pending feedback prompts. */
+/** Check daily morning/evening completion, time-of-day check-in mode, app-open tracking & Telugu greetings. */
 router.get('/coach-state', requireAuth, async (req, res, next) => {
   try {
     const snap = await loadUserSnapshot(req, req.query || {});
-    const { localDate, localHour } = getClientLocalClock(
-      req.query?.tzOffsetMin ?? snap.tzOffsetMin,
-      req.query?.localDate,
-      req.query?.localHour
-    );
+    const tzMin = Number.isFinite(Number(req.query?.tzOffsetMin)) ? Number(req.query.tzOffsetMin) : snap.tzOffsetMin;
+    const { localDate, localHour } = getClientLocalClock(tzMin, req.query?.localDate, req.query?.localHour);
+    const localNow = new Date(Date.now() - Number(tzMin || -330) * 60_000);
+    const localMinute = Number.isFinite(Number(req.query?.localMinute)) ? Number(req.query.localMinute) : localNow.getUTCMinutes();
+    const timeWindow = localHour < 12 ? 'morning' : localHour < 17 ? 'afternoon' : 'evening';
+
+    // Log user's app-open clock pattern for 7-day habit & reminder time analysis
+    db.query(
+      `INSERT IGNORE INTO user_open_events (user_id, local_date, local_hour, local_minute, slot, event_type)
+       VALUES (?, ?, ?, ?, ?, 'app_open')`,
+      [req.user.id, localDate, localHour, localMinute, timeWindow]
+    ).catch(() => {});
 
     const [settingsRow, todayRow] = await Promise.all([
-      db.one('SELECT focus_areas_json, health_conditions_json, concerns_json FROM user_settings WHERE user_id = ?', [req.user.id]),
+      db.one(
+        'SELECT focus_areas_json, health_conditions_json, concerns_json, afternoon_enabled, afternoon_time FROM user_settings WHERE user_id = ?',
+        [req.user.id]
+      ),
       db.one('SELECT * FROM user_daily_ai_plans WHERE user_id = ? AND plan_date = ?', [req.user.id, localDate]),
     ]);
 
@@ -1270,7 +1280,13 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
       missedSlot = 'morning';
     }
 
-    const needsMorningCheckin = !needsHealthOnboarding && !eveningDone && !checkinDone && (morningDone || localHour >= 11);
+    let checkinPromptMode = null;
+    if (!needsHealthOnboarding && !checkinDone && !eveningDone) {
+      if (localHour < 11 && !morningDone) checkinPromptMode = 'morning_pre';
+      else if (localHour >= 11 && localHour < 17) checkinPromptMode = 'afternoon';
+      else if (localHour >= 17) checkinPromptMode = 'evening';
+    }
+    const needsMorningCheckin = !!checkinPromptMode;
     const needsDayFeedback = !needsHealthOnboarding && (morningDone || eveningDone || snap.completedToday > 0) && !feedbackDone && (eveningDone || localHour >= 20);
     const dayNumber = Number(todayRow?.day_number || snap.performanceInput?.dayNumber || 1);
     const pains = canonicalPain(snap.concerns || []);
@@ -1286,6 +1302,8 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
     return res.json({
       userName: snap.userName || req.user.display_name,
       planDate: localDate,
+      localHour,
+      timeWindow,
       dayNumber,
       needsHealthOnboarding,
       morningDone,
@@ -1293,6 +1311,7 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
       checkinDone,
       feedbackDone,
       missedSlot,
+      checkinPromptMode,
       needsMorningCheckin,
       needsDayFeedback,
       reliefAlert,
@@ -1300,6 +1319,8 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
       friendlyMessageTe: te,
       preferredVoiceLang: snap.preferredVoiceLang || 'te',
       morningTime: snap.morningTime || '07:30',
+      afternoonEnabled: !!settingsRow?.afternoon_enabled,
+      afternoonTime: settingsRow?.afternoon_time || '14:00',
       eveningTime: snap.eveningTime || '18:30',
     });
   } catch (e) { next(e); }
@@ -1354,7 +1375,7 @@ router.post('/morning-checkin', requireAuth, async (req, res, next) => {
         title: hasActivePain ? `Pain-Relief Suggestion for ${userName}` : `Evening Workout Ready (${availableTimeMin} min)`,
         message: hasActivePain
           ? `We checked your body status (${painLabels}). Suggestion: Do this gentle workout for relief of your body pains — "${eveningPlan.title}".`
-          : `No prebuilt DB match fit all your constraints, so Groq AI created "${eveningPlan.title}" for your ${energyLevel} energy (${availableTimeMin} min).`,
+          : `No prebuilt workout fit all constraints, so your Smart Coach built "${eveningPlan.title}" for your ${energyLevel} energy (${availableTimeMin} min).`,
         messageTe: hasActivePain
           ? `${userName} గారు! మీకు ${painLabels} నొప్పి ఉన్నందున, ఈ సులభమైన వర్కౌట్ చేయమని సూచిస్తున్నాము: "${eveningPlan.title}".`
           : `${userName} గారు! మీ శక్తికి (${energyLevel}) తగిన ${availableTimeMin} నిమిషాల సాయంత్రం AI వర్కౌట్ "${eveningPlan.title}" సిద్ధంగా ఉంది.`,
@@ -1476,6 +1497,146 @@ router.post('/day-feedback', requireAuth, async (req, res, next) => {
       message: feedback.pains.length || feedback.issueNote
         ? `Thanks! Day ${dayNum + 1} on your Home page has been adjusted gently to ease ${feedback.pains.join(', ') || feedback.issueNote}.`
         : `Awesome Day ${dayNum}! Day ${dayNum + 1} step-up recommendations are ready on your Home page.`,
+    });
+  } catch (e) { next(e); }
+});
+
+function formatAvgTime(minutesArr, fallbackHHMM) {
+  if (!minutesArr.length) return fallbackHHMM;
+  const sorted = [...minutesArr].sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length / 2)];
+  const rounded = Math.round(med / 5) * 5;
+  const hh = String(Math.floor(rounded / 60) % 24).padStart(2, '0');
+  const mm = String(rounded % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/** 7-day Usage Habit & Timing Pattern AI Report + Optimal Voice Reminder Suggestions. */
+router.get('/weekly-report', requireAuth, async (req, res, next) => {
+  try {
+    const snap = await loadUserSnapshot(req, req.query || {});
+    const tzMin = Number.isFinite(Number(req.query?.tzOffsetMin)) ? Number(req.query.tzOffsetMin) : snap.tzOffsetMin;
+    const { localDate } = getClientLocalClock(tzMin, req.query?.localDate);
+    const cutoffDt = new Date(`${localDate}T00:00:00Z`);
+    cutoffDt.setUTCDate(cutoffDt.getUTCDate() - 6);
+    const cutoffIso = cutoffDt.toISOString().slice(0, 10);
+
+    const [openRows, sessionRows, dailyRows] = await Promise.all([
+      db.query(
+        'SELECT local_date, local_hour, local_minute, slot FROM user_open_events WHERE user_id = ? AND local_date >= ?',
+        [req.user.id, cutoffIso]
+      ).catch(() => []),
+      db.query(
+        `SELECT started_at, duration_sec, total_calories, title
+         FROM workout_sessions
+         WHERE user_id = ? AND status = 'completed' AND started_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)`,
+        [req.user.id]
+      ).catch(() => []),
+      db.query(
+        'SELECT plan_date, morning_done, evening_done FROM user_daily_ai_plans WHERE user_id = ? AND plan_date >= ?',
+        [req.user.id, cutoffIso]
+      ).catch(() => []),
+    ]);
+
+    const buckets = {
+      morning: { opens: 0, workouts: 0, mins: [] },
+      afternoon: { opens: 0, workouts: 0, mins: [] },
+      evening: { opens: 0, workouts: 0, mins: [] },
+    };
+
+    for (const r of openRows || []) {
+      const h = Number(r.local_hour);
+      const m = Number(r.local_minute || 0);
+      const key = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+      buckets[key].opens++;
+      buckets[key].mins.push(h * 60 + m);
+    }
+    for (const s of sessionRows || []) {
+      const dt = new Date(new Date(s.started_at).getTime() - Number(tzMin || -330) * 60_000);
+      const h = dt.getUTCHours();
+      const m = dt.getUTCMinutes();
+      const key = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
+      buckets[key].workouts++;
+      buckets[key].mins.push(h * 60 + m);
+    }
+
+    const amActivity = buckets.morning.opens + buckets.morning.workouts * 2;
+    const aftActivity = buckets.afternoon.opens + buckets.afternoon.workouts * 2;
+    const pmActivity = buckets.evening.opens + buckets.evening.workouts * 2;
+    const totalActivity = Math.max(1, amActivity + aftActivity + pmActivity);
+
+    const suggestedMorningTime = formatAvgTime(buckets.morning.mins, snap.morningTime || '07:30');
+    const suggestedAfternoonTime = formatAvgTime(buckets.afternoon.mins, '14:00');
+    const suggestedEveningTime = formatAvgTime(buckets.evening.mins, snap.eveningTime || '18:30');
+    const suggestedAfternoonEnabled = buckets.afternoon.opens > 0 || buckets.afternoon.workouts > 0;
+
+    let habitPattern = 'Balanced Morning & Evening';
+    if (amActivity > 0 && pmActivity > 0 && aftActivity > 0) {
+      habitPattern = 'Morning & Evening Regular + Occasional Afternoon';
+    } else if (aftActivity > amActivity && aftActivity >= pmActivity) {
+      habitPattern = 'Afternoon Peak User';
+    } else if (pmActivity > amActivity * 1.5) {
+      habitPattern = 'Evening Preferred User';
+    } else if (amActivity > pmActivity * 1.5) {
+      habitPattern = 'Morning Focused User';
+    }
+
+    const userName = snap.userName || req.user.display_name || 'Friend';
+    const workouts7d = (sessionRows || []).length;
+    const activeDays = new Set([
+      ...(openRows || []).map((r) => String(r.local_date).slice(0, 10)),
+      ...(dailyRows || []).filter((d) => d.morning_done || d.evening_done).map((d) => String(d.plan_date).slice(0, 10)),
+    ]).size;
+
+    let reportEn = `${userName}, over the last 7 days you opened/trained ${buckets.morning.opens + buckets.morning.workouts}x in the morning, ${buckets.afternoon.opens + buckets.afternoon.workouts}x in the afternoon, and ${buckets.evening.opens + buckets.evening.workouts}x in the evening (${workouts7d} completed workouts). We recommend voice reminders at ${suggestedMorningTime}${suggestedAfternoonEnabled ? `, ${suggestedAfternoonTime} (afternoon check-in),` : ''} and ${suggestedEveningTime}.`;
+    let reportTe = `గత 7 రోజులలో ${userName} గారు ఉదయం ${buckets.morning.opens + buckets.morning.workouts} సార్లు, మధ్యాహ్నం ${buckets.afternoon.opens + buckets.afternoon.workouts} సార్లు, సాయంత్రం ${buckets.evening.opens + buckets.evening.workouts} సార్లు యాప్/వర్కౌట్ చేశారు. మీ సమయాన్ని బట్టి ఉదయం ${suggestedMorningTime}${suggestedAfternoonEnabled ? `, మధ్యాహ్నం ${suggestedAfternoonTime},` : ''} మరియు సాయంత్రం ${suggestedEveningTime} కు తెలుగు వాయిస్ రిమైండర్లు సెట్ చేయడం ఉత్తమం!`;
+
+    const apiKey = (process.env.GROQ_API_KEY || config.groq.apiKey || '').trim();
+    const model = (process.env.GROQ_MODEL || config.groq.model || 'openai/gpt-oss-20b').trim();
+    if (apiKey && totalActivity > 1) {
+      try {
+        const gRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            messages: [{
+              role: 'user',
+              content: `Analyze ${userName}'s 7-day fitness app usage and workout history and return JSON {"reportEn":"2 concise personalized coaching sentences recommending best reminder times","reportTe":"warm natural Telugu 2 sentences with their name ${userName} explaining best reminder times"}. Data: Morning opens=${buckets.morning.opens} workouts=${buckets.morning.workouts} (typical ${suggestedMorningTime}); Afternoon opens=${buckets.afternoon.opens} workouts=${buckets.afternoon.workouts} (typical ${suggestedAfternoonTime}); Evening opens=${buckets.evening.opens} workouts=${buckets.evening.workouts} (typical ${suggestedEveningTime}); total workouts=${workouts7d}; pattern="${habitPattern}". Do not mention API or engine names.`,
+            }],
+            temperature: 0.4,
+            max_completion_tokens: 450,
+            response_format: { type: 'json_object' },
+          }),
+          signal: AbortSignal.timeout(12000),
+        });
+        if (gRes.ok) {
+          const j = await gRes.json();
+          const parsed = parseJsonSafe(j?.choices?.[0]?.message?.content);
+          if (parsed?.reportEn) reportEn = parsed.reportEn;
+          if (parsed?.reportTe) reportTe = parsed.reportTe;
+        }
+      } catch { /* keep deterministic analysis */ }
+    }
+
+    return res.json({
+      userName,
+      activeDays,
+      workouts7d,
+      habitPattern,
+      windows: {
+        morning: { opens: buckets.morning.opens, workouts: buckets.morning.workouts, avgTime: suggestedMorningTime, sharePct: Math.round((amActivity / totalActivity) * 100) },
+        afternoon: { opens: buckets.afternoon.opens, workouts: buckets.afternoon.workouts, avgTime: suggestedAfternoonTime, sharePct: Math.round((aftActivity / totalActivity) * 100) },
+        evening: { opens: buckets.evening.opens, workouts: buckets.evening.workouts, avgTime: suggestedEveningTime, sharePct: Math.round((pmActivity / totalActivity) * 100) },
+      },
+      suggestedSchedule: {
+        morningTime: suggestedMorningTime,
+        afternoonEnabled: suggestedAfternoonEnabled,
+        afternoonTime: suggestedAfternoonTime,
+        eveningTime: suggestedEveningTime,
+      },
+      reportEn,
+      reportTe,
     });
   } catch (e) { next(e); }
 });

@@ -173,7 +173,7 @@ const SETTING_FIELDS = [
   'focus_areas_json', 'concerns_json', 'health_conditions_json',
   'main_goal', 'motivation', 'pushup_level', 'activity_level',
   'weekly_days', 'first_day_of_week', 'preferred_voice_lang',
-  'morning_time', 'evening_time', 'tz_offset_min',
+  'morning_time', 'afternoon_enabled', 'afternoon_time', 'evening_time', 'tz_offset_min',
 ];
 
 const HEALTH_AFFECTING_FIELDS = new Set([

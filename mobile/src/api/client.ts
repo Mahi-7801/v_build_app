@@ -138,6 +138,7 @@ function localClockParams() {
   return {
     localDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
     localHour: now.getHours(),
+    localMinute: now.getMinutes(),
     tzOffsetMin: now.getTimezoneOffset(),
   };
 }
@@ -174,6 +175,12 @@ export const aiApi = {
     client.post('/ai/morning-checkin', { ...payload, ...localClockParams() }, { timeout: 45000, __noRetry: true } as any),
   dayFeedback: (payload: { feeling: string; pains: string[]; issueNote?: string }) =>
     client.post('/ai/day-feedback', { ...payload, ...localClockParams() }, { timeout: 45000, __noRetry: true } as any),
+  weeklyReport: () =>
+    client.get('/ai/weekly-report', {
+      params: localClockParams(),
+      timeout: 25000,
+      force: true,
+    } as any),
 };
 
 export const authApi = {
@@ -265,10 +272,13 @@ export const remindersApi = {
   syncDailySlots: (payload: {
     morningEnabled: boolean;
     morningTime: string;
+    afternoonEnabled?: boolean;
+    afternoonTime?: string;
     eveningEnabled: boolean;
     eveningTime: string;
     voiceEnabled?: boolean;
     morningTitle?: string;
+    afternoonTitle?: string;
     eveningTitle?: string;
   }) => client.post('/reminders/daily-slots', payload),
   create: (payload: any) => client.post('/reminders', payload),

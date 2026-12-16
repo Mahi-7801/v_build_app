@@ -56,6 +56,8 @@ export type AiCoachSlot = 'morning' | 'midday' | 'evening' | 'bedtime' | 'daily'
 export interface DailyAiScheduleConfig {
   morningEnabled: boolean;
   morningTime: string; // HH:MM
+  afternoonEnabled?: boolean;
+  afternoonTime?: string; // HH:MM
   eveningEnabled: boolean;
   eveningTime: string; // HH:MM
   autoSpeak: boolean;
@@ -64,6 +66,8 @@ export interface DailyAiScheduleConfig {
 export const DEFAULT_DAILY_AI_SCHEDULE: DailyAiScheduleConfig = {
   morningEnabled: true,
   morningTime: '07:30',
+  afternoonEnabled: false,
+  afternoonTime: '14:00',
   eveningEnabled: true,
   eveningTime: '18:30',
   autoSpeak: true,

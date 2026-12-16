@@ -106,10 +106,34 @@ async function ensureUserDailyAiPlansTable() {
   }
 }
 
+async function ensureUserOpenEventsTable() {
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS user_open_events (
+        id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id      BIGINT UNSIGNED NOT NULL,
+        local_date   DATE            NOT NULL,
+        local_hour   TINYINT         NOT NULL,
+        local_minute TINYINT         NOT NULL DEFAULT 0,
+        slot         VARCHAR(16)     NOT NULL,
+        event_type   VARCHAR(24)     NOT NULL DEFAULT 'app_open',
+        created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_open_user_date_hour (user_id, local_date, local_hour, event_type),
+        KEY idx_open_user_date (user_id, local_date),
+        CONSTRAINT fk_open_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+  } catch (e) {
+    console.error('[bootstrap] user_open_events table:', e.message);
+  }
+}
+
 async function bootstrap() {
   await ensurePaymentsTable();
   await ensureFeatureSuggestionsTable();
   await ensureUserDailyAiPlansTable();
+  await ensureUserOpenEventsTable();
   await ensureColumn('exercises', 'audio_url', 'VARCHAR(512) NULL', 'lottie_path');
   for (const [col, def] of [
     ['focus_areas_json', 'TEXT NULL'],
@@ -123,6 +147,8 @@ async function bootstrap() {
     ['first_day_of_week', 'VARCHAR(16) NULL'],
     ['preferred_voice_lang', "VARCHAR(10) NOT NULL DEFAULT 'te'"],
     ['morning_time', "VARCHAR(8) NOT NULL DEFAULT '07:30'"],
+    ['afternoon_enabled', 'TINYINT(1) NOT NULL DEFAULT 0'],
+    ['afternoon_time', "VARCHAR(8) NOT NULL DEFAULT '14:00'"],
     ['evening_time', "VARCHAR(8) NOT NULL DEFAULT '18:30'"],
     ['tz_offset_min', 'SMALLINT NOT NULL DEFAULT -330'],
   ]) {

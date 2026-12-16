@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, TextInput } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, TextInput, Alert } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -11,7 +11,7 @@ import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from '../components/Icon';
 import { ExerciseArt } from '../components/ExerciseArt';
-import { achievementsApi, healthApi, historyApi, usersApi } from '../api/client';
+import { achievementsApi, aiApi, healthApi, historyApi, usersApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { label } from '../i18n/labels';
 import { ScreenEnter } from '../components/ScreenEnter';
@@ -19,8 +19,8 @@ import type { HistorySession } from '../types';
 import { formatPoints } from '../points';
 import { BmiGauge } from '../components/FitnessExtras';
 import {
-  buildVoiceCoachScript, computeBmiProfile, speakCoachText, stopCoachSpeech,
-  type PerformanceSummary,
+  buildVoiceCoachScript, computeBmiProfile, loadDailyAiSchedule, saveDailyAiSchedule,
+  speakCoachText, stopCoachSpeech, type PerformanceSummary,
 } from '../utils/bmiPlan';
 import { fetchAiPerformanceMonitor, syncDailyAiCoach } from '../utils/dailyCoachSync';
 import { load7DayMuscleBalance, type MuscleBucket } from '../utils/healthFilter';
@@ -61,12 +61,15 @@ export default function HistoryScreen() {
   const [speakingBmi, setSpeakingBmi] = useState(false);
   const [perfMonitor, setPerfMonitor] = useState<PerformanceSummary | null>(null);
   const [muscleBalance, setMuscleBalance] = useState<Array<{ label: MuscleBucket; count: number }>>([]);
+  const [weeklyReport, setWeeklyReport] = useState<any>(null);
+  const [applyingHabitSched, setApplyingHabitSched] = useState(false);
 
   useEffect(() => () => stopCoachSpeech(), []);
 
   const load = useCallback(async (force = false) => {
     fetchAiPerformanceMonitor().then((p) => setPerfMonitor(p)).catch(() => { });
     load7DayMuscleBalance().then((m) => setMuscleBalance(m)).catch(() => { });
+    aiApi.weeklyReport().then((r) => setWeeklyReport(r.data)).catch(() => { });
     const uid = user?.id ?? null;
     if (!uid) { setRefreshing(false); return; }
     if (!force && progressCache && progressCache.userId === uid
@@ -384,6 +387,115 @@ export default function HistoryScreen() {
             </View>
           )}
 
+          {!!weeklyReport && (
+            <View style={styles.card}>
+              <View style={styles.cardHead}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.headerKicker}>7-DAY HABIT & VOICE SCHEDULE</Text>
+                  <Text style={styles.cardTitle}>{weeklyReport.habitPattern || 'Usage Window Pattern'}</Text>
+                </View>
+                <View style={styles.habitBadge}>
+                  <Text style={styles.habitBadgeText}>
+                    {weeklyReport.activeDays || 0}d · {weeklyReport.workouts7d || 0} done
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.habitWindows}>
+                {[
+                  { key: 'morning', label: 'Morning', icon: 'star' },
+                  { key: 'afternoon', label: 'Afternoon', icon: 'clock' },
+                  { key: 'evening', label: 'Evening', icon: 'flame' },
+                ].map((slot) => {
+                  const info = weeklyReport.windows?.[slot.key] || { opens: 0, workouts: 0, sharePct: 0, avgTime: '--:--' };
+                  const pct = Math.min(100, Math.max(info.sharePct > 0 ? 10 : 0, Number(info.sharePct || 0)));
+                  return (
+                    <View key={slot.key} style={styles.habitRow}>
+                      <View style={styles.habitLblWrap}>
+                        <Icon name={slot.icon as any} size={13} color={colors.primary} />
+                        <Text style={styles.habitLbl}>{slot.label}</Text>
+                      </View>
+                      <View style={styles.muscleTrack}>
+                        {pct > 0 && <View style={[styles.muscleFill, { width: `${pct}%` }]} />}
+                      </View>
+                      <Text style={styles.habitMeta}>
+                        {info.opens} open · {info.workouts} fit · {info.avgTime}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {!!weeklyReport.reportEn && (
+                <Text style={styles.bmiCoachHint}>{weeklyReport.reportEn}</Text>
+              )}
+
+              {!!weeklyReport.reportTe && (
+                <View style={styles.habitTeBox}>
+                  <View style={styles.habitTeHead}>
+                    <Text style={styles.habitTeLabel}>తెలుగు అలవాటు నివేదిక</Text>
+                    <TouchableOpacity
+                      style={styles.habitSpeakBtn}
+                      onPress={() => speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate)}
+                    >
+                      <Icon name="play" size={11} color={colors.white} />
+                      <Text style={styles.habitSpeakText}>Speak Telugu</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.habitTeBody}>{weeklyReport.reportTe}</Text>
+                </View>
+              )}
+
+              {!!weeklyReport.suggestedSchedule && (
+                <TouchableOpacity
+                  style={styles.bmiPlanBtn}
+                  disabled={applyingHabitSched}
+                  onPress={async () => {
+                    const sug = weeklyReport.suggestedSchedule;
+                    if (!sug) return;
+                    setApplyingHabitSched(true);
+                    try {
+                      const cur = await loadDailyAiSchedule();
+                      const nextSched = await saveDailyAiSchedule({
+                        ...cur,
+                        morningEnabled: true,
+                        morningTime: sug.morningTime || cur.morningTime,
+                        afternoonEnabled: !!sug.afternoonEnabled,
+                        afternoonTime: sug.afternoonTime || '14:00',
+                        eveningEnabled: true,
+                        eveningTime: sug.eveningTime || cur.eveningTime,
+                      });
+                      await updateSettings({
+                        morning_time: nextSched.morningTime,
+                        afternoon_enabled: nextSched.afternoonEnabled ? 1 : 0,
+                        afternoon_time: nextSched.afternoonTime,
+                        evening_time: nextSched.eveningTime,
+                        preferred_voice_lang: 'te',
+                      } as any);
+                      await syncDailyAiCoach({ scheduleOverride: nextSched, syncServerSlots: true });
+                      if (settings?.voice_enabled !== false && weeklyReport.reportTe) {
+                        speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate);
+                      }
+                      Alert.alert(
+                        'Voice Reminders Updated',
+                        `Telugu voice reminders synced (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
+                      );
+                    } finally {
+                      setApplyingHabitSched(false);
+                    }
+                  }}
+                >
+                  <Icon name="bell" size={14} color={colors.white} />
+                  <Text style={styles.bmiPlanBtnText}>
+                    {applyingHabitSched
+                      ? 'Saving Reminder Times...'
+                      : `Set Smart Times (${weeklyReport.suggestedSchedule.morningTime}${weeklyReport.suggestedSchedule.afternoonEnabled ? ` / ${weeklyReport.suggestedSchedule.afternoonTime}` : ''} / ${weeklyReport.suggestedSchedule.eveningTime})`}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
           {!!badges.length && (
             <View style={styles.badgeSection}>
               <Text style={styles.badgeSectionTitle}>Achievements</Text>
@@ -641,4 +753,23 @@ const styles = StyleSheet.create({
   },
   muscleFill: { height: 7, borderRadius: 4, backgroundColor: colors.primary },
   muscleCount: { width: 22, textAlign: 'right', fontSize: 11, fontWeight: '800', color: colors.text },
+  habitBadge: { backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
+  habitBadgeText: { fontSize: 10, fontWeight: '800', color: colors.primary },
+  habitWindows: { marginTop: 10, marginBottom: 10, gap: 8 },
+  habitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  habitLblWrap: { width: 78, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  habitLbl: { fontSize: 11, fontWeight: '800', color: colors.text },
+  habitMeta: { width: 114, textAlign: 'right', fontSize: 10, fontWeight: '700', color: colors.textSecondary },
+  habitTeBox: {
+    marginTop: 10, marginBottom: 12, padding: 11, borderRadius: radius.md,
+    backgroundColor: '#F4F7FF', borderWidth: 1, borderColor: '#D6E2FF', gap: 6,
+  },
+  habitTeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  habitTeLabel: { fontSize: 11, fontWeight: '900', color: colors.primary },
+  habitSpeakBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4,
+  },
+  habitSpeakText: { fontSize: 10, fontWeight: '800', color: colors.white },
+  habitTeBody: { fontSize: 12, lineHeight: 18, fontWeight: '600', color: colors.text },
 });

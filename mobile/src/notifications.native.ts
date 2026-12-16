@@ -367,6 +367,42 @@ export async function cancelMissedSlotAlarm(slot: 'morning' | 'evening'): Promis
   } catch { /* ignore */ }
 }
 
+export async function triggerReliefVoiceNotification(opts: {
+  title: string;
+  body: string;
+  voiceScript: string;
+  slot?: 'morning' | 'evening';
+}): Promise<boolean> {
+  try {
+    await checkNotifications();
+    const channelId = opts.slot === 'morning' ? CHANNEL_TE_MISSED_AM : CHANNEL_TE_MISSED_PM;
+    const soundFile = opts.slot === 'morning' ? 'telugu_missed_morning.mp3' : 'telugu_missed_evening.mp3';
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: opts.title,
+        body: opts.body,
+        sound: soundFile as any,
+        priority: Notifications.AndroidNotificationPriority.MAX,
+        data: {
+          kind: 'ai_missed',
+          slot: opts.slot || 'evening',
+          voiceScript: opts.voiceScript,
+          lang: 'te',
+        },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        channelId,
+        seconds: 1,
+        repeats: false,
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function syncAiRoutineReminders(opts: {
   schedule: DailyAiScheduleConfig;
   morning?: any;
@@ -384,6 +420,7 @@ export async function syncAiRoutineReminders(opts: {
   try {
     await ensureNotifications();
     await Notifications.cancelScheduledNotificationAsync('ai-coach-morning').catch(() => {});
+    await Notifications.cancelScheduledNotificationAsync('ai-coach-afternoon').catch(() => {});
     await Notifications.cancelScheduledNotificationAsync('ai-coach-evening').catch(() => {});
     await Notifications.cancelScheduledNotificationAsync('ai-missed-morning').catch(() => {});
     await Notifications.cancelScheduledNotificationAsync('ai-missed-evening').catch(() => {});
@@ -474,6 +511,34 @@ export async function syncAiRoutineReminders(opts: {
     };
 
     await scheduleOne('morning', opts.schedule.morningEnabled, opts.schedule.morningTime, opts.morning);
+    if (opts.schedule.afternoonEnabled && opts.schedule.afternoonTime) {
+      const parsedAft = parseTimeOfDay(opts.schedule.afternoonTime);
+      if (parsedAft) {
+        await scheduleWithDelivery({
+          identifier: 'ai-coach-afternoon',
+          content: {
+            title: `మధ్యాహ్న రిమైండర్ · ${friendName}`,
+            body: 'మీ మధ్యాహ్నం అలవాటు ప్రకారం 7 నిమిషాల లైట్ స్ట్రెచింగ్ చేయండి.',
+            sound: 'telugu_evening_coach.mp3' as any,
+            priority: Notifications.AndroidNotificationPriority.HIGH,
+            sticky: false,
+            data: {
+              kind: 'ai_coach',
+              slot: 'evening',
+              voiceScript: `హలో ${friendName} గారు! ఇది మీ మధ్యాహ్న చెక్-ఇన్ సమయం. చిన్న స్ట్రెచింగ్ చేయండి.`,
+              lang: 'te',
+              voiceRate: Number(opts.voiceRate || 100),
+            },
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DAILY,
+            channelId: CHANNEL_TE_COACH_PM,
+            hour: parsedAft.hour,
+            minute: parsedAft.minute,
+          },
+        }).catch(() => {});
+      }
+    }
     await scheduleOne('evening', opts.schedule.eveningEnabled, opts.schedule.eveningTime, opts.evening);
     if (!opts.morningDone) {
       await scheduleMissedAlarm('morning', opts.schedule.morningEnabled, opts.schedule.morningTime);
