@@ -70,9 +70,9 @@ const PICKS_DEFAULT = [
 ];
 
 const BEGINNERS_CARDS = [
-  { title: 'Only 4 Moves for Abs', category: 'abs', image: WORKOUT_COVERS.abs },
-  { title: 'Leg Workout (No Jumping!)', category: 'legs', image: WORKOUT_COVERS.leg },
-  { title: 'Arm Workout Without Push-Ups', category: 'arms', image: WORKOUT_COVERS.arm },
+  { title: 'Only 4 Moves for Abs', category: 'abs', image: WORKOUT_COVERS.fullbodyM, proOnly: false },
+  { title: 'Leg Workout (No Jumping!)', category: 'legs', image: WORKOUT_COVERS.commentWomen3, proOnly: false },
+  { title: 'Arm Workout Without Push-Ups', category: 'arms', image: WORKOUT_COVERS.comment3, proOnly: false },
 ];
 
 const FAST_DEFAULT = [
@@ -83,18 +83,18 @@ const FAST_DEFAULT = [
 ];
 
 const CHALLENGE_CARDS = [
-  { title: 'Plank Challenge', category: 'challenge', image: WORKOUT_COVERS.abs },
-  { title: 'Killer Chest Workout', category: 'chest', image: WORKOUT_COVERS.chest },
-  { title: 'Killer Chest Advanced', category: 'chest', image: WORKOUT_COVERS.muscle },
+  { title: 'Plank Challenge', category: 'challenge', image: WORKOUT_COVERS.commentWomen4, proOnly: false },
+  { title: 'Killer Chest Workout', category: 'chest', image: WORKOUT_COVERS.muscle, proOnly: false },
+  { title: 'Killer Chest Advanced', category: 'chest', image: WORKOUT_COVERS.shoulder, proOnly: true },
 ];
 
 const STRETCH_ITEMS = [
-  { title: 'Full Body Stretching', category: 'stretch', image: WORKOUT_COVERS.loseWeight },
+  { title: 'Full Body Stretching', category: 'stretch', image: WORKOUT_COVERS.keepFit },
   { title: 'Shoulder Tension Relief', category: 'stretch', image: WORKOUT_COVERS.shoulder },
-  { title: 'Morning Warm-Up', category: 'stretch', image: WORKOUT_COVERS.discover4 },
-  { title: 'Sleepy Time Stretching', category: 'stretch', image: WORKOUT_COVERS.keepFit },
-  { title: 'Neck & Tension Relief', category: 'stretch', image: WORKOUT_COVERS.discover3 },
-  { title: 'Knee Pain Relief', category: 'stretch', image: WORKOUT_COVERS.leg },
+  { title: 'Morning Warm-Up', category: 'stretch', image: WORKOUT_COVERS.loseWeight },
+  { title: 'Sleepy Time Stretching', category: 'stretch', image: WORKOUT_COVERS.commentWomen2 },
+  { title: 'Neck & Tension Relief', category: 'stretch', image: WORKOUT_COVERS.comment4 },
+  { title: 'Knee Pain Relief', category: 'stretch', image: WORKOUT_COVERS.comment2 },
 ];
 
 const BODY_FOCUS_GRID: Array<{ label: string; area: 'chest' | 'arm' | 'leg' | 'abs'; category: string }> = [
@@ -187,13 +187,12 @@ export default function WorkoutListScreen() {
       && (lvl === 'all' || (lvl === 'pro' ? !!p.is_pro : Number(p.level) === Number(lvl)));
   }, [search, healthSafeOnly, activePains, bmiProfile.category, category]);
 
-  const visiblePlans = isPro ? allPlans : allPlans.filter((p) => !p.is_pro);
-  const filteredPlans = useMemo(() => visiblePlans.filter((p) => matches(p, level)), [visiblePlans, matches, level]);
+  const filteredPlans = useMemo(() => allPlans.filter((p) => matches(p, level)), [allPlans, matches, level]);
   const isFiltering = !!category || level !== 'all' || !!search.trim() || healthSafeOnly;
 
   const workouts: any[] = useMemo(
-    () => (explore?.workouts || []).filter((w: any) => !!w.name && (isPro || w.lock !== '1_1')),
-    [explore?.workouts, isPro],
+    () => (explore?.workouts || []).filter((w: any) => !!w.name),
+    [explore?.workouts],
   );
 
   const featuredTop = useMemo(() => {
@@ -209,15 +208,15 @@ export default function WorkoutListScreen() {
   const pickColumns = useMemo(() => {
     const list = workouts.length >= 4
       ? workouts.slice(0, 4).map((w) => ({
-          title: w.name,
-          meta: `${w.minutes || Math.round((w.durationSec || 900) / 60)} min · ${w.levelLabel || 'Beginner'}`,
-          onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
-        }))
+        title: w.name,
+        meta: `${w.minutes || Math.round((w.durationSec || 900) / 60)} min · ${w.levelLabel || 'Beginner'}`,
+        onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+      }))
       : PICKS_DEFAULT.map((it) => ({
-          title: it.title,
-          meta: it.meta,
-          onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
-        }));
+        title: it.title,
+        meta: it.meta,
+        onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
+      }));
     const cols: Array<typeof list> = [];
     for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
     return cols;
@@ -227,15 +226,15 @@ export default function WorkoutListScreen() {
     const fast = workouts.filter((w) => Number(w.minutes || 99) <= 12 || /tabata|min|fast|quick/i.test(String(w.name)));
     const list = fast.length >= 4
       ? fast.slice(0, 4).map((w) => ({
-          title: w.name,
-          meta: `${w.minutes || 7} min · ${w.levelLabel || 'Intermediate'}`,
-          onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
-        }))
+        title: w.name,
+        meta: `${w.minutes || 7} min · ${w.levelLabel || 'Intermediate'}`,
+        onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+      }))
       : FAST_DEFAULT.map((it) => ({
-          title: it.title,
-          meta: it.meta,
-          onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
-        }));
+        title: it.title,
+        meta: it.meta,
+        onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
+      }));
     const cols: Array<typeof list> = [];
     for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
     return cols;
@@ -363,22 +362,32 @@ export default function WorkoutListScreen() {
                 {filteredPlans.length} Workout{filteredPlans.length === 1 ? '' : 's'}
                 {activePains.length && healthSafeOnly ? ` · Protects ${activePains.join(', ')}` : ''}
               </Text>
-              {(showAllPlans ? filteredPlans : filteredPlans.slice(0, 24)).map((p, idx) => (
-                <TouchableOpacity
-                  key={p.id}
-                  style={styles.filteredRowCard}
-                  onPress={() => nav.navigate('WorkoutDetail', { planId: p.id, planCode: p.code })}
-                >
-                  <Image source={coverForTitle(p.name, idx)} style={styles.listThumb} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.listTitle} numberOfLines={1}>{p.name}</Text>
-                    <Text style={styles.listMeta}>
-                      {p.duration_sec ? `${Math.round(p.duration_sec / 60)} min` : '10 min'} · {LEVEL_NAMES[Number(p.level)] || 'Beginner'}
-                    </Text>
-                  </View>
-                  <View style={styles.circleArrow}><Icon name="arrowRight" size={13} color="#FFFFFF" /></View>
-                </TouchableOpacity>
-              ))}
+              {(showAllPlans ? filteredPlans : filteredPlans.slice(0, 24)).map((p, idx) => {
+                const lockedPlan = !!p.is_pro && !isPro;
+                return (
+                  <TouchableOpacity
+                    key={p.id}
+                    style={styles.filteredRowCard}
+                    onPress={() => lockedPlan ? nav.navigate('Pro') : nav.navigate('WorkoutDetail', { planId: p.id, planCode: p.code })}
+                  >
+                    <Image source={coverForTitle(p.name, idx)} style={styles.listThumb} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listTitle} numberOfLines={1}>{p.name}</Text>
+                      <Text style={styles.listMeta}>
+                        {p.duration_sec ? `${Math.round(p.duration_sec / 60)} min` : '10 min'} · {LEVEL_NAMES[Number(p.level)] || 'Beginner'}
+                      </Text>
+                    </View>
+                    {lockedPlan ? (
+                      <View style={styles.proLockPill}>
+                        <Icon name="lock" size={11} color="#8A5200" />
+                        <Text style={styles.proLockText}>PRO</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.circleArrow}><Icon name="arrowRight" size={13} color="#FFFFFF" /></View>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
               {!showAllPlans && filteredPlans.length > 24 && (
                 <TouchableOpacity style={styles.showMoreBtn} onPress={() => setShowAllPlans(true)}>
                   <Text style={styles.showMoreText}>Show all {filteredPlans.length} workouts</Text>
@@ -483,18 +492,27 @@ export default function WorkoutListScreen() {
               {/* 6. Challenge */}
               <Text style={styles.sectionTitle}>Challenge</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.squareCarousel}>
-                {CHALLENGE_CARDS.map((card) => (
-                  <TouchableOpacity
-                    key={card.title}
-                    activeOpacity={0.92}
-                    style={styles.squareCard}
-                    onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
-                  >
-                    <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
-                    <View style={styles.squareShade} />
-                    <Text style={styles.squareCardTitle} numberOfLines={2}>{card.title}</Text>
-                  </TouchableOpacity>
-                ))}
+                {CHALLENGE_CARDS.map((card) => {
+                  const lockedCard = card.proOnly && !isPro;
+                  return (
+                    <TouchableOpacity
+                      key={card.title}
+                      activeOpacity={0.92}
+                      style={styles.squareCard}
+                      onPress={() => lockedCard ? nav.navigate('Pro') : openWorkoutOrCatalog(nav, card.title, card.category)}
+                    >
+                      <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
+                      <View style={styles.squareShade} />
+                      {lockedCard && (
+                        <View style={styles.squareLockPill}>
+                          <Icon name="lock" size={11} color="#4B2E00" />
+                          <Text style={styles.proLockText}>V_BUILD_PRO</Text>
+                        </View>
+                      )}
+                      <Text style={styles.squareCardTitle} numberOfLines={2}>{card.title}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </ScrollView>
 
               {/* 7. With Equipment */}
@@ -502,17 +520,23 @@ export default function WorkoutListScreen() {
               <TouchableOpacity
                 activeOpacity={0.92}
                 style={styles.equipBanner}
-                onPress={() => { setCategory('arms'); setLevel('all'); }}
+                onPress={() => isPro ? (setCategory('arms'), setLevel('all')) : nav.navigate('Pro')}
               >
                 <Image source={WORKOUT_COVERS.arm} resizeMode="cover" style={styles.fullImg} />
                 <View style={styles.equipShade} />
+                {!isPro && (
+                  <View style={styles.squareLockPill}>
+                    <Icon name="lock" size={11} color="#4B2E00" />
+                    <Text style={styles.proLockText}>V_BUILD_PRO</Text>
+                  </View>
+                )}
                 <View style={styles.equipBottom}>
                   <Text style={styles.equipDesc}>
                     Boost your results with added resistance for faster, better gains.
                   </Text>
                   <View style={styles.equipBtn}>
-                    <Text style={styles.equipBtnText}>Let&apos;s Go!</Text>
-                    <Icon name="arrowRight" size={14} color="#111827" />
+                    <Text style={styles.equipBtnText}>{isPro ? "Let's Go!" : 'Unlock PRO'}</Text>
+                    <Icon name={isPro ? 'arrowRight' : 'lock'} size={14} color="#111827" />
                   </View>
                 </View>
               </TouchableOpacity>
@@ -657,6 +681,15 @@ const styles = StyleSheet.create({
   },
   squareShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,16,28,0.34)' },
   squareCardTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', padding: 12, lineHeight: 19 },
+  squareLockPill: {
+    position: 'absolute', top: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4,
+  },
+  proLockPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+  },
+  proLockText: { fontSize: 10, fontWeight: '900', color: '#4B2E00' },
 
   equipBanner: {
     marginHorizontal: 18, height: 182, borderRadius: 18, overflow: 'hidden',

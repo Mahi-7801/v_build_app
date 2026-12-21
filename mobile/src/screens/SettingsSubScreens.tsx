@@ -116,7 +116,7 @@ export function WorkoutSettingsScreen() {
           <Row icon="clock" label="Prep timer" value={values['Prep timer']} onPress={() => setKey('Prep timer')} />
           <Row icon="bell" label="Reminder sound" value={values['Sound options']} onPress={() => setKey('Sound options')} />
           <Row icon={user?.is_pro ? 'bell' : 'lock'} label="Workout reminder"
-            value={user?.is_pro ? 'Set time' : 'Locked · PRO'}
+            value={user?.is_pro ? 'Set time' : 'Locked · V_BUILD_PRO'}
             onPress={() => user?.is_pro ? setReminderOpen(true) : nav.navigate('Pro')} />
         </Group>
         <Group title="DANGER ZONE">
@@ -175,7 +175,7 @@ export function GeneralSettingsScreen() {
         <SubHeader title="General settings" subtitle="App-wide preferences" />
         <Group title="PREFERENCES">
           <Row icon={user?.is_pro ? 'bell' : 'lock'} label="Remind me to work out every day"
-            value={user?.is_pro ? 'Set time' : 'Locked · PRO'}
+            value={user?.is_pro ? 'Set time' : 'Locked · V_BUILD_PRO'}
             onPress={() => user?.is_pro ? setReminderOpen(true) : nav.navigate('Pro')} />
           <Row icon="scale" label="Metric & Imperial units"
             value={settings.units === 'imperial' ? 'Imperial' : 'Metric'} onPress={() => setUnitsOpen(true)} />

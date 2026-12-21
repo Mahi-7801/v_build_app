@@ -20,11 +20,12 @@ import { subscriptionsApi } from '../api/client';
 import { formatMoney, formatPoints } from '../points';
 
 const FEATURES: Array<{ icon: IconName; title: string; body: string }> = [
-  { icon: 'dumbbell', title: 'All premium workouts', body: 'Unlock every plan, including Broad Shoulders and advanced HIIT.' },
+  { icon: 'volume', title: 'Voice TTS & Telugu Coach', body: 'Unlock natural Voice Options, Telugu coach reminders & Health Connect.' },
+  { icon: 'dumbbell', title: 'All premium workouts', body: 'Unlock every V_BUILD_PRO plan, including Broad Shoulders and advanced HIIT.' },
   { icon: 'star', title: 'Personalized plans', body: 'Adaptive difficulty based on your level and goals.' },
   { icon: 'clock', title: 'Advanced analytics', body: 'Track calories, streaks and exercise history in detail.' },
   { icon: 'bell', title: 'Smart reminders', body: 'Never miss a session with scheduled workout reminders.' },
-  { icon: 'crown', title: 'No interruptions', body: 'An ad-free training experience.' },
+  { icon: 'crown', title: 'All features unlocked', body: 'Remove every lock across Settings, Discover, Training, and Report.' },
   { icon: 'award', title: 'Unlimited plans', body: 'Save and follow as many workout plans as you like.' },
   { icon: 'flame', title: 'Fire-point rewards', body: 'Earn points on every workout and unlock member-only prices.' },
   { icon: 'play', title: 'Exercise animations', body: 'Watch proper form with animated exercise demonstrations.' },
@@ -255,12 +256,12 @@ export default function ProScreen() {
           <View style={styles.brandRow}>
             <Brand size={26} centered />
             <View style={styles.proTag}>
-              <Text style={styles.proTagText}>PRO</Text>
+              <Text style={styles.proTagText}>V_BUILD_PRO</Text>
             </View>
           </View>
-          <Text style={styles.heroTitle}>Take your training to the next level</Text>
+          <Text style={styles.heroTitle}>Unlock every V_BUILD_PRO feature</Text>
           <Text style={styles.heroSub}>
-            Get full access to all workouts, smart timers, personalized adaptive plans, and in-depth performance analytics.
+            Unlock all locked workouts, Voice Options (TTS), Telugu coach alerts, Languages, Health Connect &amp; Custom Builder.
           </Text>
         </View>
 
@@ -312,10 +313,10 @@ export default function ProScreen() {
           <View style={styles.membershipBanner}>
             <View style={styles.membershipRow}>
               <Icon name="crown" size={18} color="#7A4B00" />
-              <Text style={styles.membershipTitle}>PRO MEMBERSHIP ACTIVE</Text>
+              <Text style={styles.membershipTitle}>V_BUILD_PRO ACTIVE</Text>
             </View>
             <Text style={styles.membershipSub}>
-              All premium routines, advanced statistics, and personalized training plans are fully unlocked on this account.
+              All V_BUILD_PRO routines, Voice TTS, Telugu coach alerts, Languages, Health Connect &amp; statistics are unlocked.
             </Text>
           </View>
         )}
@@ -358,18 +359,18 @@ export default function ProScreen() {
             </View>
             <View style={{ flex: 1 }}>
               <View style={styles.activeTitleRow}>
-                <Text style={styles.activeTitle}>PRO ACTIVE</Text>
+                <Text style={styles.activeTitle}>V_BUILD_PRO ACTIVE</Text>
                 <View style={styles.activeCheck}>
                   <Icon name="check" size={12} color="#FF8A00" strokeWidth={3} />
                 </View>
               </View>
-              <Text style={styles.activeSub}>All premium workouts unlocked</Text>
-              <Text style={styles.activePlan}>Yearly membership · Full access</Text>
+              <Text style={styles.activeSub}>All V_BUILD_PRO features unlocked</Text>
+              <Text style={styles.activePlan}>Full membership · Zero locks</Text>
             </View>
           </GradientBox>
         ) : (
           <Button
-            title="Unlock PRO"
+            title="Unlock V_BUILD_PRO"
             onPress={subscribe}
             loading={busy}
             full

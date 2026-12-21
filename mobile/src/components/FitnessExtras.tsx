@@ -429,7 +429,7 @@ const SETTINGS_GROUP_2: Array<{ label: string; icon: IconName; route?: string; p
   { label: 'Share with friends', icon: 'share' },
   { label: 'Rate us', icon: 'star' },
   { label: 'Feedback', icon: 'info' },
-  { label: 'Remove Ads', icon: 'crown', route: 'Pro', proOnly: true },
+  { label: 'V_BUILD_PRO', icon: 'crown', route: 'Pro' },
 ];
 
 export function SettingsExtras() {

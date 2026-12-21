@@ -17,39 +17,123 @@ export const WORKOUT_COVERS = {
   discover2: require('../../assets/onboarding/real/img_dis_plan_2.webp'),
   discover3: require('../../assets/onboarding/real/img_dis_plan_3.webp'),
   discover4: require('../../assets/onboarding/real/img_dis_plan_4.webp'),
+  comment1: require('../../assets/onboarding/real/img_guide_user_comment1.webp'),
+  comment2: require('../../assets/onboarding/real/img_guide_user_comment2.webp'),
+  comment3: require('../../assets/onboarding/real/img_guide_user_comment3.webp'),
+  comment4: require('../../assets/onboarding/real/img_guide_user_comment4.webp'),
+  commentWomen1: require('../../assets/onboarding/real/img_guide_user_comment1_women.webp'),
+  commentWomen2: require('../../assets/onboarding/real/img_guide_user_comment2_women.webp'),
+  commentWomen3: require('../../assets/onboarding/real/img_guide_user_comment3_women.webp'),
+  commentWomen4: require('../../assets/onboarding/real/img_guide_user_comment4_women.webp'),
+  fullbodyM: require('../../assets/onboarding/real/img_bf_fullbody_m.webp'),
+  fullbodyF: require('../../assets/onboarding/real/img_bf_fullbody_f.webp'),
   planCardBlue: require('../../assets/onboarding/real/img_plancard_m_up.webp'),
   planCardFemale: require('../../assets/onboarding/real/img_plancard_f_up.webp'),
   planManCutout: require('../../assets/onboarding/real/img_our_plan_man.webp'),
 };
 
-const ROTATING = [
+const UNIQUE_ROTATION: ImageSourcePropType[] = [
   WORKOUT_COVERS.abs,
+  WORKOUT_COVERS.comment3,
   WORKOUT_COVERS.chest,
-  WORKOUT_COVERS.arm,
-  WORKOUT_COVERS.leg,
+  WORKOUT_COVERS.commentWomen3,
+  WORKOUT_COVERS.comment1,
   WORKOUT_COVERS.shoulder,
-  WORKOUT_COVERS.keepFit,
-  WORKOUT_COVERS.loseWeight,
   WORKOUT_COVERS.muscle,
+  WORKOUT_COVERS.keepFit,
+  WORKOUT_COVERS.arm,
+  WORKOUT_COVERS.absFemale,
+  WORKOUT_COVERS.leg,
+  WORKOUT_COVERS.commentWomen2,
+  WORKOUT_COVERS.discover3,
+  WORKOUT_COVERS.comment4,
+  WORKOUT_COVERS.loseWeight,
+  WORKOUT_COVERS.commentWomen1,
+  WORKOUT_COVERS.commentWomen4,
+  WORKOUT_COVERS.fullbodyM,
+  WORKOUT_COVERS.fullbodyF,
+  WORKOUT_COVERS.comment2,
+  WORKOUT_COVERS.discover4,
+  WORKOUT_COVERS.discover1,
+  WORKOUT_COVERS.discover2,
 ];
 
-/** Match any workout / category title cleanly to one of our bundled real workout photos. */
+/** Exact unique photo assignment per workout/card title so rows never show duplicate thumbnails. */
+const EXACT_TITLE_COVERS: Record<string, ImageSourcePropType> = {
+  // Body Focus (3 distinct images per category)
+  'abs beginner': WORKOUT_COVERS.abs,
+  'abs intermediate': WORKOUT_COVERS.absFemale,
+  'abs advanced': WORKOUT_COVERS.fullbodyM,
+  'arm beginner': WORKOUT_COVERS.comment3,
+  'arm intermediate': WORKOUT_COVERS.arm,
+  'arm advanced': WORKOUT_COVERS.muscle,
+  'forearm beginner': WORKOUT_COVERS.comment4,
+  'forearm intermediate': WORKOUT_COVERS.chest,
+  'forearm advanced': WORKOUT_COVERS.arm,
+  'chest beginner': WORKOUT_COVERS.chest,
+  'chest intermediate': WORKOUT_COVERS.discover3,
+  'chest advanced': WORKOUT_COVERS.muscle,
+  'leg beginner': WORKOUT_COVERS.commentWomen3,
+  'leg intermediate': WORKOUT_COVERS.leg,
+  'leg advanced': WORKOUT_COVERS.fullbodyF,
+  'butt beginner': WORKOUT_COVERS.commentWomen1,
+  'butt intermediate': WORKOUT_COVERS.commentWomen4,
+  'butt advanced': WORKOUT_COVERS.leg,
+  'shoulder & back beginner': WORKOUT_COVERS.comment4,
+  'shoulder & back intermediate': WORKOUT_COVERS.shoulder,
+  'shoulder & back advanced': WORKOUT_COVERS.comment2,
+
+  // Stretch & Relief (all unique photos)
+  'lower back pain relief': WORKOUT_COVERS.keepFit,
+  'shoulder tension relief': WORKOUT_COVERS.shoulder,
+  'morning warm-up': WORKOUT_COVERS.loseWeight,
+  'morning warm up': WORKOUT_COVERS.loseWeight,
+  'full body stretching': WORKOUT_COVERS.commentWomen2,
+  'sleepy time stretching': WORKOUT_COVERS.comment2,
+  'neck & tension relief': WORKOUT_COVERS.comment4,
+  'knee pain relief': WORKOUT_COVERS.commentWomen3,
+  'upper body stretching': WORKOUT_COVERS.comment3,
+
+  // Popular Goals & Discover Cards (zero repeated images in a group)
+  'beginner arm routine': WORKOUT_COVERS.comment3,
+  'belly fat burner hiit beginner': WORKOUT_COVERS.absFemale,
+  '10 min shredded arms': WORKOUT_COVERS.arm,
+  'bigger chest & arms': WORKOUT_COVERS.discover3,
+  'dumbbells abs shaper': WORKOUT_COVERS.fullbodyM,
+  'killer chest workout': WORKOUT_COVERS.muscle,
+  'killer chest advanced': WORKOUT_COVERS.shoulder,
+  'plank challenge': WORKOUT_COVERS.commentWomen4,
+
+  // Discover Picks / Beginners / Fast Workouts
+  'get rid of man boobs hiit': WORKOUT_COVERS.chest,
+  'lose fat (no jumping!)': WORKOUT_COVERS.comment1,
+  'intense leg transformation': WORKOUT_COVERS.leg,
+  'bigger arm challenge': WORKOUT_COVERS.arm,
+  'only 4 moves for abs': WORKOUT_COVERS.absFemale,
+  'leg workout (no jumping!)': WORKOUT_COVERS.commentWomen3,
+  'arm workout without push-ups': WORKOUT_COVERS.comment3,
+  '6 min tabata': WORKOUT_COVERS.fullbodyF,
+  '3 exercises lose belly fat': WORKOUT_COVERS.abs,
+  '7 min classic': WORKOUT_COVERS.discover4,
+  'quick hiit burn': WORKOUT_COVERS.comment1,
+  'height increase': WORKOUT_COVERS.discover1,
+  'stay active, stay in shape': WORKOUT_COVERS.discover2,
+};
+
+/** Resolve a unique, non-duplicated photo for any workout title and list position. */
 export function coverForTitle(title?: string, index = 0): ImageSourcePropType {
-  const t = String(title || '').toLowerCase();
-  if (/sleep|bed|night|calm/.test(t)) return WORKOUT_COVERS.keepFit;
-  if (/back|neck|posture|shoulder|tension|relief/.test(t)) return WORKOUT_COVERS.shoulder;
-  if (/warm|stretch|morning/.test(t)) return WORKOUT_COVERS.loseWeight;
-  if (/female|woman|belly|abs/.test(t) && /female|woman|belly/.test(t)) return WORKOUT_COVERS.absFemale;
-  if (/abs|core|six|belly|plank/.test(t)) return WORKOUT_COVERS.abs;
-  if (/arm|bicep|tricep|forearm|dumbbell|equipment/.test(t)) return WORKOUT_COVERS.arm;
-  if (/chest|push|boob|upper/.test(t)) return WORKOUT_COVERS.chest;
-  if (/leg|butt|quad|calf|squat|jump|tabata|hiit/.test(t)) return WORKOUT_COVERS.leg;
-  if (/height/.test(t)) return WORKOUT_COVERS.discover1;
-  if (/active|shape|stay/.test(t)) return WORKOUT_COVERS.discover2;
-  return ROTATING[Math.abs(index) % ROTATING.length];
+  const key = String(title || '').trim().toLowerCase();
+  if (key && EXACT_TITLE_COVERS[key]) return EXACT_TITLE_COVERS[key];
+
+  // Deterministic hash across all 23 unique photos if exact title isn't listed
+  let hash = Math.abs(index) * 7;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return UNIQUE_ROTATION[(hash + Math.abs(index)) % UNIQUE_ROTATION.length];
 }
 
-/** Three small blue/gray lightning bolts indicating workout intensity (Beginner 1, Intermediate 2, Advanced 3). */
+/** Three small blue/gray lightning bolts indicating workout intensity. */
 export function IntensityBolts({ level = 1, size = 12 }: { level?: number; size?: number }) {
   const activeCount = Math.max(1, Math.min(3, Math.round(Number(level) || 1)));
   return (

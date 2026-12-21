@@ -73,40 +73,40 @@ const POPULAR_GOAL_CARDS: Array<{
   category: string;
   items: Array<{ title: string; meta: string; levelNum: number }>;
 }> = [
-  {
-    goal: 'Burn Fat',
-    category: 'hiit',
-    items: [
-      { title: 'Beginner Arm Routine', meta: '8 min · Beginner', levelNum: 1 },
-      { title: 'Belly Fat Burner HIIT Beginner', meta: '20 min · Beginner', levelNum: 1 },
-      { title: '10 Min Shredded Arms', meta: '11 min · Beginner', levelNum: 1 },
-    ],
-  },
-  {
-    goal: 'Build Muscle',
-    category: 'chest',
-    items: [
-      { title: 'Bigger Chest & Arms', meta: '22 min · Intermediate', levelNum: 2 },
-      { title: 'Dumbbells Abs Shaper', meta: '14 min · Beginner', levelNum: 1 },
-      { title: 'Killer Chest Workout', meta: '26 min · Advanced', levelNum: 3 },
-    ],
-  },
-  {
-    goal: 'Keep Fit',
-    category: 'stretch',
-    items: [
-      { title: 'Full body stretching', meta: '8 min · Recovery', levelNum: 1 },
-      { title: 'Morning warm up', meta: '6 min · Warm-up', levelNum: 1 },
-      { title: 'Sleepy time stretching', meta: '8 min · Recovery', levelNum: 1 },
-    ],
-  },
-];
+    {
+      goal: 'Burn Fat',
+      category: 'hiit',
+      items: [
+        { title: 'Beginner Arm Routine', meta: '8 min · Beginner', levelNum: 1 },
+        { title: 'Belly Fat Burner HIIT Beginner', meta: '20 min · Beginner', levelNum: 1 },
+        { title: '10 Min Shredded Arms', meta: '11 min · Beginner', levelNum: 1 },
+      ],
+    },
+    {
+      goal: 'Build Muscle',
+      category: 'chest',
+      items: [
+        { title: 'Bigger Chest & Arms', meta: '22 min · Intermediate', levelNum: 2 },
+        { title: 'Dumbbells Abs Shaper', meta: '14 min · Beginner', levelNum: 1 },
+        { title: 'Killer Chest Workout', meta: '26 min · Advanced', levelNum: 3 },
+      ],
+    },
+    {
+      goal: 'Keep Fit',
+      category: 'stretch',
+      items: [
+        { title: 'Full body stretching', meta: '8 min · Recovery', levelNum: 1 },
+        { title: 'Morning warm up', meta: '6 min · Warm-up', levelNum: 1 },
+        { title: 'Sleepy time stretching', meta: '8 min · Recovery', levelNum: 1 },
+      ],
+    },
+  ];
 
 const STRETCH_CARDS = [
   { title: 'Lower Back Pain Relief', image: WORKOUT_COVERS.keepFit, category: 'stretch' },
   { title: 'Shoulder Tension Relief', image: WORKOUT_COVERS.shoulder, category: 'stretch' },
   { title: 'Morning Warm-Up', image: WORKOUT_COVERS.loseWeight, category: 'stretch' },
-  { title: 'Full Body Stretching', image: WORKOUT_COVERS.absFemale, category: 'stretch' },
+  { title: 'Full Body Stretching', image: WORKOUT_COVERS.commentWomen2, category: 'stretch' },
 ];
 
 const CACHE_TTL = 4 * 60 * 1000;
@@ -141,6 +141,7 @@ export default function HomeScreen() {
   const nav = useNavigation<Nav>();
   const { user, profile, settings, lang, setQuote, updateProfile, updateSettings, setWorkoutFilter } = useAppStore();
   const uid = user?.id ?? null;
+  const isPro = !!user?.is_pro;
 
   const [homeFeed, setHomeFeed] = useState<any>(() => (homePlanCache?.userId === uid ? homePlanCache.data : null));
   const [coachState, setCoachState] = useState<any>(() => (coachStateCache?.userId === uid ? coachStateCache.data : null));
@@ -261,7 +262,7 @@ export default function HomeScreen() {
       setPerf(computeLocalPerformanceProgression(bp, profile.concerns, act.count, act.calories, { dailyLog: lp.days, effort: lp.effort }));
       setTodayAct(act);
       setWater(wat);
-    }).catch(() => {});
+    }).catch(() => { });
 
     if (homePlanCache?.userId === currentUid && !forceRefresh) setHomeFeed(homePlanCache.data);
     if (coachStateCache?.userId === currentUid && !forceRefresh) setCoachState(coachStateCache.data);
@@ -332,7 +333,7 @@ export default function HomeScreen() {
                     body: bodyTe || bodyEn,
                     voiceScript: bodyTe || bodyEn,
                     slot,
-                  }).catch(() => {});
+                  }).catch(() => { });
                 }
                 if (settings?.voice_enabled !== false && bodyTe) {
                   setSpeakingTelugu(true);
@@ -366,7 +367,7 @@ export default function HomeScreen() {
                 }
               }
             })
-            .catch(() => {})
+            .catch(() => { })
         );
 
         if (forceRefresh || !weeklyCache || weeklyCache.userId !== currentUid || now - weeklyCache.at > CACHE_TTL) {
@@ -376,7 +377,7 @@ export default function HomeScreen() {
                 weeklyCache = { userId: currentUid, data: res.data, at: Date.now() };
                 setWeeklyReport(res.data);
               })
-              .catch(() => {})
+              .catch(() => { })
           );
         }
 
@@ -387,10 +388,10 @@ export default function HomeScreen() {
                 dashboardCache = { userId: currentUid, data: res.data, at: Date.now() };
                 setDashboard(res.data);
               })
-              .catch(() => {})
+              .catch(() => { })
           );
         }
-        tasks.push(historyApi.calendar().then((res) => setCalendarDays(res.data?.days || [])).catch(() => {}));
+        tasks.push(historyApi.calendar().then((res) => setCalendarDays(res.data?.days || [])).catch(() => { }));
       }
 
       if (!quoteCache || now - quoteCache.at > CACHE_TTL) {
@@ -400,7 +401,7 @@ export default function HomeScreen() {
               quoteCache = { text: res.data.quote.text, at: Date.now() };
               setQuote(res.data.quote.text);
             }
-          }).catch(() => {})
+          }).catch(() => { })
         );
       }
       await Promise.all(tasks);
@@ -455,7 +456,7 @@ export default function HomeScreen() {
       });
       setHealthModalOpen(false);
       await load(true);
-      syncDailyAiCoach({ pains: draftPains, focusAreas: draftFocus }).catch(() => {});
+      syncDailyAiCoach({ pains: draftPains, focusAreas: draftFocus }).catch(() => { });
     } finally {
       setSavingHealth(false);
     }
@@ -487,7 +488,7 @@ export default function HomeScreen() {
           body: msgTe,
           voiceScript: msgTe,
           slot: 'evening',
-        }).catch(() => {});
+        }).catch(() => { });
         if (settings?.voice_enabled !== false && msgTe) {
           setSpeakingTelugu(true);
           speakCoachText(msgTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
@@ -688,11 +689,11 @@ export default function HomeScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.proPill}
-                onPress={() => nav.navigate(user?.is_pro ? 'AiPlan' : 'Pro')}
+                onPress={() => nav.navigate('Pro')}
                 activeOpacity={0.85}
               >
                 <Icon name="crown" size={14} color="#4B2F00" />
-                <Text style={styles.proPillText}>{user?.is_pro ? 'PRO' : 'PRO↑'}</Text>
+                <Text style={styles.proPillText}>{isPro ? 'V_BUILD_PRO ✓' : 'V_BUILD_PRO'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -771,14 +772,20 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            {/* Slim Smart Coach shortcut strip inside Weekly Goal footer */}
+            {/* Slim Smart Coach shortcut strip inside Weekly Goal footer (PRO-locked unless V_BUILD_PRO) */}
             <View style={styles.coachStrip}>
-              <TouchableOpacity style={styles.coachStripItem} onPress={() => setCheckinModalOpen(true)}>
-                <Icon name="heartPulse" size={12} color="#0057FF" />
+              <TouchableOpacity
+                style={styles.coachStripItem}
+                onPress={() => isPro ? setCheckinModalOpen(true) : nav.navigate('Pro')}
+              >
+                <Icon name={isPro ? 'heartPulse' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
                 <Text style={styles.coachStripText}>Check-In</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.coachStripItem} onPress={() => setWeeklyModalOpen(true)}>
-                <Icon name="clock" size={12} color="#0057FF" />
+              <TouchableOpacity
+                style={styles.coachStripItem}
+                onPress={() => isPro ? setWeeklyModalOpen(true) : nav.navigate('Pro')}
+              >
+                <Icon name={isPro ? 'clock' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
                 <Text style={styles.coachStripText}>Habit Report</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.coachStripItem} onPress={() => setHealthModalOpen(true)}>
@@ -791,6 +798,10 @@ export default function HomeScreen() {
                 <TouchableOpacity
                   style={[styles.coachStripItem, styles.coachStripVoice]}
                   onPress={() => {
+                    if (!isPro) {
+                      nav.navigate('Pro');
+                      return;
+                    }
                     setCoachPopup({
                       kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
                       slot: coachState?.missedSlot || 'evening',
@@ -806,7 +817,7 @@ export default function HomeScreen() {
                     }
                   }}
                 >
-                  <Icon name="volume" size={12} color="#FFFFFF" />
+                  <Icon name={isPro ? 'volume' : 'lock'} size={12} color="#FFFFFF" />
                   <Text style={styles.coachStripVoiceText}>తెలుగు</Text>
                 </TouchableOpacity>
               )}
@@ -840,7 +851,11 @@ export default function HomeScreen() {
                   <Text style={styles.customBadgeText}>CUSTOMIZED FOR YOU</Text>
                 </View>
                 <GradientBox colors={['#006BFF', '#0045E8']} radius={20} style={styles.challengeCard}>
-                  <Image source={WORKOUT_COVERS.planManCutout} resizeMode="cover" style={styles.challengeManImg} />
+                  <Image
+                    source={profile.gender === 'female' ? WORKOUT_COVERS.planCardFemale : WORKOUT_COVERS.planCardBlue}
+                    resizeMode="cover"
+                    style={styles.challengeFullBg}
+                  />
                   <TouchableOpacity
                     activeOpacity={0.95}
                     onPress={() => playWorkoutPlan(heroPlan)}
@@ -898,15 +913,26 @@ export default function HomeScreen() {
                 </GradientBox>
               </View>
 
-              {/* Card 2: Peeking 28-Day / Evening Recovery Challenge */}
+              {/* Card 2: Peeking 28-Day / Evening Challenge (V_BUILD_PRO gated) */}
               <View style={[styles.challengeOuter, { paddingTop: 12 }]}>
                 <GradientBox colors={['#005AE0', '#0038B8']} radius={20} style={styles.challengeCard}>
                   <TouchableOpacity
                     activeOpacity={0.95}
-                    onPress={() => eveningCardPlan ? playWorkoutPlan(eveningCardPlan) : openDiscoverWith({ category: 'challenge' })}
+                    onPress={() => {
+                      if (!isPro) { nav.navigate('Pro'); return; }
+                      eveningCardPlan ? playWorkoutPlan(eveningCardPlan) : openDiscoverWith({ category: 'challenge' });
+                    }}
                     style={styles.challengeContent}
                   >
-                    <Text style={styles.secondCardKicker}>28 DAYS FULL BODY</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text style={styles.secondCardKicker}>28 DAYS FULL BODY</Text>
+                      {!isPro && (
+                        <View style={styles.proCardLockPill}>
+                          <Icon name="lock" size={10} color="#4B2E00" />
+                          <Text style={styles.proCardLockText}>V_BUILD_PRO</Text>
+                        </View>
+                      )}
+                    </View>
                     <Text style={styles.challengeTitle} numberOfLines={2}>
                       {String(eveningCardPlan?.title || 'FULL BODY CHALLENGE').toUpperCase()}
                     </Text>
@@ -914,9 +940,9 @@ export default function HomeScreen() {
                       {eveningCardPlan?.summary || 'Start your steady muscle toning & evening flexibility progression week by week.'}
                     </Text>
                     <View style={[styles.challengeCtaPill, { marginTop: 22 }]}>
-                      <Text style={styles.challengeCtaText}>START</Text>
+                      <Text style={styles.challengeCtaText}>{isPro ? 'START' : 'UNLOCK V_BUILD_PRO'}</Text>
                       <View style={styles.ctaArrowCircle}>
-                        <Icon name="arrowRight" size={13} color="#FFFFFF" />
+                        <Icon name={isPro ? 'arrowRight' : 'lock'} size={13} color="#FFFFFF" />
                       </View>
                     </View>
                   </TouchableOpacity>
@@ -968,38 +994,56 @@ export default function HomeScreen() {
             <View style={styles.quickGridRows}>
               {[0, 4].map((offset) => (
                 <View key={offset} style={styles.quickGridRow}>
-                  {QUICK_FILTER_CHIPS.slice(offset, offset + 4).map((q) => (
-                    <TouchableOpacity
-                      key={q.label}
-                      style={styles.quickFilterChip}
-                      onPress={() => {
-                        if (q.action === 'checkin') setCheckinModalOpen(true);
-                        else openDiscoverWith({ category: q.category, level: q.level });
-                      }}
-                    >
-                      <Icon name={q.icon} size={15} color="#0057FF" />
-                      <Text style={styles.quickFilterText}>{q.label}</Text>
-                    </TouchableOpacity>
-                  ))}
+                  {QUICK_FILTER_CHIPS.slice(offset, offset + 4).map((q) => {
+                    const lockedQuick = q.action === 'checkin' && !isPro;
+                    return (
+                      <TouchableOpacity
+                        key={q.label}
+                        style={styles.quickFilterChip}
+                        onPress={() => {
+                          if (q.action === 'checkin') {
+                            if (!isPro) { nav.navigate('Pro'); return; }
+                            setCheckinModalOpen(true);
+                          } else {
+                            openDiscoverWith({ category: q.category, level: q.level });
+                          }
+                        }}
+                      >
+                        <Icon name={lockedQuick ? 'lock' : q.icon} size={15} color={lockedQuick ? '#8A5200' : '#0057FF'} />
+                        <Text style={styles.quickFilterText}>{q.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               ))}
             </View>
           </ScrollView>
 
-          {/* 7. Custom Workout Banner */}
-          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 22, marginBottom: 12 }]}>Custom Workout</Text>
-          <TouchableOpacity activeOpacity={0.92} onPress={() => nav.navigate('CustomWorkoutBuilder')}>
+          {/* 7. Custom Workout Banner (V_BUILD_PRO gated) */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>Custom Workout</Text>
+            {!isPro && (
+              <TouchableOpacity style={styles.proCardLockPill} onPress={() => nav.navigate('Pro')}>
+                <Icon name="lock" size={10} color="#4B2E00" />
+                <Text style={styles.proCardLockText}>V_BUILD_PRO</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <TouchableOpacity
+            activeOpacity={0.92}
+            onPress={() => isPro ? nav.navigate('CustomWorkoutBuilder') : nav.navigate('Pro')}
+          >
             <GradientBox colors={['#006BFF', '#0047EB']} radius={20} style={styles.customBanner}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.customBannerTitle}>CREATE{'\n'}YOUR OWN</Text>
                 <View style={styles.goPillWhite}>
-                  <Text style={styles.goPillBlueText}>GO</Text>
+                  <Text style={styles.goPillBlueText}>{isPro ? 'GO' : 'PRO'}</Text>
                 </View>
               </View>
               <View style={styles.customGlassWrap}>
                 <View style={styles.customGlassBack} />
                 <View style={styles.customGlassFront}>
-                  <Icon name="pencil" size={26} color="#FFFFFF" />
+                  <Icon name={isPro ? 'pencil' : 'lock'} size={26} color="#FFFFFF" />
                 </View>
               </View>
             </GradientBox>
@@ -1119,8 +1163,8 @@ export default function HomeScreen() {
             style={styles.exploreBanner}
             onPress={() => openDiscoverWith({ category: '' })}
           >
-            <Image source={WORKOUT_COVERS.arm} resizeMode="cover" style={styles.exploreBg1} />
-            <Image source={WORKOUT_COVERS.abs} resizeMode="cover" style={styles.exploreBg2} />
+            <Image source={WORKOUT_COVERS.discover3} resizeMode="cover" style={styles.exploreBg1} />
+            <Image source={WORKOUT_COVERS.comment1} resizeMode="cover" style={styles.exploreBg2} />
             <View style={styles.exploreDarkOverlay} />
             <View style={styles.exploreInner}>
               <Text style={styles.exploreTitle}>Explore more{'\n'}workouts</Text>
@@ -1587,10 +1631,15 @@ const styles = StyleSheet.create({
   },
   customBadgeText: { fontSize: 10, fontWeight: '900', color: '#4B2E08', letterSpacing: 0.5 },
   challengeCard: { minHeight: 230, overflow: 'hidden', position: 'relative' },
-  challengeManImg: {
-    position: 'absolute', right: -14, bottom: 26, width: 158, height: 194, opacity: 0.94,
+  challengeFullBg: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', height: '100%', opacity: 0.96,
   },
-  challengeContent: { padding: 18, paddingTop: 22, justifyContent: 'space-between', minHeight: 230 },
+  proCardLockPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+  },
+  proCardLockText: { fontSize: 10, fontWeight: '900', color: '#4B2E00' },
+  challengeContent: { padding: 18, paddingTop: 22, justifyContent: 'space-between', minHeight: 230, zIndex: 2 },
   challengeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '64%' },
   challengeTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25, flexShrink: 1 },
   titleArrowCircle: {

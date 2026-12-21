@@ -58,6 +58,7 @@ export default function HistoryScreen() {
   const profile = useAppStore((s) => s.profile);
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const isPro = !!user?.is_pro;
   const [historyLimit, setHistoryLimit] = useState(40);
   const canReuse = progressCache && progressCache.userId === (user?.id ?? null);
   const [sessions, setSessions] = useState<HistorySession[]>(() => (canReuse ? progressCache!.sessions : []));
@@ -481,19 +482,20 @@ export default function HistoryScreen() {
                     onPress={() => {
                       stopCoachSpeech();
                       setSpeakingBmi(false);
-                      nav.navigate('AiPlan', { initialMode: 'bmi' });
+                      if (isPro) nav.navigate('AiPlan', { initialMode: 'bmi' });
+                      else nav.navigate('Pro');
                     }}
                   >
-                    <Icon name="star" size={14} color="#FFFFFF" />
-                    <Text style={styles.bmiPlanBtnText}>BMI Coach Plan</Text>
+                    <Icon name={isPro ? 'star' : 'lock'} size={14} color="#FFFFFF" />
+                    <Text style={styles.bmiPlanBtnText}>{isPro ? 'BMI Coach Plan' : 'BMI Coach · PRO'}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.bmiVoiceBtn, speakingBmi && styles.bmiVoiceBtnOn]}
-                    onPress={toggleBmiVoice}
+                    onPress={() => isPro ? toggleBmiVoice() : nav.navigate('Pro')}
                   >
-                    <Icon name="volume" size={14} color={speakingBmi ? '#FFFFFF' : '#0057FF'} />
+                    <Icon name={isPro ? 'volume' : 'lock'} size={14} color={speakingBmi ? '#FFFFFF' : '#0057FF'} />
                     <Text style={[styles.bmiVoiceBtnText, speakingBmi && { color: '#FFFFFF' }]}>
-                      {speakingBmi ? 'Stop Voice' : 'Voice Advice'}
+                      {!isPro ? 'Voice · PRO' : speakingBmi ? 'Stop Voice' : 'Voice Advice'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -540,10 +542,10 @@ export default function HistoryScreen() {
                       <Text style={styles.habitTeLabel}>తెలుగు అలవాటు నివేదిక</Text>
                       <TouchableOpacity
                         style={styles.habitSpeakBtn}
-                        onPress={() => speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate)}
+                        onPress={() => isPro ? speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate) : nav.navigate('Pro')}
                       >
-                        <Icon name="volume" size={11} color="#FFFFFF" />
-                        <Text style={styles.habitSpeakText}>Speak</Text>
+                        <Icon name={isPro ? 'volume' : 'lock'} size={11} color="#FFFFFF" />
+                        <Text style={styles.habitSpeakText}>{isPro ? 'Speak' : 'PRO'}</Text>
                       </TouchableOpacity>
                     </View>
                     <Text style={styles.habitTeBody}>{weeklyReport.reportTe}</Text>
@@ -554,6 +556,7 @@ export default function HistoryScreen() {
                     style={[styles.bmiPlanBtn, { marginTop: 10 }]}
                     disabled={applyingHabitSched}
                     onPress={async () => {
+                      if (!isPro) { nav.navigate('Pro'); return; }
                       const sug = weeklyReport.suggestedSchedule;
                       if (!sug) return;
                       setApplyingHabitSched(true);
@@ -588,9 +591,11 @@ export default function HistoryScreen() {
                       }
                     }}
                   >
-                    <Icon name="bell" size={14} color="#FFFFFF" />
+                    <Icon name={isPro ? 'bell' : 'lock'} size={14} color="#FFFFFF" />
                     <Text style={styles.bmiPlanBtnText}>
-                      {applyingHabitSched
+                      {!isPro
+                        ? 'Unlock Smart Voice Times · V_BUILD_PRO'
+                        : applyingHabitSched
                         ? 'Saving...'
                         : `Apply Smart Times (${weeklyReport.suggestedSchedule.morningTime}${weeklyReport.suggestedSchedule.afternoonEnabled ? ` / ${weeklyReport.suggestedSchedule.afternoonTime}` : ''} / ${weeklyReport.suggestedSchedule.eveningTime})`}
                     </Text>

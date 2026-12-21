@@ -9,7 +9,6 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/RootNavigator';
 import { colors } from '../theme/colors';
-import { radius } from '../theme/theme';
 import { Icon, IconName } from '../components/Icon';
 import { useAppStore } from '../store/useAppStore';
 import { resolveAssetUrl } from '../api/client';
@@ -39,6 +38,7 @@ export default function SettingsScreen() {
     user, settings, lang, changeLanguage, updateSettings, signOut,
     latestAppVersion, appUpdateUrl, supportEmail,
   } = useAppStore();
+  const isPro = !!user?.is_pro;
   const { version: appVersion, buildCode } = getInstalledAppVersion();
   const isNewer = isNewerVersion(latestAppVersion, appVersion);
 
@@ -62,6 +62,8 @@ export default function SettingsScreen() {
     }
     setEditOpen(true);
   };
+
+  const openPro = () => nav.navigate('Pro');
 
   const shareWithFriends = async () => {
     try {
@@ -108,7 +110,7 @@ export default function SettingsScreen() {
             <Text style={styles.headerTitle}>SETTINGS</Text>
           </View>
 
-          {/* Primary Settings Card — matching Reference Design */}
+          {/* Primary Settings Card */}
           <View style={styles.groupCard}>
             <SettingsTileRow
               icon="droplet"
@@ -126,7 +128,8 @@ export default function SettingsScreen() {
               icon="mic"
               iconBg="#F59E0B"
               title="Voice Options (TTS)"
-              onPress={() => nav.navigate('VoiceOptions')}
+              locked={!isPro}
+              onPress={() => isPro ? nav.navigate('VoiceOptions') : openPro()}
             />
             <SettingsTileRow
               icon="messageSquare"
@@ -138,24 +141,40 @@ export default function SettingsScreen() {
               icon="globe"
               iconBg="#5E5CE6"
               title="Language Options"
-              subtitle={currentLangLabel}
-              onPress={() => setLangModalOpen(true)}
+              subtitle={isPro ? currentLangLabel : `${currentLangLabel} · Unlock with V_BUILD_PRO`}
+              locked={!isPro}
+              onPress={() => isPro ? setLangModalOpen(true) : openPro()}
             />
-            <View style={[styles.row, styles.rowLast]}>
+            <TouchableOpacity
+              style={[styles.row, styles.rowLast]}
+              activeOpacity={0.75}
+              onPress={() => { if (!isPro) openPro(); }}
+              disabled={isPro}
+            >
               <View style={[styles.iconSquare, { backgroundColor: '#EDF3FF' }]}>
                 <Icon name="heartPulse" size={20} color="#0057FF" />
               </View>
-              <Text style={styles.rowTitle}>Sync to Health Connect</Text>
-              <Switch
-                value={!!settings?.health_connect_on}
-                onValueChange={(v) => updateSettings({ health_connect_on: v } as any)}
-                trackColor={{ false: '#E5E7EB', true: '#0057FF' }}
-                thumbColor="#FFFFFF"
-              />
-            </View>
+              <View style={styles.rowBody}>
+                <Text style={styles.rowTitle}>Sync to Health Connect</Text>
+                {!isPro && <Text style={styles.rowSub}>Locked · Unlock V_BUILD_PRO</Text>}
+              </View>
+              {isPro ? (
+                <Switch
+                  value={!!settings?.health_connect_on}
+                  onValueChange={(v) => updateSettings({ health_connect_on: v } as any)}
+                  trackColor={{ false: '#E5E7EB', true: '#0057FF' }}
+                  thumbColor="#FFFFFF"
+                />
+              ) : (
+                <View style={styles.lockBadge}>
+                  <Icon name="lock" size={12} color="#8A5200" />
+                  <Text style={styles.lockBadgeText}>PRO</Text>
+                </View>
+              )}
+            </TouchableOpacity>
           </View>
 
-          {/* Support / Community Card */}
+          {/* Community & V_BUILD_PRO Membership Card */}
           <View style={styles.groupCard}>
             <SettingsTileRow
               icon="share"
@@ -178,17 +197,29 @@ export default function SettingsScreen() {
               onPress={sendFeedback}
               hideChevron
             />
-            <SettingsTileRow
-              icon={user?.is_pro ? 'crown' : 'ban'}
-              iconBg={user?.is_pro ? '#FFB020' : '#6B7C93'}
-              title={user?.is_pro ? 'PRO Membership Active' : 'Remove Ads'}
-              onPress={() => nav.navigate('Pro')}
-              hideChevron
-              isLast
-            />
+            <TouchableOpacity
+              style={[styles.row, styles.rowLast, !isPro && styles.proRowHighlight]}
+              activeOpacity={0.8}
+              onPress={openPro}
+            >
+              <View style={[styles.iconSquare, { backgroundColor: isPro ? '#22C55E' : '#FFB020' }]}>
+                <Icon name="crown" size={19} color="#FFFFFF" />
+              </View>
+              <View style={styles.rowBody}>
+                <Text style={styles.rowTitleBold}>V_BUILD_PRO</Text>
+                <Text style={styles.rowSub}>
+                  {isPro ? 'All PRO features & workouts unlocked' : 'Unlock all locked PRO functionalities'}
+                </Text>
+              </View>
+              <View style={[styles.proActionPill, isPro && styles.proActionPillOn]}>
+                <Text style={[styles.proActionText, isPro && styles.proActionTextOn]}>
+                  {isPro ? 'ACTIVE' : 'UNLOCK'}
+                </Text>
+              </View>
+            </TouchableOpacity>
           </View>
 
-          {/* Account & Personal AI Coach Card */}
+          {/* Account & Personal Coach Card */}
           <View style={styles.groupCard}>
             <TouchableOpacity style={styles.row} activeOpacity={0.7} onPress={openEditProfile}>
               {avatarUri ? (
@@ -211,8 +242,9 @@ export default function SettingsScreen() {
               icon="sparkles"
               iconBg="#0057FF"
               title="Personal Coach & Timers"
-              subtitle="Customize workout plan & voice times"
-              onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}
+              subtitle={isPro ? 'Customize workout plan & voice times' : 'Locked · Unlock V_BUILD_PRO'}
+              locked={!isPro}
+              onPress={() => isPro ? nav.navigate('AiPlan', { initialMode: 'ai' }) : openPro()}
             />
 
             {isNewer && !!appUpdateUrl && (
@@ -281,7 +313,7 @@ export default function SettingsScreen() {
 }
 
 function SettingsTileRow({
-  icon, iconBg, title, subtitle, onPress, hideChevron, isLast,
+  icon, iconBg, title, subtitle, onPress, hideChevron, isLast, locked,
 }: {
   icon: IconName;
   iconBg: string;
@@ -290,6 +322,7 @@ function SettingsTileRow({
   onPress: () => void;
   hideChevron?: boolean;
   isLast?: boolean;
+  locked?: boolean;
 }) {
   return (
     <TouchableOpacity
@@ -301,10 +334,17 @@ function SettingsTileRow({
         <Icon name={icon} size={19} color="#FFFFFF" />
       </View>
       <View style={styles.rowBody}>
-        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={[styles.rowTitle, locked && { color: '#4B5563' }]}>{title}</Text>
         {!!subtitle && <Text style={styles.rowSub}>{subtitle}</Text>}
       </View>
-      {!hideChevron && <Icon name="chevron" size={16} color="#B8C0CC" />}
+      {locked ? (
+        <View style={styles.lockBadge}>
+          <Icon name="lock" size={12} color="#8A5200" />
+          <Text style={styles.lockBadgeText}>PRO</Text>
+        </View>
+      ) : (
+        !hideChevron && <Icon name="chevron" size={16} color="#B8C0CC" />
+      )}
     </TouchableOpacity>
   );
 }
@@ -334,8 +374,24 @@ const styles = StyleSheet.create({
   avatarThumb: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#E5E7EB' },
   avatarInit: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
   rowBody: { flex: 1 },
-  rowTitle: { flex: 1, fontSize: 16, fontWeight: '600', color: '#111827' },
-  rowSub: { fontSize: 13, color: '#6B7280', marginTop: 2 },
+  rowTitle: { fontSize: 16, fontWeight: '600', color: '#111827' },
+  rowTitleBold: { fontSize: 16, fontWeight: '900', color: '#111827', letterSpacing: 0.3 },
+  rowSub: { fontSize: 12, color: '#6B7280', marginTop: 2 },
+
+  lockBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FFF3D6', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+    borderWidth: 1, borderColor: '#FDE1A0',
+  },
+  lockBadgeText: { fontSize: 10, fontWeight: '900', color: '#8A5200', letterSpacing: 0.4 },
+
+  proRowHighlight: { backgroundColor: '#FFFDF7' },
+  proActionPill: {
+    backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
+  },
+  proActionPillOn: { backgroundColor: '#E7F8EF' },
+  proActionText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.5 },
+  proActionTextOn: { color: '#117A45' },
 
   version: { fontSize: 11, color: '#9CA3AF', textAlign: 'center', marginTop: 10 },
 });

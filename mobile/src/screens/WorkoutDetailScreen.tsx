@@ -186,7 +186,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
         <View style={styles.hero}>
           <ExerciseArt actionId={displayedItems[0]?.action_id} uri={displayedItems[0]?.lottie_path} size={170} />
           {locked && (
-            <View style={styles.proBadge}><Icon name="crown" size={13} color={colors.white} /><Text style={styles.proText}>PRO</Text></View>
+            <View style={styles.proBadge}><Icon name="lock" size={13} color={colors.white} /><Text style={styles.proText}>V_BUILD_PRO</Text></View>
           )}
         </View>
 
@@ -277,7 +277,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
 
       <View style={styles.footer}>
         {locked ? (
-          <Button title="Unlock with PRO" onPress={() => nav.navigate('Pro')} full icon={<Icon name="crown" size={18} color={colors.white} />} />
+          <Button title="Unlock V_BUILD_PRO" onPress={() => nav.navigate('Pro')} full icon={<Icon name="lock" size={18} color={colors.white} />} />
         ) : (
           <>
             <View style={styles.secondaryActions}>
