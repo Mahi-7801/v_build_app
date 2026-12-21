@@ -315,55 +315,58 @@ export default function HomeScreen() {
               }
 
               const alertKey = `${currentUid}-${today}-${cs.missedSlot || (cs.reliefAlert?.showAlert ? 'relief' : 'none')}`;
-              if ((cs.missedSlot || cs.reliefAlert?.showAlert) && handledSessionAlertKey !== alertKey) {
-                handledSessionAlertKey = alertKey;
-                const isRelief = !!cs.reliefAlert?.showAlert && !cs.missedSlot;
-                const popupTitle = isRelief
-                  ? (cs.reliefAlert.title || 'Pain-Relief Workout Ready')
-                  : `Friendly ${cs.missedSlot === 'morning' ? 'Morning' : 'Evening'} Reminder`;
-                const bodyEn = isRelief ? cs.reliefAlert.message : cs.friendlyMessageEn;
-                const bodyTe = isRelief ? (cs.reliefAlert.messageTe || cs.friendlyMessageTe) : cs.friendlyMessageTe;
-                const slot = cs.missedSlot === 'morning' ? 'morning' : 'evening';
+              // Daily Check-In, Day Feedback & Telugu Voice Alert popups require V_BUILD_PRO
+              if (user?.is_pro) {
+                if ((cs.missedSlot || cs.reliefAlert?.showAlert) && handledSessionAlertKey !== alertKey) {
+                  handledSessionAlertKey = alertKey;
+                  const isRelief = !!cs.reliefAlert?.showAlert && !cs.missedSlot;
+                  const popupTitle = isRelief
+                    ? (cs.reliefAlert.title || 'Pain-Relief Workout Ready')
+                    : `Friendly ${cs.missedSlot === 'morning' ? 'Morning' : 'Evening'} Reminder`;
+                  const bodyEn = isRelief ? cs.reliefAlert.message : cs.friendlyMessageEn;
+                  const bodyTe = isRelief ? (cs.reliefAlert.messageTe || cs.friendlyMessageTe) : cs.friendlyMessageTe;
+                  const slot = cs.missedSlot === 'morning' ? 'morning' : 'evening';
 
-                const notiKey = `@homeworkout/notified-${alertKey}`;
-                if (!(await AsyncStorage.getItem(notiKey))) {
-                  await AsyncStorage.setItem(notiKey, '1');
-                  triggerReliefVoiceNotification({
-                    title: popupTitle,
-                    body: bodyTe || bodyEn,
-                    voiceScript: bodyTe || bodyEn,
+                  const notiKey = `@homeworkout/notified-${alertKey}`;
+                  if (!(await AsyncStorage.getItem(notiKey))) {
+                    await AsyncStorage.setItem(notiKey, '1');
+                    triggerReliefVoiceNotification({
+                      title: popupTitle,
+                      body: bodyTe || bodyEn,
+                      voiceScript: bodyTe || bodyEn,
+                      slot,
+                    }).catch(() => { });
+                  }
+                  if (settings?.voice_enabled !== false && bodyTe) {
+                    setSpeakingTelugu(true);
+                    speakCoachText(bodyTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                  }
+                  setCoachPopup({
+                    kind: isRelief ? 'relief' : 'missed',
                     slot,
-                  }).catch(() => { });
-                }
-                if (settings?.voice_enabled !== false && bodyTe) {
-                  setSpeakingTelugu(true);
-                  speakCoachText(bodyTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
-                }
-                setCoachPopup({
-                  kind: isRelief ? 'relief' : 'missed',
-                  slot,
-                  title: popupTitle,
-                  bodyEn,
-                  bodyTe,
-                  actionPlan: latestHomeFeed?.eveningPlan || latestHomeFeed?.heroPlan,
-                  actionLabel: isRelief ? 'Start Relief Workout' : 'Quick Session Now',
-                });
-                return;
-              }
-
-              if (cs.needsMorningCheckin) {
-                const modeKey = `@homeworkout/prompted-ci-${currentUid}-${today}-${cs.checkinPromptMode || 'day'}`;
-                if (!(await AsyncStorage.getItem(modeKey))) {
-                  await AsyncStorage.setItem(modeKey, '1');
-                  setCheckinModalOpen(true);
+                    title: popupTitle,
+                    bodyEn,
+                    bodyTe,
+                    actionPlan: latestHomeFeed?.eveningPlan || latestHomeFeed?.heroPlan,
+                    actionLabel: isRelief ? 'Start Relief Workout' : 'Quick Session Now',
+                  });
                   return;
                 }
-              }
-              if (cs.needsDayFeedback) {
-                const fbKey = `@homeworkout/prompted-fb-${currentUid}-${today}`;
-                if (!(await AsyncStorage.getItem(fbKey))) {
-                  await AsyncStorage.setItem(fbKey, '1');
-                  setFeedbackModalOpen(true);
+
+                if (cs.needsMorningCheckin) {
+                  const modeKey = `@homeworkout/prompted-ci-${currentUid}-${today}-${cs.checkinPromptMode || 'day'}`;
+                  if (!(await AsyncStorage.getItem(modeKey))) {
+                    await AsyncStorage.setItem(modeKey, '1');
+                    setCheckinModalOpen(true);
+                    return;
+                  }
+                }
+                if (cs.needsDayFeedback) {
+                  const fbKey = `@homeworkout/prompted-fb-${currentUid}-${today}`;
+                  if (!(await AsyncStorage.getItem(fbKey))) {
+                    await AsyncStorage.setItem(fbKey, '1');
+                    setFeedbackModalOpen(true);
+                  }
                 }
               }
             })
@@ -410,7 +413,7 @@ export default function HomeScreen() {
       setRefreshing(false);
     }
   }, [
-    user?.id, lang, profile.weightKg, profile.heightCm, profile.concerns, profile.healthConditions,
+    user?.id, user?.is_pro, lang, profile.weightKg, profile.heightCm, profile.concerns, profile.healthConditions,
     settings?.weight_kg, settings?.height_cm, settings?.voice_enabled, settings?.voice_rate,
     setQuote, buildOfflinePersonalizedFallback,
   ]);
@@ -419,6 +422,10 @@ export default function HomeScreen() {
 
   const playWorkoutPlan = (p: any) => {
     if (!p) return;
+    if ((p.is_pro || p.lock === '1_1') && !isPro) {
+      nav.navigate('Pro');
+      return;
+    }
     if (p.planCode && !p.exercises?.length) {
       nav.navigate('WorkoutDetail', { planId: p.planId || undefined, planCode: p.planCode });
       return;
@@ -682,7 +689,7 @@ export default function HomeScreen() {
             <View style={styles.topActions}>
               <TouchableOpacity
                 style={styles.streakIconBtn}
-                onPress={() => setCheckinModalOpen(true)}
+                onPress={() => isPro ? setCheckinModalOpen(true) : setCalOpen(true)}
                 activeOpacity={0.8}
               >
                 <Icon name="flame" size={23} color="#FF4B5C" />

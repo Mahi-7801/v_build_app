@@ -210,17 +210,19 @@ export default function WorkoutListScreen() {
       ? workouts.slice(0, 4).map((w) => ({
         title: w.name,
         meta: `${w.minutes || Math.round((w.durationSec || 900) / 60)} min · ${w.levelLabel || 'Beginner'}`,
+        locked: w.lock === '1_1' && !isPro,
         onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
       }))
       : PICKS_DEFAULT.map((it) => ({
         title: it.title,
         meta: it.meta,
+        locked: false,
         onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
       }));
     const cols: Array<typeof list> = [];
     for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
     return cols;
-  }, [workouts, nav]);
+  }, [workouts, isPro, nav]);
 
   const fastColumns = useMemo(() => {
     const fast = workouts.filter((w) => Number(w.minutes || 99) <= 12 || /tabata|min|fast|quick/i.test(String(w.name)));
@@ -228,17 +230,19 @@ export default function WorkoutListScreen() {
       ? fast.slice(0, 4).map((w) => ({
         title: w.name,
         meta: `${w.minutes || 7} min · ${w.levelLabel || 'Intermediate'}`,
+        locked: w.lock === '1_1' && !isPro,
         onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
       }))
       : FAST_DEFAULT.map((it) => ({
         title: it.title,
         meta: it.meta,
+        locked: false,
         onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
       }));
     const cols: Array<typeof list> = [];
     for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
     return cols;
-  }, [workouts, nav]);
+  }, [workouts, isPro, nav]);
 
   const stretchColumns = useMemo(() => {
     const cols: Array<typeof STRETCH_ITEMS> = [];
@@ -434,6 +438,12 @@ export default function WorkoutListScreen() {
                           <Text style={styles.listTitle} numberOfLines={2}>{it.title}</Text>
                           <Text style={styles.listMeta}>{it.meta}</Text>
                         </View>
+                        {it.locked && (
+                          <View style={styles.proLockPill}>
+                            <Icon name="lock" size={10} color="#4B2E00" />
+                            <Text style={styles.proLockText}>PRO</Text>
+                          </View>
+                        )}
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -483,6 +493,12 @@ export default function WorkoutListScreen() {
                           <Text style={styles.listTitle} numberOfLines={2}>{it.title}</Text>
                           <Text style={styles.listMeta}>{it.meta}</Text>
                         </View>
+                        {it.locked && (
+                          <View style={styles.proLockPill}>
+                            <Icon name="lock" size={10} color="#4B2E00" />
+                            <Text style={styles.proLockText}>PRO</Text>
+                          </View>
+                        )}
                       </TouchableOpacity>
                     ))}
                   </View>

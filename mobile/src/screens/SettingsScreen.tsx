@@ -98,7 +98,9 @@ export default function SettingsScreen() {
     }
   };
 
-  const currentLangLabel = LANGUAGES.find((l) => l.code === lang)?.label || 'Default';
+  const currentLangLabel = isPro
+    ? (LANGUAGES.find((l) => l.code === lang)?.label || 'Default')
+    : 'Default';
   const langOptions: SelectOption[] = LANGUAGES.map((l) => ({ label: l.label, value: l.code }));
 
   return (

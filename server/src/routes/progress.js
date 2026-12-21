@@ -22,10 +22,15 @@ router.post('/plans/:planId/start', async (req, res, next) => {
   try {
     const byId = /^\d+$/.test(String(req.params.planId));
     const plan = await db.one(
-      byId ? 'SELECT id FROM workout_plans WHERE id = ?' : 'SELECT id FROM workout_plans WHERE code = ?',
+      byId ? 'SELECT id, is_pro FROM workout_plans WHERE id = ?' : 'SELECT id, is_pro FROM workout_plans WHERE code = ?',
       [req.params.planId]
     );
     if (!plan) return res.status(404).json({ error: 'not_found' });
+    const hasPro = Number(req.user.is_pro) === 1
+      && (!req.user.pro_expires_at || new Date(req.user.pro_expires_at) > new Date());
+    if (plan.is_pro && !hasPro) {
+      return res.status(403).json({ error: 'pro_required', message: 'Unlock V_BUILD_PRO to start this plan.' });
+    }
     await db.query(
       `INSERT INTO user_plans (user_id, plan_id) VALUES (?, ?)
        ON DUPLICATE KEY UPDATE completed_at = NULL, last_workout_at = NULL`,

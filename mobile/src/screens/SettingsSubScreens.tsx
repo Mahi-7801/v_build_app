@@ -200,7 +200,9 @@ export function GeneralSettingsScreen() {
 
 /* --------------------------- Voice options ------------------------------ */
 export function VoiceOptionsScreen() {
-  const { settings, updateSettings } = useAppStore();
+  const { settings, updateSettings, user } = useAppStore();
+  const nav = useNavigation<any>();
+  const isPro = !!user?.is_pro;
   const [choice, setChoice] = useState(settings.voice_enabled === false ? 'device' : 'natural');
   const options = [
     { key: 'natural', label: 'Natural voice', sub: 'Advanced & more fluid voice' },
@@ -213,16 +215,18 @@ export function VoiceOptionsScreen() {
         <Group title="VOICE ENGINE">
           {options.map((o) => (
             <TouchableOpacity key={o.key} style={styles.row} onPress={() => {
+              if (!isPro) { nav.navigate('Pro'); return; }
               setChoice(o.key);
               updateSettings({ voice_enabled: o.key === 'natural' } as any);
             }}>
-              <View style={[styles.radio, choice === o.key && styles.radioOn]}>
-                {choice === o.key && <View style={styles.radioDot} />}
+              <View style={[styles.radio, choice === o.key && isPro && styles.radioOn]}>
+                {choice === o.key && isPro && <View style={styles.radioDot} />}
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowLabel}>{o.label}</Text>
-                <Text style={styles.rowValue}>{o.sub}</Text>
+                <Text style={styles.rowValue}>{isPro ? o.sub : 'Locked · Unlock V_BUILD_PRO'}</Text>
               </View>
+              {!isPro && <Icon name="lock" size={16} color={colors.textMuted} />}
             </TouchableOpacity>
           ))}
         </Group>
