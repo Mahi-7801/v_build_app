@@ -109,8 +109,8 @@ function WorkoutRows({ items, onPress }: { items: SampleWorkout[]; onPress: (ite
     <View style={styles.rows}>
       {items.map((item, i) => (
         <TouchableOpacity key={`${item.name}-${i}`} onPress={() => onPress(item)} style={styles.row}>
-          <View style={[styles.rowArt, { backgroundColor: i % 2 ? '#FFEDE4' : '#E8F0FF' }]}>
-            <Icon name="dumbbell" size={19} color={colors.primary} />
+          <View style={[styles.rowArt, { backgroundColor: i % 2 ? '#1A1A22' : '#260B0E', borderWidth: 1, borderColor: colors.redBorder }]}>
+            <Icon name="dumbbell" size={19} color={colors.primaryLight} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.rowTitle} numberOfLines={1}>{item.name}</Text>
@@ -343,8 +343,8 @@ export function DiscoverExtras() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.discoverCarousel}>
             {section.items.map((item, i) => (
               <TouchableOpacity key={`${section.title}-${i}`} onPress={() => openWorkoutOrCatalog(nav, item.name, sectionCategory(section.title))} style={styles.discoverCard}>
-                <View style={[styles.discoverArt, { backgroundColor: i % 2 ? '#FFEDE4' : '#E8F0FF' }]}>
-                  <Icon name={i % 3 === 0 ? 'flame' : 'dumbbell'} size={26} color={colors.primary} />
+                <View style={[styles.discoverArt, { backgroundColor: i % 2 ? '#1A1A22' : '#260B0E', borderWidth: 1, borderColor: colors.redBorder }]}>
+                  <Icon name={i % 3 === 0 ? 'flame' : 'dumbbell'} size={26} color={colors.primaryLight} />
                 </View>
                 <Text style={styles.discoverCardTitle} numberOfLines={2}>{item.name}</Text>
                 <Text style={styles.discoverCardMeta}>{item.meta}</Text>
@@ -371,12 +371,12 @@ const TICKS = [
   { val: '40', pct: 100 },
 ];
 const SEGMENTS = [
-  { color: '#3F5AE0', flex: 4 },
-  { color: '#5882F6', flex: 10 },
-  { color: '#5BC8D6', flex: 26 },
-  { color: '#F5CD58', flex: 20 },
-  { color: '#F2A359', flex: 20 },
-  { color: '#EA6B73', flex: 20 },
+  { color: '#52525B', flex: 4 },
+  { color: '#FB7185', flex: 10 },
+  { color: '#EF4444', flex: 26 },
+  { color: '#F59E0B', flex: 20 },
+  { color: '#DC2626', flex: 20 },
+  { color: '#991B1B', flex: 20 },
 ];
 
 export function BmiGauge({ value }: { value: number }) {
@@ -538,23 +538,23 @@ const styles = StyleSheet.create({
   headerBadges: { flexDirection: 'row', gap: 8 },
   badge: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FFF3E6', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6,
+    backgroundColor: '#260B0E', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6,
   },
-  badgePlan: { backgroundColor: '#EAF0FF' },
-  badgeText: { ...typography.tiny, color: '#B45309', fontWeight: '900' },
+  badgePlan: { backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A' },
+  badgeText: { ...typography.tiny, color: '#F59E0B', fontWeight: '900' },
 
   searchBar: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.lg,
+    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.md, height: 46, ...shadows.card,
   },
   searchInput: { flex: 1, ...typography.caption, color: colors.text },
-  searchCount: { ...typography.tiny, color: colors.primary, marginHorizontal: spacing.lg, marginTop: 8, fontWeight: '800' },
+  searchCount: { ...typography.tiny, color: colors.primaryLight, marginHorizontal: spacing.lg, marginTop: 8, fontWeight: '800' },
 
   weeklyCard: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    marginHorizontal: spacing.lg, marginTop: spacing.md, backgroundColor: colors.white,
+    marginHorizontal: spacing.lg, marginTop: spacing.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: radius.xl, padding: spacing.md, ...shadows.card,
   },
   weeklyLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
@@ -573,24 +573,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: spacing.lg, marginBottom: spacing.md,
   },
-  sectionTitle: { ...typography.h3, color: colors.text },
+  sectionTitle: { ...typography.h3, color: colors.primaryLight },
   sectionSub: { ...typography.tiny, color: colors.textMuted, marginTop: 2 },
-  sectionAction: { ...typography.caption, color: colors.primary, fontWeight: '800' },
-  card: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, marginHorizontal: spacing.lg, ...shadows.card },
+  sectionAction: { ...typography.caption, color: colors.primaryLight, fontWeight: '800' },
+  card: { backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg, marginHorizontal: spacing.lg, borderWidth: 1, borderColor: colors.border, ...shadows.card },
 
   pills: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: spacing.sm },
   pill: {
     paddingHorizontal: spacing.md, height: 34, borderRadius: radius.pill,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center',
   },
   pillActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   pillText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700' },
   pillTextActive: { color: colors.white },
 
-  challengeCard: { marginTop: spacing.sm, backgroundColor: colors.dark, borderWidth: 0 },
+  challengeCard: { marginTop: spacing.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.redBorder },
   challengeTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  challengeCategory: { ...typography.tiny, color: '#A9C0FF', fontWeight: '900', letterSpacing: 1.2 },
+  challengeCategory: { ...typography.tiny, color: colors.primaryLight, fontWeight: '900', letterSpacing: 1.2 },
   durationPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   durationText: { ...typography.tiny, color: colors.white, fontWeight: '800' },
   challengeTitle: { color: colors.white, fontSize: 24, fontWeight: '900', marginTop: 12, letterSpacing: 0.4 },
@@ -601,27 +601,27 @@ const styles = StyleSheet.create({
   rows: { marginHorizontal: spacing.lg },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.lg,
+    backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     padding: spacing.sm, marginBottom: spacing.sm, ...shadows.card,
   },
   rowArt: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { ...typography.caption, color: colors.text, fontWeight: '800' },
   rowMeta: { ...typography.tiny, color: colors.textSecondary, marginTop: 3 },
-  tag: { backgroundColor: '#EAF0FF', borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
-  tagText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
+  tag: { backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
+  tagText: { ...typography.tiny, color: colors.primaryLight, fontWeight: '800' },
   emptyInline: { ...typography.caption, color: colors.textMuted, marginHorizontal: spacing.lg },
 
   quickRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: 4 },
   quickChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: colors.white, borderRadius: radius.pill,
+    backgroundColor: colors.surface, borderRadius: radius.pill,
     borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: 12, height: 38,
   },
   quickChipText: { ...typography.caption, color: colors.text, fontWeight: '700' },
 
   customCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  customTitle: { ...typography.h3, color: colors.text },
+  customTitle: { ...typography.h3, color: colors.primaryLight },
   customSub: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
   goButton: {
     width: 66, height: 66, borderRadius: 33,
@@ -638,17 +638,17 @@ const styles = StyleSheet.create({
   exploreBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     marginHorizontal: spacing.lg, marginTop: spacing.xl, height: 50,
-    backgroundColor: colors.white, borderRadius: radius.lg,
-    borderWidth: 1.5, borderColor: colors.primary,
+    backgroundColor: colors.surface, borderRadius: radius.lg,
+    borderWidth: 1.5, borderColor: colors.primaryLight,
   },
-  exploreText: { ...typography.bodyBold, color: colors.primary },
+  exploreText: { ...typography.bodyBold, color: colors.primaryLight },
 
   discoverHead: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  discoverKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1.4 },
-  discoverTitle: { ...typography.h1, color: colors.text, marginTop: 4 },
+  discoverKicker: { ...typography.tiny, color: colors.primaryLight, fontWeight: '900', letterSpacing: 1.4 },
+  discoverTitle: { ...typography.h1, color: colors.primaryLight, marginTop: 4 },
   discoverSub: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
   discoverCarousel: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: 4 },
-  discoverCard: { width: 152, backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.sm, ...shadows.card },
+  discoverCard: { width: 152, backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, padding: spacing.sm, ...shadows.card },
   discoverArt: { height: 104, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   discoverCardTitle: { ...typography.caption, color: colors.text, fontWeight: '800', minHeight: 34 },
   discoverCardMeta: { ...typography.tiny, color: colors.textMuted, marginTop: 3 },
@@ -659,20 +659,20 @@ const styles = StyleSheet.create({
   gaugeTriangle: {
     width: 0, height: 0,
     borderLeftWidth: 5, borderRightWidth: 5, borderTopWidth: 7,
-    borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#111827',
+    borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#FFFFFF',
   },
   gaugeBar: { flexDirection: 'row', height: 11, gap: 3, borderRadius: 6, overflow: 'hidden' },
   gaugeSeg: { borderRadius: 3 },
   gaugeTicksRow: { position: 'relative', height: 18, marginTop: 6 },
-  gaugeTick: { position: 'absolute', fontSize: 10, color: '#6B7280', fontWeight: '600' },
+  gaugeTick: { position: 'absolute', fontSize: 10, color: '#A1A1AA', fontWeight: '600' },
 
   settingsGroup: { marginTop: spacing.xl, paddingHorizontal: spacing.lg },
-  settingsGroupTitle: { ...typography.caption, color: colors.textSecondary, fontWeight: '800', letterSpacing: 1, marginBottom: spacing.sm, marginLeft: 4 },
-  settingsCard: { backgroundColor: colors.white, borderRadius: radius.xl, overflow: 'hidden', ...shadows.card },
+  settingsGroupTitle: { ...typography.caption, color: colors.primaryLight, fontWeight: '800', letterSpacing: 1, marginBottom: spacing.sm, marginLeft: 4 },
+  settingsCard: { backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', ...shadows.card },
   settingsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 14, borderBottomWidth: 1, borderBottomColor: colors.divider },
-  settingsIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#EDF3FF', alignItems: 'center', justifyContent: 'center' },
+  settingsIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center', justifyContent: 'center' },
   settingsLabel: { flex: 1, ...typography.caption, color: colors.text, fontWeight: '700' },
   settingsLabelLocked: { color: colors.textMuted },
-  proMini: { backgroundColor: colors.pro, borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
-  proMiniText: { fontSize: 9, fontWeight: '900', color: '#7A4B00', letterSpacing: 0.5 },
+  proMini: { backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
+  proMiniText: { fontSize: 9, fontWeight: '900', color: '#F59E0B', letterSpacing: 0.5 },
 });

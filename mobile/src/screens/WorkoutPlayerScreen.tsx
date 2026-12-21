@@ -401,7 +401,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
       </View>
       {!!voiceBrief && (
         <TouchableOpacity onPress={() => speak(voiceBrief)} style={styles.voiceTipPill}>
-          <Icon name="bell" size={12} color={colors.primary} />
+          <Icon name="bell" size={12} color={colors.primaryLight} />
           <Text style={styles.voiceTipText}>Tap to hear BMI &amp; Pain Coach Tip</Text>
         </TouchableOpacity>
       )}
@@ -409,7 +409,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
       <Animated.View style={[styles.center, { transform: [{ scale }] }]}>
         <View style={[
           styles.phasePill,
-          { backgroundColor: phase === 'rest' ? colors.success : phase === 'countdown' ? colors.pro : colors.primary },
+          { backgroundColor: phase === 'rest' ? '#991B1B' : phase === 'countdown' ? colors.pro : colors.primary },
         ]}>
           <Text style={styles.phaseText}>{sublabel}</Text>
         </View>
@@ -474,15 +474,15 @@ export default function WorkoutPlayerScreen({ route }: Props) {
 
       <View style={styles.statusRow}>
         <View style={styles.statusChip}>
-          <Icon name="bell" size={12} color={voiceOn ? colors.primary : colors.textMuted} />
+          <Icon name="bell" size={12} color={voiceOn ? colors.primaryLight : colors.textMuted} />
           <Text style={[styles.statusText, voiceOn && styles.statusOn]}>Voice {voiceOn ? 'ON' : 'OFF'}</Text>
         </View>
         <View style={styles.statusChip}>
-          <Icon name="bell" size={12} color={soundOn ? colors.primary : colors.textMuted} />
+          <Icon name="bell" size={12} color={soundOn ? colors.primaryLight : colors.textMuted} />
           <Text style={[styles.statusText, soundOn && styles.statusOn]}>Sound {soundOn ? 'ON' : 'OFF'}</Text>
         </View>
         <View style={styles.statusChip}>
-          <Icon name="star" size={12} color={settings?.keep_screen_on === false ? colors.textMuted : colors.primary} />
+          <Icon name="star" size={12} color={settings?.keep_screen_on === false ? colors.textMuted : colors.primaryLight} />
           <Text style={[styles.statusText, settings?.keep_screen_on !== false && styles.statusOn]}>
             Screen {settings?.keep_screen_on === false ? 'OFF' : 'ON'}
           </Text>
@@ -508,7 +508,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   title: { ...typography.bodyBold, color: colors.text },
   sub: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   progressBar: { height: 7, backgroundColor: colors.border, marginHorizontal: spacing.lg, marginTop: spacing.lg, borderRadius: 4, overflow: 'hidden' },
@@ -519,30 +519,30 @@ const styles = StyleSheet.create({
   dotDone: { backgroundColor: colors.primaryLight },
   voiceTipPill: {
     alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5, marginTop: 10,
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5, marginTop: 10,
   },
-  voiceTipText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+  voiceTipText: { color: colors.primaryLight, fontSize: 11, fontWeight: '800' },
   phasePill: {
     borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 6,
     marginBottom: spacing.md,
   },
   phaseText: { ...typography.tiny, color: colors.white, fontWeight: '800', letterSpacing: 1.2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
-  playerArt: { backgroundColor: '#EAF0FF', borderRadius: 18, marginBottom: spacing.md, overflow: 'hidden' },
+  playerArt: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, borderRadius: 18, marginBottom: spacing.md, overflow: 'hidden' },
   exerciseName: { ...typography.h2, color: colors.text, textAlign: 'center', marginBottom: spacing.md, minHeight: 54 },
   timerMeta: { alignItems: 'center', marginTop: spacing.xl },
   metaText: { ...typography.caption, color: colors.textSecondary },
-  metaValue: { ...typography.h3, color: colors.primary, marginTop: 2 },
+  metaValue: { ...typography.h3, color: colors.primaryLight, marginTop: 2 },
   controls: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    marginHorizontal: spacing.lg, backgroundColor: colors.white,
+    marginHorizontal: spacing.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: radius.md, padding: spacing.sm, ...shadows.card,
   },
   controlBtn: {
     flex: 1, height: 54, borderRadius: radius.sm,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  controlSide: { backgroundColor: colors.canvas },
+  controlSide: { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
   controlMain: { backgroundColor: colors.primary, flex: 1.25 },
   controlPressed: { transform: [{ scale: 0.96 }], opacity: 0.8 },
   controlMainPressed: { transform: [{ scale: 0.96 }], backgroundColor: colors.primaryDark },
@@ -552,17 +552,17 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', gap: spacing.sm, paddingBottom: spacing.xl },
   statusChip: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: colors.white, borderRadius: radius.pill,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill,
     paddingHorizontal: 10, paddingVertical: 6,
   },
   statusText: { ...typography.tiny, color: colors.textMuted, fontWeight: '800' },
-  statusOn: { color: colors.primary },
+  statusOn: { color: colors.primaryLight },
   upNextLabel: { ...typography.tiny, color: colors.textMuted, letterSpacing: 1.5 },
   upNextName: { ...typography.body, color: colors.textSecondary, marginTop: 4 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(28,33,44,0.6)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  modalCard: { width: '100%', backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.xl, alignItems: 'center' },
+  modalCard: { width: '100%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.xl, alignItems: 'center' },
   modalIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  modalTitle: { ...typography.h2, color: colors.text, marginTop: spacing.lg },
+  modalTitle: { ...typography.h2, color: colors.primaryLight, marginTop: spacing.lg },
   modalText: { ...typography.body, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.sm, marginBottom: spacing.xl },
   endBtn: { marginTop: spacing.sm },
 });

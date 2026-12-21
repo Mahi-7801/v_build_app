@@ -116,32 +116,32 @@ export default function SettingsScreen() {
           <View style={styles.groupCard}>
             <SettingsTileRow
               icon="droplet"
-              iconBg="#35C759"
+              iconBg="#260B0E"
               title="Workout Settings"
               onPress={() => nav.navigate('WorkoutSettings')}
             />
             <SettingsTileRow
               icon="settings"
-              iconBg="#1877F2"
+              iconBg="#260B0E"
               title="General Settings"
               onPress={() => nav.navigate('GeneralSettings')}
             />
             <SettingsTileRow
               icon="mic"
-              iconBg="#F59E0B"
+              iconBg="#260B0E"
               title="Voice Options (TTS)"
               locked={!isPro}
               onPress={() => isPro ? nav.navigate('VoiceOptions') : openPro()}
             />
             <SettingsTileRow
               icon="messageSquare"
-              iconBg="#06B6D4"
+              iconBg="#260B0E"
               title="Suggest Other Features"
               onPress={() => nav.navigate('SuggestFeatures')}
             />
             <SettingsTileRow
               icon="globe"
-              iconBg="#5E5CE6"
+              iconBg="#260B0E"
               title="Language Options"
               subtitle={isPro ? currentLangLabel : `${currentLangLabel} · Unlock with V_BUILD_PRO`}
               locked={!isPro}
@@ -153,8 +153,8 @@ export default function SettingsScreen() {
               onPress={() => { if (!isPro) openPro(); }}
               disabled={isPro}
             >
-              <View style={[styles.iconSquare, { backgroundColor: '#EDF3FF' }]}>
-                <Icon name="heartPulse" size={20} color="#0057FF" />
+              <View style={[styles.iconSquare, { backgroundColor: '#260B0E' }]}>
+                <Icon name="heartPulse" size={20} color="#EF4444" />
               </View>
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle}>Sync to Health Connect</Text>
@@ -164,12 +164,12 @@ export default function SettingsScreen() {
                 <Switch
                   value={!!settings?.health_connect_on}
                   onValueChange={(v) => updateSettings({ health_connect_on: v } as any)}
-                  trackColor={{ false: '#E5E7EB', true: '#0057FF' }}
+                  trackColor={{ false: '#2A2A35', true: '#E50914' }}
                   thumbColor="#FFFFFF"
                 />
               ) : (
                 <View style={styles.lockBadge}>
-                  <Icon name="lock" size={12} color="#8A5200" />
+                  <Icon name="lock" size={12} color="#F59E0B" />
                   <Text style={styles.lockBadgeText}>PRO</Text>
                 </View>
               )}
@@ -180,21 +180,21 @@ export default function SettingsScreen() {
           <View style={styles.groupCard}>
             <SettingsTileRow
               icon="share"
-              iconBg="#6B7C93"
+              iconBg="#260B0E"
               title="Share with friends"
               onPress={shareWithFriends}
               hideChevron
             />
             <SettingsTileRow
               icon="star"
-              iconBg="#6B7C93"
+              iconBg="#260B0E"
               title="Rate us"
               onPress={rateUs}
               hideChevron
             />
             <SettingsTileRow
               icon="pencil"
-              iconBg="#6B7C93"
+              iconBg="#260B0E"
               title="Feedback"
               onPress={sendFeedback}
               hideChevron
@@ -204,8 +204,8 @@ export default function SettingsScreen() {
               activeOpacity={0.8}
               onPress={openPro}
             >
-              <View style={[styles.iconSquare, { backgroundColor: isPro ? '#22C55E' : '#FFB020' }]}>
-                <Icon name="crown" size={19} color="#FFFFFF" />
+              <View style={[styles.iconSquare, { backgroundColor: '#260B0E', borderColor: isPro ? '#EF4444' : '#F59E0B' }]}>
+                <Icon name="crown" size={19} color={isPro ? '#EF4444' : '#F59E0B'} />
               </View>
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitleBold}>V_BUILD_PRO</Text>
@@ -227,7 +227,7 @@ export default function SettingsScreen() {
               {avatarUri ? (
                 <Image source={{ uri: avatarUri }} style={styles.avatarThumb} onError={() => setAvatarError(true)} />
               ) : (
-                <View style={[styles.iconSquare, { backgroundColor: '#0057FF' }]}>
+                <View style={[styles.iconSquare, { backgroundColor: '#E50914', borderColor: '#EF4444' }]}>
                   <Text style={styles.avatarInit}>{(user?.display_name || 'G').charAt(0).toUpperCase()}</Text>
                 </View>
               )}
@@ -242,7 +242,7 @@ export default function SettingsScreen() {
 
             <SettingsTileRow
               icon="sparkles"
-              iconBg="#0057FF"
+              iconBg="#260B0E"
               title="Personal Coach & Timers"
               subtitle={isPro ? 'Customize workout plan & voice times' : 'Locked · Unlock V_BUILD_PRO'}
               locked={!isPro}
@@ -252,7 +252,7 @@ export default function SettingsScreen() {
             {isNewer && !!appUpdateUrl && (
               <SettingsTileRow
                 icon="crown"
-                iconBg="#FFB020"
+                iconBg="#260B0E"
                 title={`Update available (v${latestAppVersion})`}
                 subtitle="Tap to install the latest release"
                 onPress={() => Linking.openURL(appUpdateUrl).catch(() => Alert.alert('Update link', appUpdateUrl))}
@@ -277,10 +277,10 @@ export default function SettingsScreen() {
                   ]);
                 }}
               >
-                <View style={[styles.iconSquare, { backgroundColor: '#FEE2E2' }]}>
-                  <Icon name="logout" size={19} color="#DC2626" />
+                <View style={[styles.iconSquare, { backgroundColor: '#260B0E' }]}>
+                  <Icon name="logout" size={19} color="#FF4D5A" />
                 </View>
-                <Text style={[styles.rowTitle, { color: '#DC2626' }]}>{label(lang, 'signOut')}</Text>
+                <Text style={[styles.rowTitle, { color: '#FF4D5A' }]}>{label(lang, 'signOut')}</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
@@ -288,10 +288,10 @@ export default function SettingsScreen() {
                 activeOpacity={0.7}
                 onPress={() => resetTo('Auth')}
               >
-                <View style={[styles.iconSquare, { backgroundColor: '#EAF0FF' }]}>
-                  <Icon name="user" size={19} color="#0057FF" />
+                <View style={[styles.iconSquare, { backgroundColor: '#260B0E' }]}>
+                  <Icon name="user" size={19} color="#EF4444" />
                 </View>
-                <Text style={[styles.rowTitle, { color: '#0057FF' }]}>{label(lang, 'signIn')}</Text>
+                <Text style={[styles.rowTitle, { color: '#EF4444' }]}>{label(lang, 'signIn')}</Text>
                 <Icon name="chevron" size={16} color="#9CA3AF" />
               </TouchableOpacity>
             )}
@@ -333,10 +333,10 @@ function SettingsTileRow({
       onPress={onPress}
     >
       <View style={[styles.iconSquare, { backgroundColor: iconBg }]}>
-        <Icon name={icon} size={19} color="#FFFFFF" />
+        <Icon name={icon} size={19} color="#EF4444" />
       </View>
       <View style={styles.rowBody}>
-        <Text style={[styles.rowTitle, locked && { color: '#4B5563' }]}>{title}</Text>
+        <Text style={[styles.rowTitle, locked && { color: '#71717A' }]}>{title}</Text>
         {!!subtitle && <Text style={styles.rowSub}>{subtitle}</Text>}
       </View>
       {locked ? (
@@ -345,55 +345,55 @@ function SettingsTileRow({
           <Text style={styles.lockBadgeText}>PRO</Text>
         </View>
       ) : (
-        !hideChevron && <Icon name="chevron" size={16} color="#B8C0CC" />
+        !hideChevron && <Icon name="chevron" size={16} color="#52525B" />
       )}
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F7F8FA' },
+  root: { flex: 1, backgroundColor: '#0A0A0D' },
   scroll: { paddingBottom: 36 },
 
   header: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14 },
-  headerTitle: { fontSize: 22, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#EF4444', letterSpacing: -0.3 },
 
   groupCard: {
     marginHorizontal: 18, marginBottom: 14,
-    backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden',
-    borderWidth: 1, borderColor: '#ECEFF5',
-    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    backgroundColor: '#121216', borderRadius: 18, overflow: 'hidden',
+    borderWidth: 1, borderColor: '#23232C',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 15,
     paddingHorizontal: 16, paddingVertical: 15,
-    borderBottomWidth: 1, borderBottomColor: '#F3F5F8',
+    borderBottomWidth: 1, borderBottomColor: '#1C1C24',
   },
   rowLast: { borderBottomWidth: 0 },
   iconSquare: {
-    width: 38, height: 38, borderRadius: 11,
+    width: 38, height: 38, borderRadius: 11, borderWidth: 1, borderColor: '#52141A',
     alignItems: 'center', justifyContent: 'center',
   },
-  avatarThumb: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#E5E7EB' },
+  avatarThumb: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#1A1A22' },
   avatarInit: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
   rowBody: { flex: 1 },
-  rowTitle: { fontSize: 16, fontWeight: '600', color: '#111827' },
-  rowTitleBold: { fontSize: 16, fontWeight: '900', color: '#111827', letterSpacing: 0.3 },
-  rowSub: { fontSize: 12, color: '#6B7280', marginTop: 2 },
+  rowTitle: { fontSize: 16, fontWeight: '600', color: '#FFFFFF' },
+  rowTitleBold: { fontSize: 16, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
+  rowSub: { fontSize: 12, color: '#A1A1AA', marginTop: 2 },
 
   lockBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FFF3D6', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
-    borderWidth: 1, borderColor: '#FDE1A0',
+    backgroundColor: '#2A1809', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+    borderWidth: 1, borderColor: '#52340B',
   },
-  lockBadgeText: { fontSize: 10, fontWeight: '900', color: '#8A5200', letterSpacing: 0.4 },
+  lockBadgeText: { fontSize: 10, fontWeight: '900', color: '#F59E0B', letterSpacing: 0.4 },
 
   proActionPill: {
-    backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
+    backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
   },
-  proActionPillOn: { backgroundColor: '#E7F8EF' },
+  proActionPillOn: { backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#EF4444' },
   proActionText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.5 },
-  proActionTextOn: { color: '#117A45' },
+  proActionTextOn: { color: '#EF4444' },
 
-  version: { fontSize: 11, color: '#9CA3AF', textAlign: 'center', marginTop: 10 },
+  version: { fontSize: 11, color: '#71717A', textAlign: 'center', marginTop: 10 },
 });

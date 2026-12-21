@@ -284,14 +284,14 @@ export default function WorkoutListScreen() {
                 style={styles.topIconBtn}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Icon name="search" size={22} color={searchOpen || isFiltering ? '#0057FF' : '#111827'} />
+                <Icon name="search" size={22} color={searchOpen || isFiltering ? '#EF4444' : '#FFFFFF'} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => nav.navigate('Progress')}
                 style={styles.topIconBtn}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Icon name="clock" size={22} color="#111827" />
+                <Icon name="clock" size={22} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
           </View>
@@ -321,7 +321,7 @@ export default function WorkoutListScreen() {
                   onPress={() => setHealthSafeOnly((v) => !v)}
                   style={[styles.healthPill, healthSafeOnly && styles.healthPillOn]}
                 >
-                  <Icon name="heartPulse" size={13} color={healthSafeOnly ? '#FFFFFF' : '#0057FF'} />
+                  <Icon name="heartPulse" size={13} color={healthSafeOnly ? '#FFFFFF' : '#EF4444'} />
                   <Text style={[styles.healthPillText, healthSafeOnly && { color: '#FFFFFF' }]}>
                     {healthSafeOnly ? 'Health-Safe Only' : 'Filter by Health Profile'}
                   </Text>
@@ -383,7 +383,7 @@ export default function WorkoutListScreen() {
                     </View>
                     {lockedPlan ? (
                       <View style={styles.proLockPill}>
-                        <Icon name="lock" size={11} color="#8A5200" />
+                        <Icon name="lock" size={11} color="#F59E0B" />
                         <Text style={styles.proLockText}>PRO</Text>
                       </View>
                     ) : (
@@ -440,7 +440,7 @@ export default function WorkoutListScreen() {
                         </View>
                         {it.locked && (
                           <View style={styles.proLockPill}>
-                            <Icon name="lock" size={10} color="#4B2E00" />
+                            <Icon name="lock" size={10} color="#F59E0B" />
                             <Text style={styles.proLockText}>PRO</Text>
                           </View>
                         )}
@@ -457,7 +457,7 @@ export default function WorkoutListScreen() {
                 onPress={() => { setCategory('full_body'); setLevel('all'); }}
               >
                 <Image source={WORKOUT_COVERS.discover2} resizeMode="cover" style={styles.fullImg} />
-                <PhotoScrim direction="left" color="#5D6E82" maxOpacity={0.9} />
+                <PhotoScrim direction="left" color="#8B0710" maxOpacity={0.9} />
                 <View style={styles.lifestyleCopy}>
                   <Text style={styles.lifestyleTitle}>Stay active,{'\n'}stay in shape</Text>
                   <Text style={styles.lifestyleSub}>5 workouts</Text>
@@ -495,7 +495,7 @@ export default function WorkoutListScreen() {
                         </View>
                         {it.locked && (
                           <View style={styles.proLockPill}>
-                            <Icon name="lock" size={10} color="#4B2E00" />
+                            <Icon name="lock" size={10} color="#F59E0B" />
                             <Text style={styles.proLockText}>PRO</Text>
                           </View>
                         )}
@@ -521,7 +521,7 @@ export default function WorkoutListScreen() {
                       <PhotoScrim direction="bottom" maxOpacity={0.8} />
                       {lockedCard && (
                         <View style={styles.squareLockPill}>
-                          <Icon name="lock" size={11} color="#4B2E00" />
+                          <Icon name="lock" size={11} color="#F59E0B" />
                           <Text style={styles.proLockText}>V_BUILD_PRO</Text>
                         </View>
                       )}
@@ -552,7 +552,7 @@ export default function WorkoutListScreen() {
                   </Text>
                   <View style={styles.equipBtn}>
                     <Text style={styles.equipBtnText}>{isPro ? "Let's Go!" : 'Unlock PRO'}</Text>
-                    <Icon name={isPro ? 'arrowRight' : 'lock'} size={14} color="#111827" />
+                    <Icon name={isPro ? 'arrowRight' : 'lock'} size={14} color="#FFFFFF" />
                   </View>
                 </View>
               </TouchableOpacity>
@@ -605,72 +605,72 @@ export default function WorkoutListScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F8F9FB' },
+  root: { flex: 1, backgroundColor: '#0A0A0D' },
   scroll: { paddingBottom: 30 },
 
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14,
   },
-  headerTitle: { fontSize: 22, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#EF4444', letterSpacing: -0.3 },
   topIcons: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   topIconBtn: { padding: 4 },
 
   filterTray: { paddingBottom: 8 },
   searchPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 18,
-    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16, height: 44,
-    borderWidth: 1, borderColor: '#ECEFF4',
+    backgroundColor: '#121216', borderRadius: 999, paddingHorizontal: 16, height: 44,
+    borderWidth: 1, borderColor: '#23232C',
   },
-  searchInput: { flex: 1, fontSize: 13, color: '#111827' },
+  searchInput: { flex: 1, fontSize: 13, color: '#FFFFFF' },
   healthRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, marginTop: 10,
   },
   healthPill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#EAF0FF', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
   },
-  healthPillOn: { backgroundColor: '#117A45' },
-  healthPillText: { fontSize: 11, fontWeight: '800', color: '#0057FF' },
+  healthPillOn: { backgroundColor: '#E50914', borderColor: '#EF4444' },
+  healthPillText: { fontSize: 11, fontWeight: '800', color: '#EF4444' },
   clearBtn: { paddingHorizontal: 10, paddingVertical: 5 },
-  clearBtnText: { fontSize: 12, fontWeight: '700', color: '#0057FF' },
+  clearBtnText: { fontSize: 12, fontWeight: '700', color: '#EF4444' },
   chipsScroll: { paddingHorizontal: 18, gap: 8, paddingTop: 10 },
   chip: {
-    paddingHorizontal: 15, height: 34, borderRadius: 999, backgroundColor: '#FFFFFF',
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E5E9F2',
+    paddingHorizontal: 15, height: 34, borderRadius: 999, backgroundColor: '#121216',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#23232C',
   },
-  chipOn: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#0057FF' },
-  chipText: { fontSize: 12, fontWeight: '700', color: '#4B5563' },
-  chipTextOn: { color: '#0057FF', fontWeight: '800' },
+  chipOn: { backgroundColor: '#260B0E', borderWidth: 1.5, borderColor: '#EF4444' },
+  chipText: { fontSize: 12, fontWeight: '700', color: '#A1A1AA' },
+  chipTextOn: { color: '#EF4444', fontWeight: '800' },
 
   resultsWrap: { paddingHorizontal: 18, paddingTop: 12, gap: 12 },
-  resultsHeading: { fontSize: 13, fontWeight: '800', color: '#4B5563' },
+  resultsHeading: { fontSize: 13, fontWeight: '800', color: '#EF4444' },
   filteredRowCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: '#FFFFFF', borderRadius: 16, padding: 10, borderWidth: 1, borderColor: '#ECEFF5',
+    backgroundColor: '#121216', borderRadius: 16, padding: 10, borderWidth: 1, borderColor: '#23232C',
   },
   circleArrow: {
-    width: 26, height: 26, borderRadius: 13, backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center',
+    width: 26, height: 26, borderRadius: 13, backgroundColor: '#E50914', alignItems: 'center', justifyContent: 'center',
   },
   showMoreBtn: {
-    alignItems: 'center', paddingVertical: 12, backgroundColor: '#EAF0FF', borderRadius: 999, marginTop: 6,
+    alignItems: 'center', paddingVertical: 12, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, marginTop: 6,
   },
-  showMoreText: { fontSize: 13, fontWeight: '800', color: '#0057FF' },
+  showMoreText: { fontSize: 13, fontWeight: '800', color: '#EF4444' },
   emptyWrap: { alignItems: 'center', paddingVertical: 48, gap: 10 },
-  emptyText: { fontSize: 14, color: '#6B7280', fontWeight: '600' },
+  emptyText: { fontSize: 14, color: '#A1A1AA', fontWeight: '600' },
 
   fullImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   heroCard: {
     marginHorizontal: 18, height: 188, borderRadius: 18, overflow: 'hidden',
-    backgroundColor: '#1F2937', justifyContent: 'flex-end',
+    backgroundColor: '#141418', borderWidth: 1, borderColor: '#3A1115', justifyContent: 'flex-end',
   },
   heroOverlayBody: { padding: 18, zIndex: 2 },
   heroBannerTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27, maxWidth: '82%' },
   heroBannerDesc: { fontSize: 12, color: 'rgba(255,255,255,0.9)', marginTop: 8, lineHeight: 17 },
 
   sectionTitle: {
-    fontSize: 19, fontWeight: '800', color: '#111827', letterSpacing: -0.3,
+    fontSize: 19, fontWeight: '800', color: '#EF4444', letterSpacing: -0.3,
     paddingHorizontal: 18, marginTop: 24, marginBottom: 12,
   },
 
@@ -678,15 +678,15 @@ const styles = StyleSheet.create({
   peekCol: { width: PEEK_COL_W, gap: 14 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   listThumb: {
-    width: 74, height: 74, borderRadius: 14, backgroundColor: '#E5E7EB',
-    borderWidth: 1, borderColor: '#ECEFF5',
+    width: 74, height: 74, borderRadius: 14, backgroundColor: '#1A1A22',
+    borderWidth: 1, borderColor: '#262630',
   },
-  listTitle: { fontSize: 15, fontWeight: '700', color: '#111827', lineHeight: 20 },
-  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '500', marginTop: 4 },
+  listTitle: { fontSize: 15, fontWeight: '700', color: '#FFFFFF', lineHeight: 20 },
+  listMeta: { fontSize: 12, color: '#A1A1AA', fontWeight: '500', marginTop: 4 },
 
   lifestyleBanner: {
     marginHorizontal: 18, marginTop: 22, height: 148, borderRadius: 18,
-    overflow: 'hidden', backgroundColor: '#5C6776', justifyContent: 'center',
+    overflow: 'hidden', backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', justifyContent: 'center',
   },
   lifestyleCopy: { paddingHorizontal: 20, zIndex: 2 },
   lifestyleTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27 },
@@ -695,42 +695,42 @@ const styles = StyleSheet.create({
   squareCarousel: { paddingLeft: 18, paddingRight: 10, gap: 12 },
   squareCard: {
     width: 158, height: 158, borderRadius: 16, overflow: 'hidden',
-    backgroundColor: '#1F2937', justifyContent: 'flex-end',
+    backgroundColor: '#141418', borderWidth: 1, borderColor: '#3A1115', justifyContent: 'flex-end',
   },
   squareCardTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', padding: 12, lineHeight: 19, zIndex: 2 },
   squareLockPill: {
     position: 'absolute', top: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, zIndex: 3,
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, zIndex: 3,
   },
   proLockPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
   },
-  proLockText: { fontSize: 10, fontWeight: '900', color: '#4B2E00' },
+  proLockText: { fontSize: 10, fontWeight: '900', color: '#F59E0B' },
 
   equipBanner: {
     marginHorizontal: 18, height: 182, borderRadius: 18, overflow: 'hidden',
-    backgroundColor: '#1E242E', justifyContent: 'flex-end',
+    backgroundColor: '#141418', borderWidth: 1, borderColor: '#3A1115', justifyContent: 'flex-end',
   },
   equipBottom: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, padding: 16, zIndex: 2 },
   equipDesc: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '700', lineHeight: 18 },
   equipBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10,
   },
-  equipBtnText: { fontSize: 13, fontWeight: '900', color: '#111827' },
+  equipBtnText: { fontSize: 13, fontWeight: '900', color: '#FFFFFF' },
 
   stretchCols: { paddingLeft: 18, paddingRight: 10, gap: 14 },
   stretchCol: { width: 168, gap: 16 },
   stretchItem: { gap: 7 },
-  stretchImg: { width: 168, height: 104, borderRadius: 14, backgroundColor: '#E5E7EB' },
-  stretchCaption: { fontSize: 13, fontWeight: '800', color: '#111827' },
+  stretchImg: { width: 168, height: 104, borderRadius: 14, backgroundColor: '#1A1A22', borderWidth: 1, borderColor: '#262630' },
+  stretchCaption: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
 
   bodyFocusGrid: {
     flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 18,
   },
   bodyFocusTile: {
-    width: '48%', height: 126, borderRadius: 16, backgroundColor: '#2B364B',
+    width: '48%', height: 126, borderRadius: 16, backgroundColor: '#141418', borderWidth: 1, borderColor: '#3A1115',
     padding: 14, justifyContent: 'flex-end', position: 'relative', overflow: 'hidden',
   },
   bodyFocusGraphicWrap: { position: 'absolute', top: 14, right: 12 },

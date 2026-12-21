@@ -202,7 +202,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
         {conflicts.length > 0 && (
           <View style={[styles.safetyBanner, painSafeMode && styles.safetyBannerSafe]}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.safetyTitle, painSafeMode && { color: '#117A45' }]}>
+              <Text style={[styles.safetyTitle, painSafeMode && { color: '#EF4444' }]}>
                 {painSafeMode
                   ? `Pain-Safe Active · ${conflicts.length} move${conflicts.length > 1 ? 's' : ''} adapted`
                   : `${conflicts.length} exercise${conflicts.length > 1 ? 's' : ''} may strain ${activePains.length ? activePains.join('/') : 'your BMI profile'}`}
@@ -282,11 +282,11 @@ export default function WorkoutDetailScreen({ route }: Props) {
           <>
             <View style={styles.secondaryActions}>
               <TouchableOpacity onPress={customizePlan} style={styles.secBtn}>
-                <Icon name="filter" size={14} color={colors.primary} />
+                <Icon name="filter" size={14} color={colors.primaryLight} />
                 <Text style={styles.secBtnText}>Customize</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={showAnotherPlan} disabled={switchingAlt} style={styles.secBtn}>
-                <Icon name="share" size={14} color={colors.primary} />
+                <Icon name="share" size={14} color={colors.primaryLight} />
                 <Text style={styles.secBtnText}>{switchingAlt ? 'Loading...' : 'Show another plan'}</Text>
               </TouchableOpacity>
             </View>
@@ -301,7 +301,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
 function Fact({ icon, value, label }: { icon: any; value: string; label: string }) {
   return (
     <View style={[styles.fact, shadows.card]}>
-      <Icon name={icon} size={18} color={colors.primary} />
+      <Icon name={icon} size={18} color={colors.primaryLight} />
       <Text style={styles.factValue}>{value}</Text>
       <Text style={styles.factLabel}>{label}</Text>
     </View>
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   center: { alignItems: 'center', justifyContent: 'center' },
   topBar: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', ...shadows.card },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', ...shadows.card },
   content: { padding: spacing.lg, paddingBottom: 30 },
   hero: {
     height: 210, borderRadius: radius.xl, marginTop: spacing.md,
@@ -322,48 +322,48 @@ const styles = StyleSheet.create({
   heroGlyph: { fontSize: 100, color: 'rgba(255,255,255,0.85)', fontWeight: '300' },
   proBadge: { position: 'absolute', top: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.25)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
   proText: { color: colors.white, fontSize: 11, fontWeight: '800' },
-  title: { ...typography.h1, color: colors.text, marginTop: spacing.xl },
+  title: { ...typography.h1, color: colors.primaryLight, marginTop: spacing.xl },
   desc: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
   facts: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl },
-  fact: { flex: 1, backgroundColor: colors.white, borderRadius: radius.md, padding: spacing.md, alignItems: 'center', gap: 4 },
+  fact: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, alignItems: 'center', gap: 4 },
   factValue: { ...typography.h3, color: colors.text },
   factLabel: { ...typography.tiny, color: colors.textSecondary, textTransform: 'uppercase' },
   exerciseList: { marginTop: spacing.xxl },
   dayPicker: { marginTop: spacing.xl },
   dayChip: {
     paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-    borderRadius: radius.pill, backgroundColor: colors.white,
+    borderRadius: radius.pill, backgroundColor: colors.surface,
     borderWidth: 1, borderColor: colors.border, marginRight: spacing.sm,
   },
   dayChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   dayChipText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700' },
   dayChipTextActive: { color: colors.white },
-  sectionTitle: { ...typography.h3, color: colors.text, marginBottom: spacing.md },
-  exerciseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.white, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
-  num: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center' },
-  numText: { ...typography.caption, color: colors.primary, fontWeight: '800' },
-  thumb: { backgroundColor: '#EAF0FF', borderRadius: 10, overflow: 'hidden' },
+  sectionTitle: { ...typography.h3, color: colors.primaryLight, marginBottom: spacing.md },
+  exerciseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
+  num: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center', justifyContent: 'center' },
+  numText: { ...typography.caption, color: colors.primaryLight, fontWeight: '800' },
+  thumb: { backgroundColor: colors.redTint, borderRadius: 10, overflow: 'hidden' },
   exName: { ...typography.bodyBold, color: colors.text },
   exMeta: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
   footer: { padding: spacing.lg, backgroundColor: colors.canvas, gap: 10 },
   secondaryActions: { flexDirection: 'row', gap: 10 },
   secBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 40, borderRadius: radius.pill, backgroundColor: colors.white,
-    borderWidth: 1, borderColor: '#C8D8FF',
+    height: 40, borderRadius: radius.pill, backgroundColor: colors.redTint,
+    borderWidth: 1, borderColor: colors.redBorder,
   },
-  secBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  secBtnText: { color: colors.primaryLight, fontSize: 12, fontWeight: '800' },
   safetyBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: spacing.md,
-    backgroundColor: '#FFF7ED', borderRadius: radius.lg, padding: spacing.md,
-    borderWidth: 1, borderColor: '#FDBA74',
+    backgroundColor: '#291B07', borderRadius: radius.lg, padding: spacing.md,
+    borderWidth: 1, borderColor: '#52340B',
   },
-  safetyBannerSafe: { backgroundColor: '#EDFDF3', borderColor: '#86EFAC' },
-  safetyTitle: { fontSize: 12, fontWeight: '900', color: '#C2410C' },
+  safetyBannerSafe: { backgroundColor: '#260B0E', borderColor: '#EF4444' },
+  safetyTitle: { fontSize: 12, fontWeight: '900', color: '#F59E0B' },
   safetySub: { fontSize: 11, color: colors.textSecondary, marginTop: 2, lineHeight: 16 },
   safetyBtn: {
-    backgroundColor: '#EA580C', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
+    backgroundColor: '#B45309', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
   },
-  safetyBtnOn: { backgroundColor: '#117A45' },
+  safetyBtnOn: { backgroundColor: '#E50914' },
   safetyBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
 });

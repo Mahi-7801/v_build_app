@@ -158,7 +158,7 @@ export function FocusAreaScreen({ answers, set, onNext, onBack, onSkip }: StepPr
                   y1={imgRect.y + imgRect.height * dot.y}
                   x2={cb.x + cb.width - 2}
                   y2={cb.y + cb.height / 2}
-                  stroke={on ? C.blue2 : '#B9C0D0'}
+                  stroke={on ? C.blue1 : '#52525B'}
                   strokeWidth={on ? 2 : 1.2}
                   strokeDasharray="3 4"
                 />
@@ -173,8 +173,8 @@ export function FocusAreaScreen({ answers, set, onNext, onBack, onSkip }: StepPr
                   cx={imgRect.x + imgRect.width * dot.x}
                   cy={imgRect.y + imgRect.height * dot.y}
                   r={on ? 6 : 5}
-                  fill={on ? C.blue2 : C.white}
-                  stroke={on ? C.white : C.blue2}
+                  fill={on ? C.mainBlue : C.surface}
+                  stroke={on ? C.white : C.blue1}
                   strokeWidth={2}
                 />
               );
@@ -578,7 +578,7 @@ export function GeneratingPlanScreen({
                 <Stop offset="1" stopColor={C.blue2} />
               </LinearGradient>
             </Defs>
-            <Circle cx="100" cy="100" r={R} stroke="#E8E9EE" strokeWidth="12" fill="none" />
+            <Circle cx="100" cy="100" r={R} stroke="#23232C" strokeWidth="12" fill="none" />
             <Circle
               cx="100" cy="100" r={R} stroke="url(#ringGrad)" strokeWidth="12" fill="none"
               strokeDasharray={CIRC} strokeDashoffset={CIRC * (1 - pct / 100)}
@@ -866,7 +866,7 @@ const s = StyleSheet.create({
 
   focusRow: { flexDirection: 'row', gap: 12, marginTop: 8, alignItems: 'stretch' },
   focusList: { width: '55%' },
-  focusImageWrap: { width: '45%', height: 420, borderRadius: 16, overflow: 'hidden', backgroundColor: '#F4F5F9', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  focusImageWrap: { width: '45%', height: 420, borderRadius: 16, overflow: 'hidden', backgroundColor: '#121216', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   focusImage: { width: '100%', height: 420 },
   focusImageOverlay: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 10, alignItems: 'center' },
   focusPill: { backgroundColor: 'rgba(22,24,29,0.72)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
@@ -876,22 +876,22 @@ const s = StyleSheet.create({
   infoIcon: { width: 26, height: 26 },
   infoText: { flex: 1, color: C.body, fontSize: 13, lineHeight: 19 },
   cutoffHint: { height: 14, marginHorizontal: 8, overflow: 'hidden', opacity: 0.65 },
-  cutoffCard: { height: 78, borderRadius: 16, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', marginTop: -64 },
+  cutoffCard: { height: 78, borderRadius: 16, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface, marginTop: -64 },
   scrollHint: { color: C.body, fontSize: 11, marginBottom: 12, textAlign: 'center' },
 
   daysGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10 },
   dayCell: { width: '21%' },
   dayOn: { height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
-  dayOff: { height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' },
+  dayOff: { height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface },
   dayOnText: { color: '#fff', fontSize: 19, fontWeight: '800' },
-  dayOffText: { color: C.heading, fontSize: 19, fontWeight: '700' },
+  dayOffText: { color: C.white, fontSize: 19, fontWeight: '700' },
   divider: { height: 1, backgroundColor: C.border, marginVertical: 22 },
   dropdown: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: C.border, borderRadius: 14, paddingHorizontal: 16, height: 56 },
   dropdownText: { color: C.heading, fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
   chevron: { fontSize: 24, color: C.body, lineHeight: 24 },
   chevronOpen: { transform: [{ rotate: '180deg' }] },
   dropdownList: { borderWidth: 1, borderColor: C.border, borderRadius: 14, marginTop: 6, overflow: 'hidden' },
-  dropdownRow: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F1F2F5' },
+  dropdownRow: { paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#24242E', backgroundColor: C.surface },
   dropdownRowText: { color: C.body, fontSize: 14, fontWeight: '600' },
   dropdownRowTextOn: { color: C.blue2, fontWeight: '800' },
 
@@ -901,12 +901,12 @@ const s = StyleSheet.create({
   metricNumber: { color: C.blue2, fontSize: 40, fontWeight: '800' },
   metricUnit: { color: C.blue2, fontSize: 18, fontWeight: '700' },
   rulerWrap: { height: 70, marginTop: 4, marginBottom: 6 },
-  tick: { position: 'absolute', bottom: 24, width: 1, backgroundColor: '#C9CEDB' },
+  tick: { position: 'absolute', bottom: 24, width: 1, backgroundColor: '#3F3F46' },
   tickLabel: { position: 'absolute', bottom: 20, left: -10, color: C.body, fontSize: 10 },
   indicator: { position: 'absolute', left: SW / 2 - 20, top: 0, bottom: 0, width: 2, alignItems: 'center' },
   indicatorLine: { width: 2, height: 46, backgroundColor: C.blue2, borderRadius: 1 },
 
-  genRoot: { flex: 1, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  genRoot: { flex: 1, backgroundColor: '#0A0A0D', alignItems: 'center', justifyContent: 'center' },
   genContent: { width: '100%', maxWidth: 420, alignItems: 'center', paddingHorizontal: 24 },
   genTitle: { textAlign: 'center', color: C.heading, fontSize: 22, fontWeight: '800', letterSpacing: 0.6, lineHeight: 28 },
   genSub: { textAlign: 'center', color: C.body, fontSize: 14, marginTop: 10 },
@@ -917,14 +917,14 @@ const s = StyleSheet.create({
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   checkDone: { width: 26, height: 26, borderRadius: 13, backgroundColor: C.blue2, alignItems: 'center', justifyContent: 'center' },
   checkDoneText: { color: '#fff', fontWeight: '800' },
-  checkDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#B9C0D0', marginHorizontal: 7 },
-  checkText: { color: C.heading, fontSize: 14, flex: 1 },
+  checkDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: '#52525B', marginHorizontal: 7 },
+  checkText: { color: C.white, fontSize: 14, flex: 1 },
   checkValue: { fontWeight: '800' },
   checkPending: { opacity: 0.45 },
 
   readyRoot: { flex: 1, backgroundColor: C.canvas },
   readyContent: { width: '100%', maxWidth: 420, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: 20, alignItems: 'center' },
-  readyAvatar: { width: 108, height: 108, borderRadius: 54, overflow: 'hidden', marginTop: 26, backgroundColor: '#EEF1FB', alignItems: 'center', justifyContent: 'center' },
+  readyAvatar: { width: 108, height: 108, borderRadius: 54, overflow: 'hidden', marginTop: 26, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', alignItems: 'center', justifyContent: 'center' },
   readyAvatarImg: { width: '100%', height: '100%' },
   readyTitle: { color: C.heading, fontSize: 26, fontWeight: '800', marginTop: 20, textAlign: 'center' },
   readySub: { color: C.body, fontSize: 14, lineHeight: 20, marginTop: 8, marginBottom: 24, textAlign: 'center' },
@@ -950,12 +950,12 @@ const s = StyleSheet.create({
   statLabel: { color: 'rgba(255,255,255,0.85)', fontSize: 10 },
   statValue: { color: '#fff', fontSize: 14, fontWeight: '800', marginTop: 2 },
   planSummary: { color: C.body, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 18 },
-  aiSection: { width: '100%', marginTop: 26, backgroundColor: C.white, borderRadius: 20, padding: 16, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  aiSection: { width: '100%', marginTop: 26, backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 20, padding: 16, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   aiHeading: { color: C.heading, fontSize: 17, fontWeight: '800', marginBottom: 12 },
-  exerciseRow: { flexDirection: 'row', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F1F5' },
-  exerciseNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' },
+  exerciseRow: { flexDirection: 'row', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#24242E' },
+  exerciseNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', alignItems: 'center', justifyContent: 'center' },
   exerciseNumText: { color: C.blue2, fontSize: 13, fontWeight: '800' },
-  exerciseName: { color: C.heading, fontSize: 14, fontWeight: '700' },
+  exerciseName: { color: C.white, fontSize: 14, fontWeight: '700' },
   exerciseMeta: { color: C.blue2, fontSize: 12, fontWeight: '700', marginTop: 2 },
   exerciseNote: { color: C.body, fontSize: 12, marginTop: 3 },
   reportText: { color: C.body, fontSize: 13, lineHeight: 19 },
@@ -970,28 +970,28 @@ const s = StyleSheet.create({
   actionChipRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginBottom: 16 },
   voicePill: {
     paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999,
-    backgroundColor: '#EAF0FF', borderWidth: 1, borderColor: '#C8D8FF',
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A',
   },
-  voicePillOn: { backgroundColor: C.blue2, borderColor: C.blue2 },
-  voicePillText: { color: C.blue2, fontSize: 12, fontWeight: '800' },
+  voicePillOn: { backgroundColor: C.mainBlue, borderColor: C.blue1 },
+  voicePillText: { color: C.blue1, fontSize: 12, fontWeight: '800' },
   voicePillTextOn: { color: '#fff' },
   altBtn: {
     paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999,
-    backgroundColor: '#fff', borderWidth: 1, borderColor: C.border,
+    backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
   },
-  altBtnText: { color: C.heading, fontSize: 12, fontWeight: '700' },
-  customBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'flex-end' },
-  customSheet: { backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 28 },
+  altBtnText: { color: C.white, fontSize: 12, fontWeight: '700' },
+  customBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
+  customSheet: { backgroundColor: C.surface, borderTopWidth: 1, borderColor: C.border, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, paddingBottom: 28 },
   customTitle: { color: C.heading, fontSize: 18, fontWeight: '800', marginBottom: 8 },
   customLabel: { color: C.body, fontSize: 12, fontWeight: '800', marginTop: 12, marginBottom: 8, textTransform: 'uppercase' },
   customPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  cPill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#F3F4F6', borderWidth: 1, borderColor: C.border },
-  cPillOn: { backgroundColor: C.blue2, borderColor: C.blue2 },
-  cPillText: { color: C.heading, fontSize: 12, fontWeight: '700' },
+  cPill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: '#1A1A22', borderWidth: 1, borderColor: C.border },
+  cPillOn: { backgroundColor: C.mainBlue, borderColor: C.blue1 },
+  cPillText: { color: C.white, fontSize: 12, fontWeight: '700' },
   cPillTextOn: { color: '#fff' },
   customActions: { flexDirection: 'row', gap: 10, marginTop: 22 },
   cCancel: { flex: 1, height: 46, borderRadius: 12, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   cCancelText: { color: C.body, fontWeight: '700' },
-  cSave: { flex: 1.5, height: 46, borderRadius: 12, backgroundColor: C.blue2, alignItems: 'center', justifyContent: 'center' },
+  cSave: { flex: 1.5, height: 46, borderRadius: 12, backgroundColor: C.mainBlue, alignItems: 'center', justifyContent: 'center' },
   cSaveText: { color: '#fff', fontWeight: '800' },
 });

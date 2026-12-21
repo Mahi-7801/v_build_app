@@ -142,7 +142,7 @@ export function ReminderModal({
                 }}
                 style={{
                   flex: 1, paddingVertical: 8, borderRadius: radius.pill,
-                  backgroundColor: '#EAF0FF', alignItems: 'center',
+                  backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center',
                 }}
               >
                 <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primary }}>{preset.label}</Text>
@@ -224,17 +224,17 @@ export function ReminderModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(10,16,32,0.55)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  card: { width: '100%', maxWidth: 380, backgroundColor: colors.white, borderRadius: 22, padding: spacing.lg },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  card: { width: '100%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: 22, padding: spacing.lg, borderWidth: 1, borderColor: colors.border },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  kicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1.2 },
-  title: { ...typography.h3, color: colors.text, marginTop: 3 },
-  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
+  kicker: { ...typography.tiny, color: colors.primaryLight, fontWeight: '900', letterSpacing: 1.2 },
+  title: { ...typography.h3, color: colors.primaryLight, marginTop: 3 },
+  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   label: { ...typography.caption, color: colors.textSecondary, fontWeight: '800', marginTop: 10, marginBottom: 6 },
   timeBox: {
     flexDirection: 'row', alignItems: 'center', gap: 10, height: 52,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.primary,
-    backgroundColor: '#EAF0FF', paddingHorizontal: 14,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.redBorder,
+    backgroundColor: colors.redTint, paddingHorizontal: 14,
   },
   timeValue: { fontSize: 22, fontWeight: '900', color: colors.text },
   timeHint: { ...typography.tiny, color: colors.textSecondary, marginLeft: 'auto' },
@@ -251,11 +251,11 @@ const styles = StyleSheet.create({
   statusBad: { color: colors.danger, fontWeight: '800' },
   exactWarn: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10,
-    backgroundColor: '#FEF3C7', borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8,
+    backgroundColor: '#2A1809', borderWidth: 1, borderColor: '#52340B', borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8,
   },
-  exactWarnText: { flex: 1, fontSize: 11, color: '#92400E', fontWeight: '700' },
-  testBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: '#EAF0FF' },
-  testText: { fontSize: 10, fontWeight: '900', color: colors.primary, letterSpacing: 0.6 },
+  exactWarnText: { flex: 1, fontSize: 11, color: '#FBBF24', fontWeight: '700' },
+  testBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder },
+  testText: { fontSize: 10, fontWeight: '900', color: colors.primaryLight, letterSpacing: 0.6 },
   save: { height: 46, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   saveText: { color: colors.white, fontWeight: '900', letterSpacing: 1 },
 });

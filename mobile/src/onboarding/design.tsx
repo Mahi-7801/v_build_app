@@ -7,21 +7,22 @@ import { Icon, type IconName } from '../components/Icon';
 
 /** Shared design system for the onboarding flow (React Native port of the
  *  "React + Tailwind, mobile-first, max-width 420px" spec). */
-/** Palette recovered from Home Workout v1.8.2's own resources:
- *  color/blue_4b80ed, blue_1c34cf, guide_bg, guide_text_black, guide_text_gray. */
+/** V_build Red & Black dark UI palette for onboarding & auth screens. */
 export const C = {
-  blue1: '#4B80ED',
-  blue2: '#1C34CF',
-  mainBlue: '#004AFF',
+  blue1: '#EF4444',
+  blue2: '#8B0710',
+  mainBlue: '#E50914',
   white: '#FFFFFF',
-  canvas: '#F9F9FE',
-  border: '#E8E9EE',
-  heading: '#0D0722',
-  body: '#625A5C',
-  lavender: '#EEF1FB',
-  peach: '#FFD7B5',
-  peachText: '#8A4B10',
-  track: '#E8E9EE',
+  canvas: '#0A0A0D',
+  surface: '#121216',
+  surfaceAlt: '#1A1A22',
+  border: '#24242E',
+  heading: '#EF4444',
+  body: '#D4D4D8',
+  lavender: '#260B0E',
+  peach: '#3A1115',
+  peachText: '#FCA5A5',
+  track: '#23232C',
 };
 
 let seq = 0;
@@ -225,7 +226,7 @@ function LeadVisual({
       {iconImage ? (
         <Image source={iconImage} resizeMode="contain" style={styles.emojiImg} />
       ) : icon ? (
-        <Icon name={icon} size={20} color={selected ? C.white : C.blue2} />
+        <Icon name={icon} size={20} color={selected ? C.white : C.blue1} />
       ) : (
         <Text style={styles.emoji}>{emoji}</Text>
       )}
@@ -341,8 +342,8 @@ const styles = StyleSheet.create({
   },
   cardCompact: { minHeight: 62, paddingVertical: 10 },
   cardUnselected: {
-    backgroundColor: C.white, borderWidth: 1, borderColor: C.border,
-    shadowColor: '#16181D', shadowOpacity: 0.04, shadowRadius: 8,
+    backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   cardCopy: { flex: 1 },
@@ -351,7 +352,7 @@ const styles = StyleSheet.create({
   selectedText: { color: C.white },
   selectedSub: { color: 'rgba(255,255,255,0.85)' },
   lead: {
-    width: 46, height: 46, borderRadius: 23, backgroundColor: '#EEF3FF',
+    width: 46, height: 46, borderRadius: 23, backgroundColor: '#260B0E',
     alignItems: 'center', justifyContent: 'center',
   },
   leadSelected: { backgroundColor: 'rgba(255,255,255,0.22)' },
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
   checkSelected: { backgroundColor: C.white, borderColor: C.white },
 
   sectionLabel: { color: C.heading, fontSize: 14, fontWeight: '700', marginTop: 20, marginBottom: 12 },
-  toggle: { flexDirection: 'row', backgroundColor: '#F4F5F9', borderRadius: 14, padding: 3, width: 132 },
+  toggle: { flexDirection: 'row', backgroundColor: '#1A1A22', borderRadius: 14, padding: 3, width: 132 },
   toggleItem: { flex: 1 },
   toggleOn: { height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   toggleOnText: { color: C.white, fontWeight: '800', fontSize: 13 },

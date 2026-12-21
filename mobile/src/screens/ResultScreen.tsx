@@ -227,7 +227,7 @@ export default function ResultScreen({ route }: Props) {
       <View style={styles.footer}>
         <Button title="Back to home" full onPress={() => nav.reset({ index: 0, routes: [{ name: 'Main' }] })} />
         <TouchableOpacity onPress={share} style={styles.share}>
-          <Icon name="share" size={18} color={colors.primary} />
+          <Icon name="share" size={18} color={colors.primaryLight} />
           <Text style={styles.shareText}>Share your result</Text>
         </TouchableOpacity>
       </View>
@@ -238,7 +238,7 @@ export default function ResultScreen({ route }: Props) {
 function ResultStat({ icon, value, unit, label }: { icon: any; value: string; unit: string; label: string }) {
   return (
     <View style={[styles.stat, shadows.card]}>
-      <Icon name={icon} size={20} color={colors.primary} />
+      <Icon name={icon} size={20} color={colors.primaryLight} />
       <View style={styles.statRow}>
         <Text style={styles.statValue}>{value}</Text>
         <Text style={styles.statUnit}>{unit}</Text>
@@ -252,14 +252,14 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: 16 },
   aiPerfCard: {
-    width: '100%', marginTop: spacing.lg, backgroundColor: '#F3F7FF',
-    borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: '#CFE0FF',
+    width: '100%', marginTop: spacing.lg, backgroundColor: '#180B0D',
+    borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.redBorder,
   },
-  aiPerfKicker: { fontSize: 10, fontWeight: '900', color: colors.primary, letterSpacing: 0.7 },
+  aiPerfKicker: { fontSize: 10, fontWeight: '900', color: colors.primaryLight, letterSpacing: 0.7 },
   aiPerfSub: { fontSize: 12, color: colors.textSecondary, marginTop: 4 },
   effortRow: { flexDirection: 'row', gap: 6, marginTop: 10 },
   effortChip: {
-    flex: 1, backgroundColor: colors.white, borderRadius: radius.pill, paddingVertical: 8,
+    flex: 1, backgroundColor: colors.surface, borderRadius: radius.pill, paddingVertical: 8,
     alignItems: 'center', borderWidth: 1, borderColor: colors.border,
   },
   effortChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
@@ -268,48 +268,48 @@ const styles = StyleSheet.create({
   painWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   painChip: {
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
-  painChipOn: { backgroundColor: '#FFF3E0', borderColor: '#EA580C' },
+  painChipOn: { backgroundColor: '#260B0E', borderColor: '#EF4444' },
   painChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
-  painChipTextOn: { color: '#C2410C', fontWeight: '800' },
+  painChipTextOn: { color: '#EF4444', fontWeight: '800' },
   loopSubmitBtn: {
     marginTop: 12, backgroundColor: colors.primary, borderRadius: radius.pill,
     paddingVertical: 10, alignItems: 'center',
   },
   loopSubmitText: { color: colors.white, fontSize: 12, fontWeight: '800' },
-  loopStatusText: { fontSize: 11, color: '#117A45', fontWeight: '700', marginTop: 8, textAlign: 'center' },
+  loopStatusText: { fontSize: 11, color: '#EF4444', fontWeight: '700', marginTop: 8, textAlign: 'center' },
   badge: {
     width: 112, height: 112, borderRadius: 56, backgroundColor: colors.primary,
     alignItems: 'center', justifyContent: 'center', ...shadows.button,
   },
-  congrats: { ...typography.h1, color: colors.text, marginTop: spacing.xl },
+  congrats: { ...typography.h1, color: colors.primaryLight, marginTop: spacing.xl },
   sub: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm, textAlign: 'center' },
   stats: { flexDirection: 'row', gap: spacing.sm, width: '100%', marginTop: spacing.xxl },
-  stat: { flex: 1, backgroundColor: colors.white, borderRadius: radius.md, padding: spacing.md, alignItems: 'center', gap: 4 },
+  stat: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, alignItems: 'center', gap: 4 },
   statRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   statValue: { ...typography.h2, color: colors.text },
   statUnit: { ...typography.tiny, color: colors.textMuted },
   statLabel: { ...typography.tiny, color: colors.textSecondary, textTransform: 'uppercase' },
   pointsCard: {
-    width: '100%', marginTop: spacing.lg, backgroundColor: colors.white,
+    width: '100%', marginTop: spacing.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: radius.md, padding: spacing.md, ...shadows.card,
   },
   pointsTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   pointsIcon: {
-    width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFF1E4',
+    width: 40, height: 40, borderRadius: 20, backgroundColor: '#2A1809', borderWidth: 1, borderColor: '#52340B',
     alignItems: 'center', justifyContent: 'center',
   },
-  pointsEarned: { ...typography.bodyBold, color: '#E2660A' },
+  pointsEarned: { ...typography.bodyBold, color: '#F59E0B' },
   pointsTotal: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
-  discountChip: { backgroundColor: '#FFF0D6', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5 },
-  discountText: { fontSize: 10, fontWeight: '900', color: '#B36A00' },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: '#F0F1F5', marginTop: spacing.md, overflow: 'hidden' },
-  progressFill: { height: 8, borderRadius: 4, backgroundColor: '#FF9A3D' },
+  discountChip: { backgroundColor: '#2A1809', borderWidth: 1, borderColor: '#52340B', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5 },
+  discountText: { fontSize: 10, fontWeight: '900', color: '#F59E0B' },
+  progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceAlt, marginTop: spacing.md, overflow: 'hidden' },
+  progressFill: { height: 8, borderRadius: 4, backgroundColor: '#EF4444' },
   pointsHint: { ...typography.tiny, color: colors.textMuted, marginTop: 8 },
   quote: { marginTop: spacing.xl, paddingHorizontal: spacing.lg },
   quoteText: { ...typography.body, color: colors.textSecondary, fontStyle: 'italic', textAlign: 'center' },
   footer: { padding: spacing.lg },
   share: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.lg },
-  shareText: { ...typography.body, color: colors.primary, fontWeight: '700' },
+  shareText: { ...typography.body, color: colors.primaryLight, fontWeight: '700' },
 });

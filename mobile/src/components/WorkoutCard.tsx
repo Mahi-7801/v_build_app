@@ -8,12 +8,12 @@ import { ExerciseArt } from './ExerciseArt';
 import type { ExploreWorkout, WorkoutPlan } from '../types';
 
 const TINTS = [
-  ['#E8F0FF', '#C9DCFF'],
-  ['#FFE9E3', '#FFD2C4'],
-  ['#EFE8FF', '#DCCFFF'],
-  ['#E4F7F2', '#C4EDE2'],
-  ['#FFF3D9', '#FFE5AE'],
-  ['#FFE9F1', '#FFD0E0'],
+  ['#1E0D10', '#381318'],
+  ['#18181F', '#262632'],
+  ['#220E12', '#3F141A'],
+  ['#1D1410', '#332018'],
+  ['#1B1116', '#331720'],
+  ['#141419', '#252530'],
 ];
 
 // Most recovered plans start with the same push-up action, so cards would all
@@ -63,7 +63,7 @@ export const WorkoutCard = React.memo(function WorkoutCard({ workout, onPress, i
           </View>
         )}
         <View style={styles.timeBadge}>
-          <Icon name="clock" size={10} color={colors.primary} />
+          <Icon name="clock" size={10} color={colors.primaryLight} />
           <Text style={styles.timeText}>{workout.minutes || Math.round(workout.durationSec / 60) || 7} min</Text>
         </View>
       </View>
@@ -118,10 +118,10 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: radius.xl,
     overflow: 'hidden',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     ...shadows.card,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.border,
     marginRight: spacing.md + 2,   // 14px gap between cards
     marginBottom: 2,               // 2px vertical breathing room
   },
@@ -146,10 +146,11 @@ const styles = StyleSheet.create({
   timeBadge: {
     position: 'absolute', bottom: 10, right: 10, zIndex: 3,
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.white, borderRadius: radius.pill,
+    backgroundColor: colors.redTint, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: colors.redBorder,
     paddingHorizontal: 8, paddingVertical: 4,
   },
-  timeText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
+  timeText: { color: colors.primaryLight, fontSize: 10, fontWeight: '800' },
   meta: { paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.lg },
   title: { ...typography.bodyBold, color: colors.text, minHeight: 38, lineHeight: 19 },
   subtitle: { ...typography.caption, color: colors.textSecondary, marginTop: 4, lineHeight: 16 },
@@ -160,11 +161,11 @@ const styles = StyleSheet.create({
 
   planCard: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.xl,
+    backgroundColor: colors.surface, borderRadius: radius.xl,
     padding: spacing.sm, marginBottom: spacing.sm, ...shadows.card,
-    borderWidth: 1.5, borderColor: 'transparent',
+    borderWidth: 1.5, borderColor: colors.border,
   },
-  planActive: { transform: [{ scale: 0.985 }], borderColor: colors.primary, backgroundColor: '#F7F9FF' },
+  planActive: { transform: [{ scale: 0.985 }], borderColor: colors.primaryLight, backgroundColor: colors.redTint },
   planArt: {
     width: 74, height: 74, borderRadius: radius.lg,
     alignItems: 'center', justifyContent: 'center',

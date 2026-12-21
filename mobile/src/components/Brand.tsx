@@ -24,7 +24,7 @@ export function Brand({
         {/* Monogram Emblem */}
         <GradientBox
           radius={badgeRadius}
-          colors={light ? ['#3D7BFF', '#004AFF'] : [colors.primaryLight, colors.primary]}
+          colors={light ? ['#EF4444', '#E50914'] : [colors.primaryLight, colors.primary]}
           style={{ width: badgeSize, height: badgeSize }}
         >
           <View style={styles.markCopy}>

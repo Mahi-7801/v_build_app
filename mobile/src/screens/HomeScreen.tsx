@@ -680,7 +680,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor="#0057FF" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor="#EF4444" />}
       >
         <ScreenEnter>
           {/* 1. Top Header Bar */}
@@ -699,7 +699,7 @@ export default function HomeScreen() {
                 onPress={() => nav.navigate('Pro')}
                 activeOpacity={0.85}
               >
-                <Icon name="crown" size={14} color="#4B2F00" />
+                <Icon name="crown" size={14} color="#F59E0B" />
                 <Text style={styles.proPillText}>{isPro ? 'V_BUILD_PRO ✓' : 'V_BUILD_PRO'}</Text>
               </TouchableOpacity>
             </View>
@@ -707,18 +707,18 @@ export default function HomeScreen() {
 
           {/* 2. Search Bar */}
           <View style={styles.searchPill}>
-            <Icon name="search" size={18} color="#8E97A6" />
+            <Icon name="search" size={18} color="#71717A" />
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search workouts, plans..."
-              placeholderTextColor="#8E97A6"
+              placeholderTextColor="#71717A"
               style={styles.searchInput}
               returnKeyType="search"
             />
             {!!searchQuery && (
               <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Icon name="close" size={16} color="#8E97A6" />
+                <Icon name="close" size={16} color="#71717A" />
               </TouchableOpacity>
             )}
           </View>
@@ -788,18 +788,18 @@ export default function HomeScreen() {
               style={styles.coachQuickPill}
               onPress={() => isPro ? setCheckinModalOpen(true) : nav.navigate('Pro')}
             >
-              <Icon name={isPro ? 'heartPulse' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
+              <Icon name={isPro ? 'heartPulse' : 'lock'} size={12} color={isPro ? '#EF4444' : '#F59E0B'} />
               <Text style={styles.coachQuickText}>Check-In</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.coachQuickPill}
               onPress={() => isPro ? setWeeklyModalOpen(true) : nav.navigate('Pro')}
             >
-              <Icon name={isPro ? 'clock' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
+              <Icon name={isPro ? 'clock' : 'lock'} size={12} color={isPro ? '#EF4444' : '#F59E0B'} />
               <Text style={styles.coachQuickText}>Habit</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.coachQuickPill} onPress={() => setHealthModalOpen(true)}>
-              <Icon name="user" size={12} color="#0057FF" />
+              <Icon name="user" size={12} color="#EF4444" />
               <Text style={styles.coachQuickText}>{activePains.length ? activePains[0] : 'Health'}</Text>
             </TouchableOpacity>
             {!!coachState?.friendlyMessageTe && (
@@ -836,13 +836,13 @@ export default function HomeScreen() {
             <Text style={styles.sectionHeading}>Challenge</Text>
             <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: 'challenge' })}>
               <Text style={styles.moreLinkText}>More</Text>
-              <Icon name="chevron" size={15} color="#0057FF" />
+              <Icon name="chevron" size={15} color="#EF4444" />
             </TouchableOpacity>
           </View>
 
           {aiLoading && !heroPlan ? (
             <View style={styles.loadingCard}>
-              <ActivityIndicator color="#0057FF" size="large" />
+              <ActivityIndicator color="#EF4444" size="large" />
               <Text style={styles.loadingText}>Building {displayName}&apos;s personalized challenge...</Text>
             </View>
           ) : (
@@ -857,7 +857,7 @@ export default function HomeScreen() {
                 <View style={styles.customBadge}>
                   <Text style={styles.customBadgeText}>CUSTOMIZED FOR YOU</Text>
                 </View>
-                <GradientBox colors={['#006BFF', '#0045E8']} radius={20} style={styles.challengeCard}>
+                <GradientBox colors={['#E50914', '#8B0710']} radius={20} style={styles.challengeCard}>
                   <Image
                     source={profile.gender === 'female' ? WORKOUT_COVERS.heroBodyF : WORKOUT_COVERS.goalMuscleCutout}
                     resizeMode="contain"
@@ -873,7 +873,7 @@ export default function HomeScreen() {
                         {String(heroPlan?.title || 'FULL BODY FAT BURN').toUpperCase()}
                       </Text>
                       <View style={styles.titleArrowCircle}>
-                        <Icon name="chevron" size={12} color="#0057FF" />
+                        <Icon name="chevron" size={12} color="#E50914" />
                       </View>
                     </View>
 
@@ -922,7 +922,7 @@ export default function HomeScreen() {
 
               {/* Card 2: Peeking 28-Day / Evening Challenge (V_BUILD_PRO gated) */}
               <View style={[styles.challengeOuter, { paddingTop: 12 }]}>
-                <GradientBox colors={['#005AE0', '#0038B8']} radius={20} style={styles.challengeCard}>
+                <GradientBox colors={['#B91C1C', '#68050C']} radius={20} style={styles.challengeCard}>
                   <TouchableOpacity
                     activeOpacity={0.95}
                     onPress={() => {
@@ -935,7 +935,7 @@ export default function HomeScreen() {
                       <Text style={styles.secondCardKicker}>28 DAYS FULL BODY</Text>
                       {!isPro && (
                         <View style={styles.proCardLockPill}>
-                          <Icon name="lock" size={10} color="#4B2E00" />
+                          <Icon name="lock" size={10} color="#F59E0B" />
                           <Text style={styles.proCardLockText}>V_BUILD_PRO</Text>
                         </View>
                       )}
@@ -1016,7 +1016,7 @@ export default function HomeScreen() {
                           }
                         }}
                       >
-                        <Icon name={lockedQuick ? 'lock' : q.icon} size={15} color={lockedQuick ? '#8A5200' : '#0057FF'} />
+                        <Icon name={lockedQuick ? 'lock' : q.icon} size={15} color={lockedQuick ? '#F59E0B' : '#EF4444'} />
                         <Text style={styles.quickFilterText}>{q.label}</Text>
                       </TouchableOpacity>
                     );
@@ -1031,7 +1031,7 @@ export default function HomeScreen() {
             <Text style={styles.sectionHeading}>Custom Workout</Text>
             {!isPro && (
               <TouchableOpacity style={styles.proCardLockPill} onPress={() => nav.navigate('Pro')}>
-                <Icon name="lock" size={10} color="#4B2E00" />
+                <Icon name="lock" size={10} color="#F59E0B" />
                 <Text style={styles.proCardLockText}>V_BUILD_PRO</Text>
               </TouchableOpacity>
             )}
@@ -1040,7 +1040,7 @@ export default function HomeScreen() {
             activeOpacity={0.92}
             onPress={() => isPro ? nav.navigate('CustomWorkoutBuilder') : nav.navigate('Pro')}
           >
-            <GradientBox colors={['#006BFF', '#0047EB']} radius={20} style={styles.customBanner}>
+            <GradientBox colors={['#E50914', '#8B0710']} radius={20} style={styles.customBanner}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.customBannerTitle}>CREATE{'\n'}YOUR OWN</Text>
                 <View style={styles.goPillWhite}>
@@ -1064,7 +1064,7 @@ export default function HomeScreen() {
             onPress={() => openDiscoverWith({ category: '' })}
           >
             <Image source={WORKOUT_COVERS.discover1} resizeMode="cover" style={styles.recFullImg} />
-            <PhotoScrim direction="left" color="#6BA4F8" maxOpacity={0.95} />
+            <PhotoScrim direction="left" color="#8B0710" maxOpacity={0.95} />
             <View style={styles.recCopy}>
               <Text style={styles.recTitle}>HEIGHT{'\n'}INCREASE</Text>
               <Text style={styles.recSub}>Unlock your maximum height potential</Text>
@@ -1079,7 +1079,7 @@ export default function HomeScreen() {
             <Text style={styles.sectionHeading}>Just For You</Text>
             <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: '' })}>
               <Text style={styles.moreLinkText}>More</Text>
-              <Icon name="chevron" size={15} color="#0057FF" />
+              <Icon name="chevron" size={15} color="#EF4444" />
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.peekColsWrap}>
@@ -1103,7 +1103,7 @@ export default function HomeScreen() {
             <Text style={styles.sectionHeading}>Stretch &amp; Warm Up</Text>
             <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: 'stretch' })}>
               <Text style={styles.moreLinkText}>More</Text>
-              <Icon name="chevron" size={15} color="#0057FF" />
+              <Icon name="chevron" size={15} color="#EF4444" />
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stretchScroll}>
@@ -1161,7 +1161,7 @@ export default function HomeScreen() {
                   onPress={() => openDiscoverWith({ category: gc.category })}
                 >
                   <Text style={styles.moreLinkText}>More</Text>
-                  <Icon name="chevron" size={14} color="#0057FF" />
+                  <Icon name="chevron" size={14} color="#EF4444" />
                 </TouchableOpacity>
               </View>
             ))}
@@ -1175,7 +1175,7 @@ export default function HomeScreen() {
           >
             <Image source={WORKOUT_COVERS.discover3} resizeMode="cover" style={styles.exploreBg1} />
             <Image source={WORKOUT_COVERS.comment1} resizeMode="cover" style={styles.exploreBg2} />
-            <PhotoScrim direction="left" color="#0E1A35" maxOpacity={0.86} />
+            <PhotoScrim direction="left" color="#12070A" maxOpacity={0.86} />
             <View style={styles.exploreInner}>
               <Text style={styles.exploreTitle}>Explore more{'\n'}workouts</Text>
               <View style={styles.exploreGoBtn}>
@@ -1185,7 +1185,7 @@ export default function HomeScreen() {
           </TouchableOpacity>
 
           <View style={styles.waterMiniRow}>
-            <Icon name="heartPulse" size={15} color="#0057FF" />
+            <Icon name="heartPulse" size={15} color="#EF4444" />
             <Text style={styles.waterMiniText}>
               Hydration today: {water.ml} / {water.targetMl} ml
             </Text>
@@ -1209,7 +1209,7 @@ export default function HomeScreen() {
             style={styles.tellUsBtn}
             onPress={() => nav.navigate('SuggestFeatures')}
           >
-            <Icon name="pencil" size={16} color="#0057FF" />
+            <Icon name="pencil" size={16} color="#EF4444" />
             <Text style={styles.tellUsBtnText}>Tell us what you need</Text>
           </TouchableOpacity>
 
@@ -1224,11 +1224,11 @@ export default function HomeScreen() {
         <View style={styles.centerBackdrop}>
           <View style={[styles.popupCard, coachPopup?.kind === 'relief' && styles.popupCardRelief]}>
             <View style={styles.popupHead}>
-              <View style={[styles.popupBadge, coachPopup?.kind === 'relief' && { backgroundColor: '#FEE2E2' }]}>
+              <View style={[styles.popupBadge, coachPopup?.kind === 'relief' && { backgroundColor: '#3A1115' }]}>
                 <Icon
                   name={coachPopup?.kind === 'relief' ? 'heartPulse' : 'bell'}
                   size={20}
-                  color={coachPopup?.kind === 'relief' ? '#E11D48' : '#0057FF'}
+                  color={coachPopup?.kind === 'relief' ? '#FF4D5A' : '#EF4444'}
                 />
               </View>
               <Text style={styles.popupTitle}>{coachPopup?.title}</Text>
@@ -1254,7 +1254,7 @@ export default function HomeScreen() {
                   }}
                   style={styles.popupVoiceBtn}
                 >
-                  <Icon name="volume" size={14} color="#0057FF" />
+                  <Icon name="volume" size={14} color="#EF4444" />
                   <Text style={styles.popupVoiceText}>{speakingTelugu ? 'Stop Voice' : 'Speak Telugu'}</Text>
                 </TouchableOpacity>
               )}
@@ -1265,7 +1265,7 @@ export default function HomeScreen() {
                   setCoachPopup(null);
                   if (target) playWorkoutPlan(target);
                 }}
-                style={[styles.popupPrimaryBtn, coachPopup?.kind === 'relief' && { backgroundColor: '#E11D48' }]}
+                style={[styles.popupPrimaryBtn, coachPopup?.kind === 'relief' && { backgroundColor: '#B91C1C' }]}
               >
                 <Text style={styles.popupPrimaryText}>{coachPopup?.actionLabel || 'Start Now'}</Text>
               </TouchableOpacity>
@@ -1281,7 +1281,7 @@ export default function HomeScreen() {
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>7-Day Habit &amp; Timing Report</Text>
               <TouchableOpacity onPress={() => setWeeklyModalOpen(false)}>
-                <Icon name="close" size={20} color="#111827" />
+                <Icon name="close" size={20} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
@@ -1352,7 +1352,7 @@ export default function HomeScreen() {
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>Health Profile for {displayName}</Text>
               <TouchableOpacity onPress={() => setHealthModalOpen(false)}>
-                <Icon name="close" size={20} color="#111827" />
+                <Icon name="close" size={20} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
@@ -1427,7 +1427,7 @@ export default function HomeScreen() {
                     : `Evening Check-In · ${displayName}`}
               </Text>
               <TouchableOpacity onPress={() => setCheckinModalOpen(false)}>
-                <Icon name="close" size={20} color="#111827" />
+                <Icon name="close" size={20} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
@@ -1500,7 +1500,7 @@ export default function HomeScreen() {
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>Day {homeFeed?.dayNumber || 1} Feedback</Text>
               <TouchableOpacity onPress={() => setFeedbackModalOpen(false)}>
-                <Icon name="close" size={20} color="#111827" />
+                <Icon name="close" size={20} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
@@ -1552,7 +1552,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F8F9FB' },
+  root: { flex: 1, backgroundColor: '#0A0A0D' },
   scroll: { paddingBottom: 40 },
   padH: { paddingHorizontal: 18 },
 
@@ -1560,54 +1560,54 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, paddingTop: 12, paddingBottom: 12,
   },
-  appTitle: { fontSize: 21, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  appTitle: { fontSize: 21, fontWeight: '900', color: '#EF4444', letterSpacing: -0.3 },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   streakIconBtn: { padding: 4 },
   proPill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6,
-    borderWidth: 1, borderColor: '#F7D28B',
+    backgroundColor: '#260B0E', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6,
+    borderWidth: 1, borderColor: '#52141A',
   },
-  proPillText: { fontSize: 11, fontWeight: '900', color: '#4B2E00', letterSpacing: 0.4 },
+  proPillText: { fontSize: 11, fontWeight: '900', color: '#F59E0B', letterSpacing: 0.4 },
 
   searchPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginHorizontal: 18, backgroundColor: '#FFFFFF',
+    marginHorizontal: 18, backgroundColor: '#121216',
     borderRadius: 999, paddingHorizontal: 16, height: 46,
-    borderWidth: 1, borderColor: '#ECEFF4',
+    borderWidth: 1, borderColor: '#23232C',
   },
-  searchInput: { flex: 1, fontSize: 14, color: '#111827', fontWeight: '500' },
+  searchInput: { flex: 1, fontSize: 14, color: '#FFFFFF', fontWeight: '500' },
   searchResultBox: {
-    marginHorizontal: 18, marginTop: 8, backgroundColor: '#FFFFFF',
-    borderRadius: 14, borderWidth: 1, borderColor: '#ECEFF4', overflow: 'hidden', ...shadows.card,
+    marginHorizontal: 18, marginTop: 8, backgroundColor: '#121216',
+    borderRadius: 14, borderWidth: 1, borderColor: '#23232C', overflow: 'hidden', ...shadows.card,
   },
   searchResultRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10,
-    borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
+    borderBottomWidth: 1, borderBottomColor: '#1C1C24',
   },
   searchThumb: { width: 42, height: 42, borderRadius: 8 },
-  searchRowTitle: { fontSize: 13, fontWeight: '700', color: '#111827' },
-  searchRowMeta: { fontSize: 11, color: '#6B7280', marginTop: 2 },
+  searchRowTitle: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
+  searchRowMeta: { fontSize: 11, color: '#A1A1AA', marginTop: 2 },
   searchEmptyRow: { padding: 12, alignItems: 'center' },
 
   weeklyCard: {
-    marginHorizontal: 18, marginTop: 14, backgroundColor: '#FFFFFF',
-    borderRadius: 18, padding: 16, borderWidth: 1, borderColor: '#ECEFF5',
-    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    marginHorizontal: 18, marginTop: 14, backgroundColor: '#121216',
+    borderRadius: 18, padding: 16, borderWidth: 1, borderColor: '#23232C',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   weeklyTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  weeklyTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
+  weeklyTitle: { fontSize: 16, fontWeight: '800', color: '#EF4444' },
   weeklyCountBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  weeklyCountBlue: { fontSize: 16, fontWeight: '900', color: '#0057FF' },
-  weeklyCountTotal: { fontSize: 14, fontWeight: '700', color: '#374151', marginRight: 2 },
+  weeklyCountBlue: { fontSize: 16, fontWeight: '900', color: '#EF4444' },
+  weeklyCountTotal: { fontSize: 14, fontWeight: '700', color: '#D4D4D8', marginRight: 2 },
   weeklyDaysRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
   weekDayCircle: {
     width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
   },
-  weekDayToday: { borderWidth: 1.5, borderColor: '#9DBEFF', backgroundColor: '#F5F8FF' },
-  weekDayDone: { backgroundColor: '#0057FF' },
-  weekDayNum: { fontSize: 15, fontWeight: '700', color: '#6B7280' },
-  weekDayNumToday: { color: '#0057FF', fontWeight: '900' },
+  weekDayToday: { borderWidth: 1.5, borderColor: '#EF4444', backgroundColor: '#260B0E' },
+  weekDayDone: { backgroundColor: '#E50914' },
+  weekDayNum: { fontSize: 15, fontWeight: '700', color: '#A1A1AA' },
+  weekDayNumToday: { color: '#EF4444', fontWeight: '900' },
   weekDayNumDone: { color: '#FFFFFF', fontWeight: '900' },
 
   coachQuickBar: {
@@ -1615,43 +1615,43 @@ const styles = StyleSheet.create({
   },
   coachQuickPill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7,
-    borderWidth: 1, borderColor: '#ECEFF5',
+    backgroundColor: '#121216', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7,
+    borderWidth: 1, borderColor: '#23232C',
   },
-  coachQuickText: { fontSize: 11, fontWeight: '700', color: '#1F2937' },
-  coachQuickVoice: { backgroundColor: '#0057FF', borderColor: '#0057FF', marginLeft: 'auto' },
+  coachQuickText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  coachQuickVoice: { backgroundColor: '#E50914', borderColor: '#E50914', marginLeft: 'auto' },
   coachQuickVoiceText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
 
   sectionHeaderRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, marginTop: 22, marginBottom: 10,
   },
-  sectionHeading: { fontSize: 19, fontWeight: '800', color: '#111827', letterSpacing: -0.3 },
+  sectionHeading: { fontSize: 19, fontWeight: '800', color: '#EF4444', letterSpacing: -0.3 },
   moreLinkBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  moreLinkText: { fontSize: 13, fontWeight: '700', color: '#0057FF' },
+  moreLinkText: { fontSize: 13, fontWeight: '700', color: '#EF4444' },
 
   loadingCard: {
-    marginHorizontal: 18, minHeight: 190, borderRadius: 20, backgroundColor: '#FFFFFF',
-    borderWidth: 1, borderColor: '#ECEFF5', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20,
+    marginHorizontal: 18, minHeight: 190, borderRadius: 20, backgroundColor: '#121216',
+    borderWidth: 1, borderColor: '#23232C', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20,
   },
-  loadingText: { fontSize: 12, fontWeight: '700', color: '#4B5563' },
+  loadingText: { fontSize: 12, fontWeight: '700', color: '#A1A1AA' },
 
   challengeCarousel: { paddingLeft: 18, paddingRight: 10, gap: 12 },
   challengeOuter: { width: CHALLENGE_CARD_W, position: 'relative', paddingTop: 12 },
   customBadge: {
     position: 'absolute', top: 0, left: 16, zIndex: 10,
-    backgroundColor: '#F7D8BA', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4,
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4,
   },
-  customBadgeText: { fontSize: 10, fontWeight: '900', color: '#4B2E08', letterSpacing: 0.5 },
+  customBadgeText: { fontSize: 10, fontWeight: '900', color: '#F59E0B', letterSpacing: 0.5 },
   challengeCard: { minHeight: 230, overflow: 'hidden', position: 'relative' },
   challengeAthleteImg: {
     position: 'absolute', right: -10, bottom: 48, width: 148, height: 182, opacity: 0.96,
   },
   proCardLockPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
   },
-  proCardLockText: { fontSize: 10, fontWeight: '900', color: '#4B2E00' },
+  proCardLockText: { fontSize: 10, fontWeight: '900', color: '#F59E0B' },
   challengeContent: { padding: 18, paddingTop: 22, justifyContent: 'space-between', minHeight: 230, zIndex: 2 },
   challengeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '66%' },
   challengeTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25, flexShrink: 1 },
@@ -1673,41 +1673,41 @@ const styles = StyleSheet.create({
     marginTop: 16, height: 46, borderRadius: 999, backgroundColor: '#FFFFFF',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
   },
-  challengeCtaText: { fontSize: 15, fontWeight: '900', color: '#0057FF', letterSpacing: 0.4 },
+  challengeCtaText: { fontSize: 15, fontWeight: '900', color: '#E50914', letterSpacing: 0.4 },
   ctaArrowCircle: {
     position: 'absolute', right: 8, width: 28, height: 28, borderRadius: 14,
-    backgroundColor: '#0057FF', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#E50914', alignItems: 'center', justifyContent: 'center',
   },
   secondCardKicker: { fontSize: 13, fontWeight: '800', color: 'rgba(255,255,255,0.85)', marginBottom: 4 },
   secondCardSub: { fontSize: 12, color: 'rgba(255,255,255,0.82)', lineHeight: 18, marginTop: 10 },
 
   chipTabsRow: { paddingHorizontal: 18, gap: 9, paddingBottom: 14 },
   focusTab: {
-    paddingHorizontal: 18, height: 36, borderRadius: 999, backgroundColor: '#FFFFFF',
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E5E9F2',
+    paddingHorizontal: 18, height: 36, borderRadius: 999, backgroundColor: '#121216',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#23232C',
   },
-  focusTabActive: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#0057FF' },
-  focusTabText: { fontSize: 13, fontWeight: '700', color: '#4B5563' },
-  focusTabTextActive: { color: '#0057FF', fontWeight: '800' },
+  focusTabActive: { backgroundColor: '#260B0E', borderWidth: 1.5, borderColor: '#EF4444' },
+  focusTabText: { fontSize: 13, fontWeight: '700', color: '#A1A1AA' },
+  focusTabTextActive: { color: '#EF4444', fontWeight: '800' },
 
   peekColsWrap: { paddingLeft: 18, paddingRight: 10, gap: 18 },
   peekCol: { width: PEEK_COL_W, gap: 12 },
   workoutListRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   listThumb: {
-    width: 74, height: 74, borderRadius: 14, backgroundColor: '#E5E7EB',
-    borderWidth: 1, borderColor: '#ECEFF5',
+    width: 74, height: 74, borderRadius: 14, backgroundColor: '#1A1A22',
+    borderWidth: 1, borderColor: '#262630',
   },
-  listTitle: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '500', marginTop: 4 },
+  listTitle: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+  listMeta: { fontSize: 12, color: '#A1A1AA', fontWeight: '500', marginTop: 4 },
 
   quickGridOuter: { paddingHorizontal: 18, marginTop: 22 },
   quickGridRows: { gap: 10 },
   quickGridRow: { flexDirection: 'row', gap: 10 },
   quickFilterChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFFFFF',
-    borderRadius: 12, paddingHorizontal: 14, height: 42, borderWidth: 1, borderColor: '#ECEFF5',
+    flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#121216',
+    borderRadius: 12, paddingHorizontal: 14, height: 42, borderWidth: 1, borderColor: '#23232C',
   },
-  quickFilterText: { fontSize: 13, fontWeight: '700', color: '#1F2937' },
+  quickFilterText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
 
   customBanner: {
     marginHorizontal: 18, minHeight: 124, padding: 20, flexDirection: 'row', alignItems: 'center',
@@ -1717,7 +1717,7 @@ const styles = StyleSheet.create({
     marginTop: 14, alignSelf: 'flex-start', backgroundColor: '#FFFFFF', borderRadius: 999,
     paddingHorizontal: 24, paddingVertical: 8,
   },
-  goPillBlueText: { fontSize: 14, fontWeight: '900', color: '#0057FF' },
+  goPillBlueText: { fontSize: 14, fontWeight: '900', color: '#E50914' },
   customGlassWrap: { width: 74, height: 74, justifyContent: 'center', alignItems: 'center' },
   customGlassBack: {
     position: 'absolute', width: 58, height: 58, borderRadius: 16,
@@ -1730,14 +1730,14 @@ const styles = StyleSheet.create({
 
   recommendedBanner: {
     marginHorizontal: 18, height: 150, borderRadius: 18, overflow: 'hidden',
-    backgroundColor: '#C5DDFC', justifyContent: 'center',
+    backgroundColor: '#52141A', borderWidth: 1, borderColor: '#7F1D1D', justifyContent: 'center',
   },
   recFullImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   recCopy: { paddingHorizontal: 20, maxWidth: '64%', zIndex: 2 },
   recTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25 },
   recSub: { fontSize: 12, color: 'rgba(255,255,255,0.94)', fontWeight: '600', marginTop: 6, lineHeight: 16 },
   recPill: {
-    marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#5B7BA6',
+    marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A',
     borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
   },
   recPillText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
@@ -1745,116 +1745,116 @@ const styles = StyleSheet.create({
   stretchScroll: { paddingHorizontal: 18, gap: 12 },
   stretchCard: {
     width: 196, height: 116, borderRadius: 16, overflow: 'hidden',
-    backgroundColor: '#E5E7EB', justifyContent: 'flex-end',
+    backgroundColor: '#1A1A22', borderWidth: 1, borderColor: '#262630', justifyContent: 'flex-end',
   },
   stretchImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   stretchTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', padding: 12, zIndex: 2 },
 
   goalCardsWrap: { paddingLeft: 18, paddingRight: 10, gap: 14 },
   goalWhiteCard: {
-    width: SCREEN_WIDTH * 0.82, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16,
-    borderWidth: 1, borderColor: '#ECEFF5',
-    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    width: SCREEN_WIDTH * 0.82, backgroundColor: '#121216', borderRadius: 20, padding: 16,
+    borderWidth: 1, borderColor: '#23232C',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
     gap: 14,
   },
   goalRowItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   goalRowThumb: {
-    width: 64, height: 64, borderRadius: 12, backgroundColor: '#E5E7EB',
-    borderWidth: 1, borderColor: '#ECEFF5',
+    width: 64, height: 64, borderRadius: 12, backgroundColor: '#1A1A22',
+    borderWidth: 1, borderColor: '#262630',
   },
-  goalRowTitle: { fontSize: 15, fontWeight: '700', color: '#111827', lineHeight: 20 },
-  goalRowMeta: { fontSize: 12, color: '#6B7280', fontWeight: '500', marginTop: 4 },
+  goalRowTitle: { fontSize: 15, fontWeight: '700', color: '#FFFFFF', lineHeight: 20 },
+  goalRowMeta: { fontSize: 12, color: '#A1A1AA', fontWeight: '500', marginTop: 4 },
   goalCircleArrow: {
-    width: 24, height: 24, borderRadius: 12, backgroundColor: '#111827',
+    width: 24, height: 24, borderRadius: 12, backgroundColor: '#E50914',
     alignItems: 'center', justifyContent: 'center',
   },
   goalCardMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2, paddingTop: 2 },
 
   exploreBanner: {
     marginHorizontal: 18, marginTop: 24, height: 104, borderRadius: 18, overflow: 'hidden',
-    backgroundColor: '#111D36', justifyContent: 'center',
+    backgroundColor: '#141418', borderWidth: 1, borderColor: '#3A1115', justifyContent: 'center',
   },
   exploreBg1: { position: 'absolute', left: 30, top: -12, width: 120, height: 130, opacity: 0.42, transform: [{ rotate: '-8deg' }] },
   exploreBg2: { position: 'absolute', right: 80, top: -10, width: 130, height: 130, opacity: 0.42, transform: [{ rotate: '6deg' }] },
   exploreInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, zIndex: 2 },
   exploreTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', lineHeight: 23 },
   exploreGoBtn: {
-    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 8,
+    backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 8,
   },
-  exploreGoText: { fontSize: 14, fontWeight: '900', color: '#111827' },
+  exploreGoText: { fontSize: 14, fontWeight: '900', color: '#FFFFFF' },
 
   waterMiniRow: {
     marginHorizontal: 18, marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11,
-    borderWidth: 1, borderColor: '#ECEFF5',
+    backgroundColor: '#121216', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11,
+    borderWidth: 1, borderColor: '#23232C',
   },
-  waterMiniText: { flex: 1, fontSize: 12, fontWeight: '700', color: '#374151' },
-  waterMiniBtn: { backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
+  waterMiniText: { flex: 1, fontSize: 12, fontWeight: '700', color: '#D4D4D8' },
+  waterMiniBtn: { backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
   waterMiniBtnText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
 
   cantFindDividerRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 18, marginTop: 22, marginBottom: 14,
   },
-  hairline: { flex: 1, height: 1, backgroundColor: '#E5E7EB' },
-  cantFindText: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
+  hairline: { flex: 1, height: 1, backgroundColor: '#23232C' },
+  cantFindText: { fontSize: 12, color: '#A1A1AA', fontWeight: '600' },
   tellUsBtn: {
-    marginHorizontal: 18, height: 48, borderRadius: 999, backgroundColor: '#FFFFFF',
-    borderWidth: 1, borderColor: '#ECEFF5',
+    marginHorizontal: 18, height: 48, borderRadius: 999, backgroundColor: '#121216',
+    borderWidth: 1, borderColor: '#52141A',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
-  tellUsBtnText: { fontSize: 14, fontWeight: '800', color: '#0057FF' },
+  tellUsBtnText: { fontSize: 14, fontWeight: '800', color: '#EF4444' },
 
-  centerBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: spacing.lg },
+  centerBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', padding: spacing.lg },
   popupCard: {
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg,
-    borderWidth: 1, borderColor: '#CFE0FF', ...shadows.card, gap: 10,
+    backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg,
+    borderWidth: 1, borderColor: colors.redBorder, ...shadows.card, gap: 10,
   },
-  popupCardRelief: { borderColor: '#FDA4AF' },
+  popupCardRelief: { borderColor: '#EF4444' },
   popupHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  popupBadge: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center' },
-  popupTitle: { flex: 1, ...typography.h3, color: colors.text },
+  popupBadge: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', alignItems: 'center', justifyContent: 'center' },
+  popupTitle: { flex: 1, ...typography.h3, color: '#EF4444' },
   popupBodyEn: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
-  popupTeBox: { backgroundColor: '#F4F7FF', borderRadius: radius.md, padding: 11, borderLeftWidth: 3, borderLeftColor: '#0057FF' },
+  popupTeBox: { backgroundColor: '#180B0D', borderRadius: radius.md, padding: 11, borderLeftWidth: 3, borderLeftColor: '#EF4444' },
   popupTeText: { fontSize: 13, color: colors.text, lineHeight: 20, fontWeight: '600' },
   popupBtns: { flexDirection: 'row', gap: 10, marginTop: 4 },
   popupVoiceBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingVertical: 11,
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: radius.pill, paddingVertical: 11,
   },
-  popupVoiceText: { color: '#0057FF', fontSize: 12, fontWeight: '800' },
+  popupVoiceText: { color: '#EF4444', fontSize: 12, fontWeight: '800' },
   popupPrimaryBtn: {
-    flex: 1.2, backgroundColor: '#0057FF', borderRadius: radius.pill, paddingVertical: 11, alignItems: 'center', justifyContent: 'center',
+    flex: 1.2, backgroundColor: '#E50914', borderRadius: radius.pill, paddingVertical: 11, alignItems: 'center', justifyContent: 'center',
   },
   popupPrimaryText: { color: colors.white, fontSize: 12, fontWeight: '900' },
 
-  weekPatternBadge: { alignSelf: 'flex-start', backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 5, marginBottom: 8 },
-  weekPatternText: { fontSize: 11, fontWeight: '900', color: '#117A45' },
+  weekPatternBadge: { alignSelf: 'flex-start', backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 5, marginBottom: 8 },
+  weekPatternText: { fontSize: 11, fontWeight: '900', color: '#EF4444' },
   windowList: { gap: 10, marginTop: 12 },
-  windowRow: { backgroundColor: colors.canvas, borderRadius: radius.md, padding: 10, gap: 5 },
+  windowRow: { backgroundColor: colors.surfaceAlt, borderRadius: radius.md, padding: 10, gap: 5 },
   windowRowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   windowLbl: { fontSize: 12, fontWeight: '800', color: colors.text },
-  windowTime: { fontSize: 11, fontWeight: '900', color: '#0057FF' },
+  windowTime: { fontSize: 11, fontWeight: '900', color: '#EF4444' },
   windowTrack: { height: 7, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' },
-  windowFill: { height: 7, borderRadius: 4, backgroundColor: '#0057FF' },
+  windowFill: { height: 7, borderRadius: 4, backgroundColor: '#EF4444' },
   windowMeta: { fontSize: 11, color: colors.textSecondary },
-  secondarySheetBtn: { backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
-  secondarySheetText: { color: '#0057FF', fontSize: 12, fontWeight: '800' },
+  secondarySheetBtn: { backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
+  secondarySheetText: { color: '#EF4444', fontSize: 12, fontWeight: '800' },
 
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, gap: 10 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, borderColor: colors.border, padding: spacing.lg, gap: 10 },
   modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  modalTitle: { ...typography.h3, color: colors.text },
+  modalTitle: { ...typography.h3, color: colors.primaryLight },
   modalHint: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 6 },
   modalLabel: { fontSize: 11, fontWeight: '900', color: colors.textSecondary, marginTop: 10, marginBottom: 6, textTransform: 'uppercase' },
   modalChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   mChip: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
-  mChipOn: { backgroundColor: '#0057FF', borderColor: '#0057FF' },
+  mChipOn: { backgroundColor: '#E50914', borderColor: '#EF4444' },
   mChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
   mChipTextOn: { color: colors.white, fontWeight: '800' },
   modalInput: {
     marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
     paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.text,
   },
-  modalPrimaryBtn: { backgroundColor: '#0057FF', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
+  modalPrimaryBtn: { backgroundColor: '#E50914', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
   modalPrimaryText: { color: colors.white, fontSize: 13, fontWeight: '900' },
 });

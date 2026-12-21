@@ -163,19 +163,19 @@ export function TimePickerModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(10,16,32,0.55)', alignItems: 'center', justifyContent: 'center', padding: 16 },
-  card: { width: '100%', maxWidth: 380, backgroundColor: colors.white, borderRadius: 22, padding: spacing.lg },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  card: { width: '100%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: 22, padding: spacing.lg, borderWidth: 1, borderColor: colors.border },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center' },
-  kicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1.2 },
-  title: { ...typography.h3, color: colors.text, marginTop: 2 },
-  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
+  headIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center', justifyContent: 'center' },
+  kicker: { ...typography.tiny, color: colors.primaryLight, fontWeight: '900', letterSpacing: 1.2 },
+  title: { ...typography.h3, color: colors.primaryLight, marginTop: 2 },
+  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
 
   display: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, marginTop: 16 },
   displayPart: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.md },
-  displayPartOn: { backgroundColor: '#EAF0FF' },
+  displayPartOn: { backgroundColor: colors.redTint },
   displayText: { fontSize: 36, fontWeight: '900', color: colors.text, minWidth: 48, textAlign: 'center' },
-  displayTextOn: { color: colors.primary },
+  displayTextOn: { color: colors.primaryLight },
   colon: { fontSize: 30, fontWeight: '900', color: colors.textMuted, marginTop: -4 },
   period: { marginLeft: 8, gap: 4 },
   periodBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.sm, backgroundColor: colors.canvas },
@@ -196,8 +196,8 @@ const styles = StyleSheet.create({
   },
   centerCap: {
     position: 'absolute', left: CENTER - 26, top: CENTER - 26,
-    width: 52, height: 52, borderRadius: 26, backgroundColor: colors.white,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.primary,
+    width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.primaryLight,
     shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   centerText: { fontSize: 18, fontWeight: '900', color: colors.primary },
@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
   fineBtnText: { ...typography.bodyBold, color: colors.primary },
 
   actions: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  cancel: { flex: 1, height: 46, borderRadius: radius.pill, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
+  cancel: { flex: 1, height: 46, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   cancelText: { ...typography.bodyBold, color: colors.textMuted },
   save: { flex: 1.4, height: 46, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   saveText: { color: colors.white, fontWeight: '900', letterSpacing: 1 },

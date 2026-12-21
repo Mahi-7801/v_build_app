@@ -25,9 +25,9 @@ const styles = StyleSheet.create({
   box: { alignItems: 'center', justifyContent: 'center' },
   circle: {
     width: '76%', height: '76%', borderRadius: 999,
-    backgroundColor: '#EAF0FF', borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder,
     alignItems: 'center', justifyContent: 'center',
   },
-  glyph: { color: colors.primary, fontWeight: '800' },
-  circleAnimated: { backgroundColor: '#FFF0D6', borderColor: colors.pro },
+  glyph: { color: colors.primaryLight, fontWeight: '800' },
+  circleAnimated: { backgroundColor: '#2A1809', borderColor: colors.pro },
 });

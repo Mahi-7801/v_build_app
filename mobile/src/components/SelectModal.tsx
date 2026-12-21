@@ -62,11 +62,11 @@ export function SelectModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(10,16,32,0.55)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  card: { width: '100%', maxWidth: 380, backgroundColor: colors.white, borderRadius: 22, padding: spacing.lg },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  card: { width: '100%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: 22, padding: spacing.lg, borderWidth: 1, borderColor: colors.border },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  title: { ...typography.h3, color: colors.text },
-  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
+  title: { ...typography.h3, color: colors.primaryLight },
+  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   options: { gap: 8 },
   option: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -74,9 +74,9 @@ const styles = StyleSheet.create({
     paddingVertical: 13, paddingHorizontal: 14,
     borderWidth: 1, borderColor: colors.border,
   },
-  optionActive: { backgroundColor: '#EAF0FF', borderColor: colors.primary },
-  optionText: { ...typography.bodyBold, color: colors.textSecondary },
-  optionTextActive: { color: colors.primary },
+  optionActive: { backgroundColor: colors.redTint, borderColor: colors.primaryLight },
+  optionText: { ...typography.bodyBold, color: colors.text },
+  optionTextActive: { color: colors.primaryLight },
   cancel: { marginTop: 16, alignItems: 'center', paddingVertical: 10 },
   cancelText: { ...typography.bodyBold, color: colors.textMuted },
 });

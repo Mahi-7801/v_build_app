@@ -31,7 +31,7 @@ function SubHeader({ title, subtitle }: { title: string; subtitle: string }) {
 function Row({ icon, label, value, onPress }: { icon: IconName; label: string; value?: string; onPress?: () => void }) {
   return (
     <TouchableOpacity onPress={onPress} style={styles.row} activeOpacity={onPress ? 0.7 : 1}>
-      <View style={styles.rowIcon}><Icon name={icon} size={17} color={colors.primary} /></View>
+      <View style={styles.rowIcon}><Icon name={icon} size={17} color={colors.primaryLight} /></View>
       <View style={{ flex: 1 }}>
         <Text style={styles.rowLabel}>{label}</Text>
         {!!value && <Text style={styles.rowValue}>{value}</Text>}
@@ -44,7 +44,7 @@ function Row({ icon, label, value, onPress }: { icon: IconName; label: string; v
 function ToggleRow({ icon, label, value, onChange }: { icon: IconName; label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <View style={styles.row}>
-      <View style={styles.rowIcon}><Icon name={icon} size={17} color={colors.primary} /></View>
+      <View style={styles.rowIcon}><Icon name={icon} size={17} color={colors.primaryLight} /></View>
       <View style={{ flex: 1 }}><Text style={styles.rowLabel}>{label}</Text></View>
       <Switch value={value} onValueChange={onChange}
         trackColor={{ false: colors.border, true: colors.primary }} thumbColor={colors.white} />
@@ -292,29 +292,29 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   scroll: { paddingBottom: spacing.xxl },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  back: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', ...shadows.card },
-  title: { ...typography.h3, color: colors.text },
+  back: { width: 38, height: 38, borderRadius: 13, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', ...shadows.card },
+  title: { ...typography.h3, color: colors.primaryLight },
   subtitle: { ...typography.tiny, color: colors.textMuted, marginTop: 2 },
   group: { marginTop: spacing.lg, paddingHorizontal: spacing.lg },
-  groupTitle: { ...typography.caption, color: colors.textSecondary, fontWeight: '800', letterSpacing: 1, marginBottom: spacing.sm, marginLeft: 4 },
-  card: { backgroundColor: colors.white, borderRadius: radius.xl, overflow: 'hidden', ...shadows.card },
+  groupTitle: { ...typography.caption, color: colors.primaryLight, fontWeight: '800', letterSpacing: 1, marginBottom: spacing.sm, marginLeft: 4 },
+  card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, overflow: 'hidden', ...shadows.card },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 14, borderBottomWidth: 1, borderBottomColor: colors.divider },
-  rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#EDF3FF', alignItems: 'center', justifyContent: 'center' },
+  rowIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { ...typography.caption, color: colors.text, fontWeight: '700' },
   rowValue: { ...typography.tiny, color: colors.textMuted, marginTop: 2 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: colors.primary },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
-  prompt: { marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, ...shadows.card },
-  promptTitle: { ...typography.h3, color: colors.text },
+  prompt: { marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.lg, ...shadows.card },
+  promptTitle: { ...typography.h3, color: colors.primaryLight },
   promptSub: { ...typography.caption, color: colors.textSecondary, marginTop: 5 },
   featureGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
-  featureChip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 9 },
-  featureChipOn: { borderColor: colors.primary, backgroundColor: '#EAF0FF' },
+  featureChip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 9 },
+  featureChipOn: { borderColor: colors.primaryLight, backgroundColor: colors.redTint },
   checkBox: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   checkBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   featureText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700' },
-  featureTextOn: { color: colors.primary },
+  featureTextOn: { color: colors.primaryLight },
   submit: { marginHorizontal: spacing.lg, marginTop: spacing.xl, height: 50, borderRadius: radius.lg, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   submitText: { ...typography.bodyBold, color: colors.white },
 });

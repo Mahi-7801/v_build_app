@@ -76,8 +76,8 @@ export function EditProfileModal({
       const rawMime = String(asset.mimeType || '').toLowerCase();
       const mime = rawMime === 'image/png' ? 'image/png'
         : rawMime === 'image/webp' ? 'image/webp'
-        : rawMime === 'image/gif' ? 'image/gif'
-        : 'image/jpeg';
+          : rawMime === 'image/gif' ? 'image/gif'
+            : 'image/jpeg';
       setPreviewError(false);
       setAvatar(`data:${mime};base64,${b64}`);
     } catch (e) {
@@ -199,11 +199,11 @@ function Field({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(10,16,32,0.5)' },
-  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, paddingBottom: spacing.xxl },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.75)' },
+  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, borderColor: colors.border, padding: spacing.lg, paddingBottom: spacing.xxl },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  title: { ...typography.h2, color: colors.text },
-  close: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
+  title: { ...typography.h2, color: colors.primaryLight },
+  close: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   photoSection: {
     backgroundColor: colors.canvas, borderRadius: radius.lg,
     padding: spacing.md, marginBottom: 4,
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   sectionLabel: { color: colors.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   removePhoto: { color: colors.danger, fontSize: 11, fontWeight: '800' },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  avatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#EAF0FF' },
+  avatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder },
   avatarPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: colors.primary, fontSize: 24, fontWeight: '800' },
   photoCopy: { flex: 1 },
@@ -220,12 +220,12 @@ const styles = StyleSheet.create({
   photoSub: { color: colors.textMuted, fontSize: 11, marginTop: 3 },
   photoArrow: {
     width: 30, height: 30, borderRadius: 15,
-    backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center', justifyContent: 'center',
   },
   divider: { height: 1, backgroundColor: colors.divider, marginVertical: 16 },
   fieldWrap: { marginBottom: 12 },
   fieldLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '800', marginBottom: 6 },
-  field: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 14, height: 48, color: colors.text, fontSize: 14 },
+  field: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt, borderRadius: radius.md, paddingHorizontal: 14, height: 48, color: colors.text, fontSize: 14 },
   save: { backgroundColor: colors.primary, borderRadius: radius.pill, height: 52, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   saveText: { color: colors.white, fontWeight: '800', letterSpacing: 1 },
 });

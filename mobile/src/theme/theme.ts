@@ -33,12 +33,12 @@ export const typography = {
 
 export const shadows = {
   card: Platform.select({
-    ios: { shadowColor: '#000', shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+    ios: { shadowColor: '#000', shadowOpacity: 0.32, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
     android: { elevation: 4 },
     default: {},
   }),
   button: Platform.select({
-    ios: { shadowColor: colors.primary, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+    ios: { shadowColor: colors.primary, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
     android: { elevation: 6 },
     default: {},
   }),
@@ -62,7 +62,9 @@ export const globalStyles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   card: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: radius.lg,
     ...shadows.card,
   },

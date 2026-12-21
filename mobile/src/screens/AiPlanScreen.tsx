@@ -535,7 +535,7 @@ export default function AiPlanScreen() {
           onPress={toggleVoice}
           style={[styles.voiceHeaderBtn, speaking && styles.voiceHeaderBtnOn]}
         >
-          <Icon name="bell" size={14} color={speaking ? colors.white : colors.primary} />
+          <Icon name="bell" size={14} color={speaking ? colors.white : colors.primaryLight} />
           <Text style={[styles.voiceHeaderText, speaking && { color: colors.white }]}>
             {speaking ? 'Stop' : 'Voice'}
           </Text>
@@ -672,11 +672,11 @@ export default function AiPlanScreen() {
         {/* Action Strip */}
         <View style={styles.actionRow}>
           <TouchableOpacity onPress={showAnother} disabled={loading} style={styles.actionBtn}>
-            <Icon name="share" size={14} color={colors.primary} />
+            <Icon name="share" size={14} color={colors.primaryLight} />
             <Text style={styles.actionBtnText}>Show another plan</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setCustomizeOpen(!customizeOpen)} style={[styles.actionBtn, customizeOpen && styles.actionBtnOn]}>
-            <Icon name="filter" size={14} color={customizeOpen ? colors.white : colors.primary} />
+            <Icon name="filter" size={14} color={customizeOpen ? colors.white : colors.primaryLight} />
             <Text style={[styles.actionBtnText, customizeOpen && { color: colors.white }]}>Customize</Text>
           </TouchableOpacity>
         </View>
@@ -773,11 +773,11 @@ export default function AiPlanScreen() {
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setPickerSlot(slotKey)} style={styles.timePill}>
-                  <Icon name="clock" size={13} color={colors.primary} />
+                  <Icon name="clock" size={13} color={colors.primaryLight} />
                   <Text style={styles.timePillText}>{timeVal}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => previewSlotVoice(slotKey)} style={styles.testVoicePill}>
-                  <Icon name="bell" size={13} color={colors.primary} />
+                  <Icon name="bell" size={13} color={colors.primaryLight} />
                 </TouchableOpacity>
                 <Switch
                   value={on}
@@ -814,7 +814,7 @@ export default function AiPlanScreen() {
               <Text style={styles.planTitle}>{plan.title}</Text>
               <Text style={styles.planSummary}>{plan.summary}</Text>
               <TouchableOpacity onPress={toggleVoice} style={styles.speakCta}>
-                <Icon name="bell" size={14} color={colors.primary} />
+                <Icon name="bell" size={14} color={colors.primaryLight} />
                 <Text style={styles.speakCtaText}>
                   {speaking ? 'Stop Spoken BMI Coaching' : 'Listen to BMI & Pain Plan Voice Coach'}
                 </Text>
@@ -823,7 +823,7 @@ export default function AiPlanScreen() {
 
             <View style={styles.painReportBox}>
               <View style={styles.painReportHead}>
-                <Icon name="info" size={15} color={colors.primary} />
+                <Icon name="info" size={15} color={colors.primaryLight} />
                 <Text style={styles.painReportTitle}>
                   {activePains.length ? `AI Pain Report · ${activePains.join(', ')}` : 'AI Body & BMI Report'}
                 </Text>
@@ -848,7 +848,7 @@ export default function AiPlanScreen() {
                       </Text>
                     </View>
                     <View style={[styles.trendBadge, perf.trend === 'recover' && styles.trendBadgeWarn]}>
-                      <Text style={[styles.trendBadgeText, perf.trend === 'recover' && { color: '#92400E' }]}>
+                      <Text style={[styles.trendBadgeText, perf.trend === 'recover' && { color: '#F59E0B' }]}>
                         {perf.trend === 'increasing' && perf.timeBonusSec > 0
                           ? `+${perf.timeBonusSec}s AI Boost`
                           : perf.trend === 'recover'
@@ -872,7 +872,7 @@ export default function AiPlanScreen() {
                             val > 0 && styles.monitorBarActive,
                             isToday && styles.monitorBarToday,
                           ]} />
-                          <Text style={[styles.monitorBarDay, isToday && { color: colors.primary, fontWeight: '900' }]}>
+                          <Text style={[styles.monitorBarDay, isToday && { color: colors.primaryLight, fontWeight: '900' }]}>
                             {d.label || ''}
                           </Text>
                         </View>
@@ -1073,7 +1073,7 @@ export default function AiPlanScreen() {
                     <Text style={styles.exName}>{ex.name}</Text>
                     <Text style={styles.exMeta}>{ex.primary_muscle || 'Full body'}</Text>
                   </View>
-                  <Icon name="chevron" size={15} color={colors.primary} />
+                  <Icon name="chevron" size={15} color={colors.primaryLight} />
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -1102,20 +1102,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg, paddingVertical: spacing.md,
   },
   back: {
-    width: 38, height: 38, borderRadius: 13, backgroundColor: colors.white,
+    width: 38, height: 38, borderRadius: 13, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center', ...shadows.card,
   },
-  kicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1 },
-  title: { ...typography.h3, color: colors.text, marginTop: 2 },
+  kicker: { ...typography.tiny, color: colors.primaryLight, fontWeight: '900', letterSpacing: 1 },
+  title: { ...typography.h3, color: colors.primaryLight, marginTop: 2 },
   voiceHeaderBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8,
   },
   voiceHeaderBtnOn: { backgroundColor: colors.primary },
-  voiceHeaderText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  voiceHeaderText: { color: colors.primaryLight, fontSize: 12, fontWeight: '800' },
 
   scroll: { paddingHorizontal: spacing.lg, paddingBottom: 28 },
-  bmiCard: { backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md, ...shadows.card },
+  bmiCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.md, ...shadows.card },
   bmiTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 },
   bmiLabel: { ...typography.tiny, color: colors.textMuted, fontWeight: '800', letterSpacing: 0.7 },
   bmiValueRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
@@ -1131,7 +1131,7 @@ const styles = StyleSheet.create({
   miniInputLabel: { fontSize: 9, fontWeight: '900', color: colors.textMuted },
   miniInput: { fontSize: 14, fontWeight: '800', color: colors.text, textAlign: 'center', padding: 0, width: '100%' },
 
-  painTitle: { ...typography.caption, color: colors.text, fontWeight: '800', marginTop: 14, marginBottom: 8 },
+  painTitle: { ...typography.caption, color: colors.primaryLight, fontWeight: '800', marginTop: 14, marginBottom: 8 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   chip: {
     paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill,
@@ -1144,16 +1144,16 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
   actionBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 42, borderRadius: radius.lg, backgroundColor: colors.white, borderWidth: 1, borderColor: '#C8D8FF',
+    height: 42, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.redBorder,
   },
   actionBtnOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  actionBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  actionBtnText: { color: colors.primaryLight, fontSize: 12, fontWeight: '800' },
 
   customCard: {
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.md,
     marginTop: spacing.md, ...shadows.card,
   },
-  customHead: { ...typography.bodyBold, color: colors.text, marginBottom: 4 },
+  customHead: { ...typography.bodyBold, color: colors.primaryLight, marginBottom: 4 },
   customLabel: { ...typography.tiny, color: colors.textMuted, fontWeight: '800', marginTop: 10, marginBottom: 6, textTransform: 'uppercase' },
   customBtnRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   applyCustomBtn: {
@@ -1162,13 +1162,13 @@ const styles = StyleSheet.create({
   },
   applyCustomText: { color: colors.white, fontSize: 12, fontWeight: '900', letterSpacing: 0.5 },
   builderLinkBtn: {
-    flex: 1, height: 42, borderRadius: radius.md, backgroundColor: '#EAF0FF',
+    flex: 1, height: 42, borderRadius: radius.md, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder,
     alignItems: 'center', justifyContent: 'center',
   },
-  builderLinkText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  builderLinkText: { color: colors.primaryLight, fontSize: 12, fontWeight: '800' },
 
   loadingCard: {
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.xl,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl, padding: spacing.xl,
     marginTop: spacing.lg, alignItems: 'center', gap: 12, ...shadows.card,
   },
   loadingText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700' },
@@ -1177,8 +1177,8 @@ const styles = StyleSheet.create({
   planTagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   planTag: { backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   planTagText: { color: colors.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
-  painBadge: { backgroundColor: '#FEF3C7', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  painBadgeText: { color: '#92400E', fontSize: 10, fontWeight: '900' },
+  painBadge: { backgroundColor: '#2A1809', borderWidth: 1, borderColor: '#52340B', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  painBadgeText: { color: '#F59E0B', fontSize: 10, fontWeight: '900' },
   planTitle: { color: colors.white, fontSize: 20, fontWeight: '900', marginTop: 10, lineHeight: 26 },
   planSummary: { color: 'rgba(255,255,255,0.9)', fontSize: 13, lineHeight: 19, marginTop: 6 },
   speakCta: {
@@ -1191,11 +1191,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     marginTop: spacing.lg, marginBottom: spacing.sm,
   },
-  exTitle: { ...typography.tiny, color: colors.textSecondary, fontWeight: '900', letterSpacing: 0.7 },
+  exTitle: { ...typography.tiny, color: colors.primaryLight, fontWeight: '900', letterSpacing: 0.7 },
   exSub: { ...typography.tiny, color: colors.textMuted },
   exRow: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.sm, marginBottom: spacing.sm, ...shadows.card,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.sm, marginBottom: spacing.sm, ...shadows.card,
   },
   exTouchArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   analyzePainBtn: {
@@ -1204,18 +1204,18 @@ const styles = StyleSheet.create({
   },
   analyzePainBtnText: { color: colors.white, fontSize: 12, fontWeight: '800' },
   painReportBox: {
-    backgroundColor: '#F3F7FF', borderRadius: radius.lg, padding: spacing.md,
-    marginTop: spacing.md, borderWidth: 1, borderColor: '#CFE0FF',
+    backgroundColor: '#180B0D', borderRadius: radius.lg, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: colors.redBorder,
   },
   painReportHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  painReportTitle: { ...typography.caption, color: colors.primary, fontWeight: '900' },
+  painReportTitle: { ...typography.caption, color: colors.primaryLight, fontWeight: '900' },
   painReportText: { fontSize: 12, color: colors.textSecondary, lineHeight: 18 },
-  exThumb: { backgroundColor: '#EAF0FF', borderRadius: 10, overflow: 'hidden' },
+  exThumb: { backgroundColor: colors.redTint, borderRadius: 10, overflow: 'hidden' },
   exName: { ...typography.caption, color: colors.text, fontWeight: '800' },
   exMeta: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
-  exNote: { fontSize: 11, color: colors.primary, marginTop: 2 },
-  swapBtn: { backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
-  swapText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+  exNote: { fontSize: 11, color: colors.primaryLight, marginTop: 2 },
+  swapBtn: { backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
+  swapText: { color: colors.primaryLight, fontSize: 11, fontWeight: '800' },
   removeBtn: { padding: 4 },
 
   footer: {
@@ -1223,16 +1223,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.canvas, borderTopWidth: 1, borderTopColor: colors.border,
   },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: spacing.lg },
+  modalCard: { backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: spacing.lg },
   modalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  modalTitle: { ...typography.h3, color: colors.text },
+  modalTitle: { ...typography.h3, color: colors.primaryLight },
   swapOption: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.divider,
   },
   slotSwitch: { flexDirection: 'row', gap: 8, paddingBottom: 8 },
   slotTab: {
-    height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.white,
+    height: 36, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.surface,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border,
   },
   slotTabOn: { backgroundColor: colors.primary, borderColor: colors.primary },
@@ -1244,9 +1244,9 @@ const styles = StyleSheet.create({
   quickDurLabel: { fontSize: 11, fontWeight: '800', color: colors.textSecondary, marginRight: 2 },
   quickDurPill: {
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
-  quickDurPillOn: { backgroundColor: colors.text, borderColor: colors.text },
+  quickDurPillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   quickDurText: { fontSize: 11, fontWeight: '800', color: colors.textSecondary },
   quickDurTextOn: { color: colors.white },
   severityRow: {
@@ -1257,43 +1257,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill,
     backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border,
   },
-  severityBtnOn: { backgroundColor: '#FFF3E0', borderColor: '#EA580C' },
+  severityBtnOn: { backgroundColor: colors.redTint, borderColor: colors.primaryLight },
   severityText: { fontSize: 11, fontWeight: '800', color: colors.textSecondary },
-  severityTextOn: { color: '#C2410C' },
+  severityTextOn: { color: colors.primaryLight },
   roadmapCard: {
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
-    marginTop: spacing.md, borderWidth: 1, borderColor: '#DCE7FF', ...shadows.card,
+    backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: colors.redBorder, ...shadows.card,
   },
   roadmapHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   milestoneChip: {
-    backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4,
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4,
   },
-  milestoneChipText: { fontSize: 10, fontWeight: '900', color: '#117A45' },
+  milestoneChipText: { fontSize: 10, fontWeight: '900', color: colors.primaryLight },
   roadmapStrip: { flexDirection: 'row', gap: 8, paddingVertical: 4 },
   roadmapDayPill: {
     minWidth: 74, borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8,
     backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border, alignItems: 'center',
   },
   roadmapDayPillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  roadmapDayRest: { backgroundColor: '#F3FAF6', borderColor: '#CBEAD8' },
+  roadmapDayRest: { backgroundColor: '#180B0D', borderColor: colors.redBorder },
   roadmapDayTitle: { fontSize: 11, fontWeight: '900', color: colors.text },
   roadmapDayTitleOn: { color: colors.white },
   roadmapDayBadge: { fontSize: 10, fontWeight: '700', color: colors.textMuted, marginTop: 2 },
   roadmapDetailBox: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10,
-    backgroundColor: '#F3F7FF', borderRadius: radius.md, padding: 10,
+    backgroundColor: '#180B0D', borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.md, padding: 10,
   },
   roadmapBuildBtn: {
     backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7,
   },
   roadmapBuildText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   todayBanner: {
-    backgroundColor: '#EAF0FF', borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: spacing.md,
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: spacing.md,
   },
-  todayBannerText: { fontSize: 11, fontWeight: '700', color: colors.primary },
+  todayBannerText: { fontSize: 11, fontWeight: '700', color: colors.primaryLight },
   voiceScheduleCard: {
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
-    marginTop: spacing.md, borderWidth: 1, borderColor: '#DCE7FF', ...shadows.card,
+    backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: colors.redBorder, ...shadows.card,
   },
   voiceScheduleHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   voiceSlotRow: {
@@ -1302,23 +1302,23 @@ const styles = StyleSheet.create({
   },
   timePill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5,
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5,
   },
-  timePillText: { fontSize: 12, fontWeight: '900', color: colors.primary },
+  timePillText: { fontSize: 12, fontWeight: '900', color: colors.primaryLight },
   testVoicePill: {
-    width: 30, height: 30, borderRadius: 15, backgroundColor: '#EAF0FF',
+    width: 30, height: 30, borderRadius: 15, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder,
     alignItems: 'center', justifyContent: 'center',
   },
   monitorCard: {
-    backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.md,
-    marginTop: spacing.md, borderWidth: 1, borderColor: '#CFE0FF', ...shadows.card,
+    backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.md,
+    marginTop: spacing.md, borderWidth: 1, borderColor: colors.redBorder, ...shadows.card,
   },
   monitorHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   trendBadge: {
-    backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5,
+    backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5,
   },
-  trendBadgeWarn: { backgroundColor: '#FEF3C7' },
-  trendBadgeText: { fontSize: 10, fontWeight: '900', color: '#117A45' },
+  trendBadgeWarn: { backgroundColor: '#2A1809', borderColor: '#52340B' },
+  trendBadgeText: { fontSize: 10, fontWeight: '900', color: colors.primaryLight },
   monitorReason: { fontSize: 12, color: colors.textSecondary, marginTop: 6, lineHeight: 17 },
   monitorBars: {
     flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between',
@@ -1326,7 +1326,7 @@ const styles = StyleSheet.create({
   },
   monitorBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   monitorBar: { width: '65%', borderRadius: 4, backgroundColor: colors.border },
-  monitorBarActive: { backgroundColor: '#8FB2FF' },
+  monitorBarActive: { backgroundColor: '#991B1B' },
   monitorBarToday: { backgroundColor: colors.primary },
   monitorBarDay: { fontSize: 10, color: colors.textMuted, marginTop: 4, fontWeight: '700' },
   monitorStatsRow: {

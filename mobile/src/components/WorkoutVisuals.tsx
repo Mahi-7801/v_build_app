@@ -134,7 +134,7 @@ let scrimIdSeq = 0;
 /** Crisp magazine-style gradient overlay so top photo stays bright while bottom text is sharply legible. */
 export function PhotoScrim({
   direction = 'bottom',
-  color = '#0B1324',
+  color = '#0A0A0D',
   maxOpacity = 0.78,
 }: {
   direction?: 'bottom' | 'left';
@@ -178,7 +178,7 @@ export function IntensityBolts({ level = 1, size = 12 }: { level?: number; size?
           key={n}
           name="lightning"
           size={size}
-          color={n <= activeCount ? '#0057FF' : '#D9E0EC'}
+          color={n <= activeCount ? '#EF4444' : '#2E2E38'}
         />
       ))}
     </View>
@@ -194,8 +194,8 @@ export function BodyFocusGraphic({ area }: { area: 'chest' | 'arm' | 'leg' | 'ab
           d="M14 14 C18 8, 28 8, 34 10 C40 8, 50 8, 54 14 L60 28 C58 34, 52 38, 48 40 L48 54 L20 54 L20 40 C16 38, 10 34, 8 28 Z"
           fill="#FFFFFF"
         />
-        <Path d="M17 20 C22 18, 29 19, 32 23 L32 34 C26 35, 19 33, 16 28 Z" fill="#D4DCE8" />
-        <Path d="M51 20 C46 18, 39 19, 36 23 L36 34 C42 35, 49 33, 52 28 Z" fill="#D4DCE8" />
+        <Path d="M17 20 C22 18, 29 19, 32 23 L32 34 C26 35, 19 33, 16 28 Z" fill="#EF4444" opacity={0.45} />
+        <Path d="M51 20 C46 18, 39 19, 36 23 L36 34 C42 35, 49 33, 52 28 Z" fill="#EF4444" opacity={0.45} />
       </Svg>
     );
   }

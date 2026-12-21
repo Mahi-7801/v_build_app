@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   title: { color: C.heading, fontSize: 25, fontWeight: '800', letterSpacing: -0.5, marginTop: 12, textAlign: 'center' },
   sub: { color: C.body, fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 8 },
 
-  segment: { flexDirection: 'row', backgroundColor: '#EDF0F7', borderRadius: 16, padding: 4, marginTop: 28 },
+  segment: { flexDirection: 'row', backgroundColor: '#1A1A22', borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 4, marginTop: 28 },
   segmentItem: { flex: 1 },
   segmentOn: { height: 44, alignItems: 'center', justifyContent: 'center' },
   segmentOnText: { color: C.white, fontSize: 13, fontWeight: '800', letterSpacing: 0.8 },
@@ -177,14 +177,14 @@ const styles = StyleSheet.create({
   form: { marginTop: 26, gap: 14 },
   field: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: C.white, borderWidth: 1, borderColor: '#E5E7EF',
+    backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
     borderRadius: 16, paddingHorizontal: 14, height: 58,
     shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
-  fieldIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, color: C.heading, fontSize: 15, fontWeight: '600' },
-  errorBox: { backgroundColor: '#FDECEC', borderRadius: 12, padding: 12 },
-  error: { color: '#C0392B', fontSize: 13, fontWeight: '600' },
+  fieldIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, color: C.white, fontSize: 15, fontWeight: '600' },
+  errorBox: { backgroundColor: '#2A0B0E', borderWidth: 1, borderColor: '#7F1D1D', borderRadius: 12, padding: 12 },
+  error: { color: '#FCA5A5', fontSize: 13, fontWeight: '600' },
 
   ctaBox: { height: 56, marginTop: 8, shadowColor: C.blue2, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   ctaBusy: { opacity: 0.6 },

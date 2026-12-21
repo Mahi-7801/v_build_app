@@ -40,23 +40,23 @@ const NativeWebView = Platform.OS !== 'web'
 const RAZORPAY_SHIELD_SVG = `<svg viewBox="0 0 120 138" fill="none">
   <defs>
     <linearGradient id="sg" x1="20" y1="10" x2="100" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3B82F6"/>
-      <stop offset="50%" stop-color="#1D4ED8"/>
-      <stop offset="100%" stop-color="#0B33B2"/>
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="50%" stop-color="#DC2626"/>
+      <stop offset="100%" stop-color="#7F1D1D"/>
     </linearGradient>
     <radialGradient id="gl" cx="50%" cy="44%" r="48%">
-      <stop offset="0%" stop-color="#2563EB" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#E50914" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#450A0A" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <path d="M60 6L108 24V64C108 95 87 119 60 132C33 119 12 95 12 64V24L60 6Z" fill="url(#sg)"/>
-  <path d="M60 12L102 28V64C102 91 83 113 60 125C37 113 18 91 18 64V28L60 12Z" fill="#0F3DC7" stroke="#60A5FA" stroke-opacity="0.35" stroke-width="1.5"/>
+  <path d="M60 12L102 28V64C102 91 83 113 60 125C37 113 18 91 18 64V28L60 12Z" fill="#991B1B" stroke="#FCA5A5" stroke-opacity="0.35" stroke-width="1.5"/>
   <circle cx="60" cy="64" r="32" fill="url(#gl)"/>
 </svg>`;
 
 const RAZORPAY_MARK_SVG = `<svg viewBox="0 0 24 24" fill="none">
-  <path d="M14.5 2L8 12.5H12.2L9.5 22L18 9.5H13.4L14.5 2Z" fill="#0C2451"/>
-  <path d="M18.2 5L14.8 10.6H17.5L15.6 17.5L21.5 8.5H18.3L18.2 5Z" fill="#3395FF"/>
+  <path d="M14.5 2L8 12.5H12.2L9.5 22L18 9.5H13.4L14.5 2Z" fill="#260B0E"/>
+  <path d="M18.2 5L14.8 10.6H17.5L15.6 17.5L21.5 8.5H18.3L18.2 5Z" fill="#EF4444"/>
 </svg>`;
 
 export default function ProScreen() {
@@ -269,7 +269,7 @@ export default function ProScreen() {
           {FEATURES.map((f) => (
             <View key={f.title} style={styles.feature}>
               <View style={styles.featureIcon}>
-                <Icon name={f.icon} size={20} color={colors.primary} />
+                <Icon name={f.icon} size={20} color={colors.primaryLight} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.featureTitle}>{f.title}</Text>
@@ -312,7 +312,7 @@ export default function ProScreen() {
         ) : (
           <View style={styles.membershipBanner}>
             <View style={styles.membershipRow}>
-              <Icon name="crown" size={18} color="#7A4B00" />
+              <Icon name="crown" size={18} color="#F59E0B" />
               <Text style={styles.membershipTitle}>V_BUILD_PRO ACTIVE</Text>
             </View>
             <Text style={styles.membershipSub}>
@@ -353,7 +353,7 @@ export default function ProScreen() {
           </View>
         )}
         {user?.is_pro ? (
-          <GradientBox radius={20} style={styles.activeCard} colors={['#FFB020', '#FF8A00']}>
+          <GradientBox radius={20} style={styles.activeCard} colors={['#E50914', '#8B0710']}>
             <View style={styles.activeCrown}>
               <Icon name="crown" size={28} color={colors.white} />
             </View>
@@ -361,7 +361,7 @@ export default function ProScreen() {
               <View style={styles.activeTitleRow}>
                 <Text style={styles.activeTitle}>V_BUILD_PRO ACTIVE</Text>
                 <View style={styles.activeCheck}>
-                  <Icon name="check" size={12} color="#FF8A00" strokeWidth={3} />
+                  <Icon name="check" size={12} color="#E50914" strokeWidth={3} />
                 </View>
               </View>
               <Text style={styles.activeSub}>All V_BUILD_PRO features unlocked</Text>
@@ -388,7 +388,7 @@ export default function ProScreen() {
           onPress={() => Linking.openURL(`mailto:${supportEmail || 'support@vbuild.app'}?subject=PRO%20support`).catch(() => {})}
           style={styles.support}
         >
-          <Icon name="info" size={15} color={colors.primary} />
+          <Icon name="info" size={15} color={colors.primaryLight} />
           <Text style={styles.supportText}>Priority support — {supportEmail || 'contact us'}</Text>
         </TouchableOpacity>
         {!!supportAddress && <Text style={styles.supportAddress}>{supportAddress}</Text>}
@@ -465,7 +465,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.card,
@@ -483,9 +483,9 @@ const styles = StyleSheet.create({
     width: 78,
     height: 78,
     borderRadius: 39,
-    backgroundColor: '#FFF8E7',
+    backgroundColor: '#291B07',
     borderWidth: 2,
-    borderColor: '#FFE8B3',
+    borderColor: '#52340B',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: colors.pro,
@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
   },
   proTagText: {
-    color: '#7A4B00',
+    color: '#F59E0B',
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 0.8,
@@ -515,7 +515,7 @@ const styles = StyleSheet.create({
   heroTitle: {
     ...typography.h2,
     fontSize: 22,
-    color: colors.text,
+    color: colors.primaryLight,
     marginTop: spacing.sm,
     textAlign: 'center',
   },
@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.md,
     alignItems: 'flex-start',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.md,
     ...shadows.card,
@@ -545,7 +545,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#EAF0FF',
+    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -560,11 +560,11 @@ const styles = StyleSheet.create({
   },
   planCard: {
     marginTop: spacing.xl,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 2,
-    borderColor: colors.primary,
+    borderColor: colors.primaryLight,
     ...shadows.card,
   },
   planTop: {
@@ -577,7 +577,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   saveChip: {
-    backgroundColor: '#FFF0D6',
+    backgroundColor: '#2A1809',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
@@ -595,7 +595,7 @@ const styles = StyleSheet.create({
   },
   price: {
     ...typography.h1,
-    color: colors.primary,
+    color: colors.primaryLight,
     marginTop: spacing.md,
   },
   per: {
@@ -608,16 +608,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   pointsProgress: { marginTop: spacing.md },
-  pointsTrack: { height: 7, borderRadius: 4, backgroundColor: '#F0F1F5', overflow: 'hidden' },
-  pointsFill: { height: 7, borderRadius: 4, backgroundColor: '#FF9A3D' },
+  pointsTrack: { height: 7, borderRadius: 4, backgroundColor: '#23232C', overflow: 'hidden' },
+  pointsFill: { height: 7, borderRadius: 4, backgroundColor: '#EF4444' },
   pointsHint: { ...typography.tiny, color: colors.textMuted, marginTop: 6 },
   membershipBanner: {
     marginTop: spacing.xl,
-    backgroundColor: '#FFF8E7',
+    backgroundColor: '#291B07',
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1.5,
-    borderColor: '#FFE4B3',
+    borderColor: '#52340B',
     ...shadows.card,
   },
   membershipRow: {
@@ -628,13 +628,13 @@ const styles = StyleSheet.create({
   membershipTitle: {
     fontSize: 13,
     fontWeight: '900',
-    color: '#7A4B00',
+    color: '#F59E0B',
     letterSpacing: 0.8,
   },
   membershipSub: {
     fontSize: 12,
     lineHeight: 18,
-    color: '#8A5800',
+    color: '#FBBF24',
     marginTop: 6,
     fontWeight: '500',
   },
@@ -651,7 +651,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     padding: 16,
-    shadowColor: '#FF8A00',
+    shadowColor: '#E50914',
     shadowOpacity: 0.35,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
@@ -710,7 +710,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   support: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
-  supportText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
+  supportText: { ...typography.tiny, color: colors.primaryLight, fontWeight: '800' },
   supportAddress: {
     ...typography.tiny, color: colors.textMuted,
     textAlign: 'center', paddingBottom: 6, lineHeight: 15,
@@ -724,19 +724,19 @@ const styles = StyleSheet.create({
     padding: 11,
     marginBottom: 10,
   },
-  statusBannerErr: { backgroundColor: '#FFE9E9', borderColor: '#FFD0D0' },
-  statusBannerInfo: { backgroundColor: '#EAF0FF', borderColor: '#C8D8FF' },
-  statusBannerOk: { backgroundColor: '#E7F8EF', borderColor: '#BCEFD3' },
+  statusBannerErr: { backgroundColor: '#2A0B0E', borderColor: '#7F1D1D' },
+  statusBannerInfo: { backgroundColor: '#260B0E', borderColor: '#52141A' },
+  statusBannerOk: { backgroundColor: '#260B0E', borderColor: '#EF4444' },
   statusBannerTitle: { color: colors.text, fontSize: 12, fontWeight: '900' },
   statusBannerMsg: { color: colors.textSecondary, fontSize: 11, marginTop: 2, lineHeight: 16 },
   statusActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
   statusBtn: { backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 6 },
   statusBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   statusBtnOutline: {
-    backgroundColor: colors.white, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primary,
+    backgroundColor: colors.surface, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primary,
     paddingHorizontal: 11, paddingVertical: 6,
   },
-  statusBtnOutlineText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+  statusBtnOutlineText: { color: colors.primaryLight, fontSize: 11, fontWeight: '800' },
   webModalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.42)' },
   rzpSplashOverlay: {
     position: 'absolute',
@@ -748,7 +748,7 @@ const styles = StyleSheet.create({
   },
   rzpSplashSheet: {
     height: '58%',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     alignItems: 'center',
@@ -758,6 +758,6 @@ const styles = StyleSheet.create({
   },
   rzpShieldWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rzpSecuredRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rzpSecuredLabel: { color: '#64748B', fontSize: 13, fontWeight: '500' },
-  rzpSecuredBrand: { color: '#0C2451', fontSize: 15, fontWeight: '800', fontStyle: 'italic' },
+  rzpSecuredLabel: { color: '#A1A1AA', fontSize: 13, fontWeight: '500' },
+  rzpSecuredBrand: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', fontStyle: 'italic' },
 });

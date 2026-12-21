@@ -3,21 +3,21 @@
     "name": "V_build",
     "slug": "v-build",
     "scheme": "homeworkout",
-    "version": "1.0.14",
+    "version": "1.0.15",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#004AFF"
+      "backgroundColor": "#0A0A0D"
     },
     "assetBundlePatterns": [
       "**/*"
     ],
     "android": {
       "package": "homeworkout.homeworkouts.noequipment.rebuild",
-      "versionCode": 15,
+      "versionCode": 16,
       "permissions": [
         "POST_NOTIFICATIONS",
         "SCHEDULE_EXACT_ALARM",
@@ -27,12 +27,12 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#004AFF"
+        "backgroundColor": "#0A0A0D"
       }
     },
     "ios": {
       "bundleIdentifier": "homeworkout.homeworkouts.noequipment.rebuild",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "supportsTablet": false
     },
     "plugins": [

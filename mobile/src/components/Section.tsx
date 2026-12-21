@@ -20,7 +20,7 @@ export function Section({ title, subtitle, action, onAction, icon, children, sty
     <View style={[styles.section, style]}>
       <View style={styles.head}>
         <View style={styles.headLeft}>
-          {icon && <Icon name={icon} size={18} color={colors.primary} />}
+          {icon && <Icon name={icon} size={18} color={colors.primaryLight} />}
           <Text style={styles.title}>{title}</Text>
         </View>
         {!!action && (
@@ -49,11 +49,11 @@ const styles = StyleSheet.create({
   section: { marginTop: spacing.xxl },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   headLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { ...typography.h3, color: colors.text },
+  title: { ...typography.h3, color: colors.primaryLight },
   subtitle: { ...typography.caption, color: colors.textSecondary, marginTop: 0, marginBottom: spacing.md },
-  action: { ...typography.caption, color: colors.primary, fontWeight: '700' },
+  action: { ...typography.caption, color: colors.primaryLight, fontWeight: '700' },
   stat: {
-    flex: 1, backgroundColor: colors.white, borderRadius: radius.md,
+    flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
     padding: spacing.md, alignItems: 'center', gap: 4,
   },
   statValue: { ...typography.h2, color: colors.text },

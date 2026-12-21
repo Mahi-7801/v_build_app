@@ -37,12 +37,13 @@ export class AppErrorBoundary extends React.Component<{ children: React.ReactNod
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.white, justifyContent: 'center' },
+  root: { flex: 1, backgroundColor: colors.canvas, justifyContent: 'center' },
   content: { padding: spacing.xl },
   kicker: { ...typography.tiny, color: colors.danger, fontWeight: '900', letterSpacing: 1.2 },
-  title: { ...typography.h2, color: colors.text, marginTop: 8 },
+  title: { ...typography.h2, color: colors.primaryLight, marginTop: 8 },
   message: {
-    ...typography.caption, color: colors.text, backgroundColor: '#FFF1F1',
+    ...typography.caption, color: colors.text, backgroundColor: colors.redTint,
+    borderWidth: 1, borderColor: colors.redBorder,
     borderRadius: radius.lg, padding: spacing.md, marginTop: 16,
   },
   hint: { ...typography.tiny, color: colors.textMuted, marginTop: 12 },

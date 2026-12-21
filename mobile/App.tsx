@@ -308,7 +308,7 @@ export default function App() {
     <AppErrorBoundary>
       <GestureHandlerRootView style={[styles.root, onSplash && styles.rootSplash]}>
         <SafeAreaProvider>
-          <StatusBar barStyle="dark-content" />
+          <StatusBar barStyle="light-content" />
           {onSplash ? (
             <SplashScreen onDone={() => setShowSplash(false)} />
           ) : (
@@ -371,7 +371,7 @@ export default function App() {
                     <Text style={styles.alertTitle}>Update app to v{latestAppVersion}</Text>
                     <Text style={styles.alertBody}>A new version is ready. Tap below to update over your existing app without losing your data.</Text>
                     <View style={styles.alertActions}>
-                      <TouchableOpacity onPress={() => Linking.openURL(appUpdateUrl).catch(() => {})} style={styles.alertPrimaryBtn}>
+                      <TouchableOpacity onPress={() => Linking.openURL(appUpdateUrl).catch(() => { })} style={styles.alertPrimaryBtn}>
                         <Text style={styles.alertPrimaryText}>UPDATE APP</Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => setUpdateDismissed(true)} style={styles.alertCloseBtn}>
@@ -398,8 +398,8 @@ const styles = StyleSheet.create({
   },
   alertCard: {
     width: '100%', maxWidth: 440, flexDirection: 'row', alignItems: 'flex-start', gap: 12,
-    backgroundColor: colors.white, borderRadius: radius.lg, padding: spacing.md,
-    borderWidth: 1, borderColor: '#C8D8FF', ...shadows.card,
+    backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md,
+    borderWidth: 1, borderColor: colors.redBorder, ...shadows.card,
   },
   alertIcon: {
     width: 36, height: 36, borderRadius: 12, backgroundColor: colors.primary,

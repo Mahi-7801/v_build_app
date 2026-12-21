@@ -81,7 +81,7 @@ export function ChipInfoModal({
           </View>
 
           <View style={styles.heroIcon}>
-            <Icon name={icon} size={30} color={info.kind === 'points' ? '#FF8A29' : colors.primary} />
+            <Icon name={icon} size={30} color={info.kind === 'points' ? '#F59E0B' : colors.primaryLight} />
           </View>
 
           {info.kind === 'points' && (
@@ -94,7 +94,7 @@ export function ChipInfoModal({
               </Text>
               {info.points >= pointsTarget && (
                 <View style={styles.reward}>
-                  <Icon name="crown" size={14} color="#B36A00" />
+                  <Icon name="crown" size={14} color="#F59E0B" />
                   <Text style={styles.rewardText}>{discountPercent}% OFF PRO UNLOCKED</Text>
                 </View>
               )}
@@ -120,22 +120,22 @@ export function ChipInfoModal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(10,16,32,0.55)', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  card: { width: '100%', maxWidth: 380, backgroundColor: colors.white, borderRadius: 22, padding: spacing.lg },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  card: { width: '100%', maxWidth: 380, backgroundColor: colors.surface, borderRadius: 22, padding: spacing.lg, borderWidth: 1, borderColor: colors.border },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  kicker: { ...typography.tiny, color: colors.primary, fontWeight: '800', letterSpacing: 1.2 },
-  title: { ...typography.h2, color: colors.text, marginTop: 4 },
-  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
+  kicker: { ...typography.tiny, color: colors.primaryLight, fontWeight: '800', letterSpacing: 1.2 },
+  title: { ...typography.h2, color: colors.primaryLight, marginTop: 4 },
+  close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   heroIcon: {
-    width: 56, height: 56, borderRadius: 28, backgroundColor: '#EAF0FF',
+    width: 56, height: 56, borderRadius: 28, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder,
     alignItems: 'center', justifyContent: 'center', marginTop: 16, alignSelf: 'center',
   },
   progressBlock: { marginTop: 14 },
-  track: { height: 8, borderRadius: 4, backgroundColor: '#F0F1F5', overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: '#FF9A3D' },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.primary },
   progressText: { ...typography.tiny, color: colors.textSecondary, marginTop: 6, textAlign: 'center' },
-  reward: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFF0D6', borderRadius: radius.pill, paddingVertical: 7, marginTop: 10 },
-  rewardText: { fontSize: 11, fontWeight: '900', color: '#B36A00' },
+  reward: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#2A1809', borderWidth: 1, borderColor: '#52340B', borderRadius: radius.pill, paddingVertical: 7, marginTop: 10 },
+  rewardText: { fontSize: 11, fontWeight: '900', color: '#F59E0B' },
   rows: { marginTop: 16, gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8 },
   rowLabel: { ...typography.caption, color: colors.textSecondary, flexShrink: 1 },

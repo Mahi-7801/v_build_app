@@ -89,9 +89,9 @@ export const STRETCH_WORKOUTS: SampleWorkout[] = [
 ];
 
 export const POPULAR_GOALS = [
-  { title: 'Build Muscle', sub: 'Strength & size plans', icon: 'dumbbell' as const, tint: '#E8F0FF' },
-  { title: 'Burn Fat', sub: 'Cardio & HIIT plans', icon: 'flame' as const, tint: '#FFEDE4' },
-  { title: 'Keep Fit', sub: 'Daily movement plans', icon: 'heartPulse' as const, tint: '#E6F7F0' },
+  { title: 'Build Muscle', sub: 'Strength & size plans', icon: 'dumbbell' as const, tint: '#260B0E' },
+  { title: 'Burn Fat', sub: 'Cardio & HIIT plans', icon: 'flame' as const, tint: '#1D1214' },
+  { title: 'Keep Fit', sub: 'Daily movement plans', icon: 'heartPulse' as const, tint: '#1A1A22' },
 ];
 
 /* ------------------------------- Discover ------------------------------- */

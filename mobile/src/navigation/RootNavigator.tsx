@@ -85,11 +85,11 @@ function MainTabs() {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#0057FF',
-        tabBarInactiveTintColor: '#8E97A6',
+        tabBarActiveTintColor: '#EF4444',
+        tabBarInactiveTintColor: '#71717A',
         tabBarStyle: {
-          backgroundColor: colors.white,
-          borderTopColor: '#ECEFF4',
+          backgroundColor: '#0D0D11',
+          borderTopColor: '#1E1E26',
           borderTopWidth: 1,
           height: Platform.OS === 'ios' ? 80 : 62,
           paddingBottom: Platform.OS === 'ios' ? 20 : 8,
@@ -112,12 +112,12 @@ function MainTabs() {
 }
 
 const navTheme = {
-  ...DefaultTheme,
+  ...DarkTheme,
   colors: {
-    ...DefaultTheme.colors,
+    ...DarkTheme.colors,
     primary: colors.primary,
     background: colors.canvas,
-    card: colors.white,
+    card: colors.surface,
     text: colors.text,
     border: colors.border,
   },

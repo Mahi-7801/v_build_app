@@ -23,11 +23,11 @@ export function Button({
   const solid = variant === 'primary' || variant === 'secondary' || variant === 'dark' || variant === 'premium';
   const background =
     variant === 'primary' ? colors.primary :
-    variant === 'secondary' ? colors.primaryLight :
+    variant === 'secondary' ? colors.primaryDark :
     variant === 'dark' ? colors.dark :
-    variant === 'premium' ? '#F0A500' :
+    variant === 'premium' ? '#E50914' :
     'transparent';
-  const textColor = solid ? colors.white : colors.primary;
+  const textColor = solid ? colors.white : colors.primaryLight;
 
   return (
     <Pressable
@@ -73,9 +73,9 @@ const styles = StyleSheet.create({
   lg: { height: 52, paddingHorizontal: spacing.lg },
   sm: { height: 36, paddingHorizontal: spacing.md, borderRadius: radius.sm },
   full: { width: '100%' },
-  outline: { borderColor: colors.primary, backgroundColor: colors.white },
-  ghost: { backgroundColor: 'transparent', borderColor: colors.border, ...(shadows.card as any) },
-  premium: { borderColor: '#FFD580' },
+  outline: { borderColor: colors.primaryLight, backgroundColor: colors.surface },
+  ghost: { backgroundColor: colors.surface, borderColor: colors.border, ...(shadows.card as any) },
+  premium: { borderColor: '#F59E0B' },
   content: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: spacing.sm, paddingHorizontal: spacing.md,

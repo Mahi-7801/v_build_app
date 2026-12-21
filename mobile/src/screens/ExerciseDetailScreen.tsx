@@ -113,7 +113,7 @@ export default function ExerciseDetailScreen({ route }: Props) {
               <Text style={styles.blockTitle}>Coach tips</Text>
               {mergedTips.map((t: any, i: number) => (
                 <View key={i} style={styles.tip}>
-                  <Icon name="info" size={17} color={colors.primary} />
+                  <Icon name="info" size={17} color={colors.primaryLight} />
                   <Text style={styles.tipText}>{t.content || t.title || ''}</Text>
                 </View>
               ))}
@@ -137,26 +137,26 @@ function Fact({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', ...shadows.card },
-  headerTitle: { ...typography.h3, color: colors.text },
+  iconBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', ...shadows.card },
+  headerTitle: { ...typography.h3, color: colors.primaryLight },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: spacing.lg, paddingBottom: 30 },
   hero: { height: 200, borderRadius: radius.xl, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', ...shadows.button },
   glyph: { fontSize: 90, color: 'rgba(255,255,255,0.85)', fontWeight: '300' },
   unitBadge: { position: 'absolute', bottom: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.25)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
   unitText: { color: colors.white, fontSize: 11, fontWeight: '700' },
-  title: { ...typography.h1, color: colors.text, marginTop: spacing.xl },
+  title: { ...typography.h1, color: colors.primaryLight, marginTop: spacing.xl },
   desc: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },
   facts: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl },
-  fact: { flex: 1, backgroundColor: colors.white, borderRadius: radius.md, padding: spacing.md, alignItems: 'center' },
+  fact: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, alignItems: 'center' },
   factValue: { ...typography.bodyBold, color: colors.text, textTransform: 'capitalize' },
   factLabel: { ...typography.tiny, color: colors.textSecondary, textTransform: 'uppercase', marginTop: 4 },
   block: { marginTop: spacing.xxl },
-  blockTitle: { ...typography.h3, color: colors.text, marginBottom: spacing.md },
+  blockTitle: { ...typography.h3, color: colors.primaryLight, marginBottom: spacing.md },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: spacing.md },
-  stepNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center' },
-  stepNumText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
+  stepNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center', justifyContent: 'center' },
+  stepNumText: { ...typography.tiny, color: colors.primaryLight, fontWeight: '800' },
   stepText: { flex: 1, ...typography.body, color: colors.textSecondary },
-  tip: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, backgroundColor: '#F4F7FF', borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
+  tip: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
   tipText: { flex: 1, ...typography.body, color: colors.textSecondary },
 });

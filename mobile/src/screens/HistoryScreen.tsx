@@ -166,7 +166,7 @@ export default function HistoryScreen() {
   const heightCm = Number(profile.heightCm || settings.height_cm || 175);
   const bmi = latestWeightKg > 0 && heightCm > 0 ? latestWeightKg / ((heightCm / 100) ** 2) : 0;
   const bmiStatus = !bmi ? '—' : bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Healthy weight' : bmi < 30 ? 'Overweight' : 'Obese';
-  const bmiDotColor = !bmi ? '#9CA3AF' : bmi < 18.5 ? '#5882F6' : bmi < 25 ? '#5BC8D6' : bmi < 30 ? '#F5CD58' : '#EA6B73';
+  const bmiDotColor = !bmi ? '#71717A' : bmi < 18.5 ? '#FB7185' : bmi < 25 ? '#EF4444' : bmi < 30 ? '#F59E0B' : '#DC2626';
 
   const weightPoints = weights.slice(-7).map((w: any) => ({
     val: toDisplayWeight(Number(w.weight_kg)),
@@ -239,7 +239,7 @@ export default function HistoryScreen() {
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor="#0057FF" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor="#EF4444" />}
       >
         <ScreenEnter>
           {/* 1. Header */}
@@ -252,7 +252,7 @@ export default function HistoryScreen() {
             <View style={styles.summaryCol}>
               <View style={styles.summaryIconWrap}>
                 <View style={styles.summaryBlob} />
-                <Icon name="medal" size={22} color="#111827" />
+                <Icon name="medal" size={22} color="#EF4444" />
               </View>
               <Text style={styles.summaryValue}>{totals.sessions}</Text>
               <Text style={styles.summaryLbl}>Workout</Text>
@@ -260,7 +260,7 @@ export default function HistoryScreen() {
             <View style={styles.summaryCol}>
               <View style={styles.summaryIconWrap}>
                 <View style={styles.summaryBlob} />
-                <Icon name="flame" size={22} color="#111827" />
+                <Icon name="flame" size={22} color="#EF4444" />
               </View>
               <Text style={styles.summaryValue}>{Math.round(totals.total_calories)}</Text>
               <Text style={styles.summaryLbl}>Kcal</Text>
@@ -268,7 +268,7 @@ export default function HistoryScreen() {
             <View style={styles.summaryCol}>
               <View style={styles.summaryIconWrap}>
                 <View style={styles.summaryBlob} />
-                <Icon name="clock" size={22} color="#111827" />
+                <Icon name="clock" size={22} color="#EF4444" />
               </View>
               <Text style={styles.summaryValue}>{Math.round(totals.total_seconds / 60)}</Text>
               <Text style={styles.summaryLbl}>Minute</Text>
@@ -356,7 +356,7 @@ export default function HistoryScreen() {
                         y1={y}
                         x2={chartW - padR}
                         y2={y}
-                        stroke="#ECEFF5"
+                        stroke="#23232C"
                         strokeWidth={1}
                         strokeDasharray="3,3"
                       />
@@ -371,15 +371,15 @@ export default function HistoryScreen() {
                   <Polyline
                     points={ptCoords.map((p) => `${p.x},${p.y}`).join(' ')}
                     fill="none"
-                    stroke="#0057FF"
+                    stroke="#EF4444"
                     strokeWidth={2.5}
                   />
                 )}
 
                 {ptCoords.map((pt, i) => (
                   <React.Fragment key={i}>
-                    <Circle cx={pt.x} cy={pt.y} r={6} fill="#FFFFFF" stroke="#0057FF" strokeWidth={2.5} />
-                    <Circle cx={pt.x} cy={pt.y} r={2} fill="#0057FF" />
+                    <Circle cx={pt.x} cy={pt.y} r={6} fill="#121216" stroke="#EF4444" strokeWidth={2.5} />
+                    <Circle cx={pt.x} cy={pt.y} r={2} fill="#EF4444" />
                   </React.Fragment>
                 ))}
 
@@ -390,10 +390,10 @@ export default function HistoryScreen() {
                   const by = Math.max(2, latestPt.y - 34);
                   return (
                     <React.Fragment>
-                      <Rect x={bx} y={by} width={bw} height={bh} rx={8} fill="#253046" />
+                      <Rect x={bx} y={by} width={bw} height={bh} rx={8} fill="#52141A" />
                       <Path
                         d={`M ${latestPt.x - 4} ${by + bh - 1} L ${latestPt.x + 4} ${by + bh - 1} L ${latestPt.x} ${by + bh + 4} Z`}
-                        fill="#253046"
+                        fill="#52141A"
                       />
                       <SvgText
                         x={bx + bw / 2}
@@ -493,7 +493,7 @@ export default function HistoryScreen() {
                     style={[styles.bmiVoiceBtn, speakingBmi && styles.bmiVoiceBtnOn]}
                     onPress={() => isPro ? toggleBmiVoice() : nav.navigate('Pro')}
                   >
-                    <Icon name={isPro ? 'volume' : 'lock'} size={14} color={speakingBmi ? '#FFFFFF' : '#0057FF'} />
+                    <Icon name={isPro ? 'volume' : 'lock'} size={14} color={speakingBmi ? '#FFFFFF' : '#EF4444'} />
                     <Text style={[styles.bmiVoiceBtnText, speakingBmi && { color: '#FFFFFF' }]}>
                       {!isPro ? 'Voice · PRO' : speakingBmi ? 'Stop Voice' : 'Voice Advice'}
                     </Text>
@@ -525,7 +525,7 @@ export default function HistoryScreen() {
                     return (
                       <View key={slot.key} style={styles.habitRow}>
                         <View style={styles.habitLblWrap}>
-                          <Icon name={slot.icon as any} size={13} color="#0057FF" />
+                          <Icon name={slot.icon as any} size={13} color="#EF4444" />
                           <Text style={styles.habitLbl}>{slot.label}</Text>
                         </View>
                         <View style={styles.habitTrack}>
@@ -620,7 +620,7 @@ export default function HistoryScreen() {
                     const h = active ? Math.min(40, Math.max(16, Math.round(Number(d.minutes || 10) * 1.4))) : 7;
                     return (
                       <View key={d.date} style={styles.aiBarCol}>
-                        <View style={[styles.aiBar, { height: h }, active && { backgroundColor: '#7EA6FF' }, idx === perfMonitor.dailyLog.length - 1 && active && { backgroundColor: '#0057FF' }]} />
+                        <View style={[styles.aiBar, { height: h }, active && { backgroundColor: '#991B1B' }, idx === perfMonitor.dailyLog.length - 1 && active && { backgroundColor: '#EF4444' }]} />
                         <Text style={styles.aiBarLabel}>{d.label}</Text>
                       </View>
                     );
@@ -658,7 +658,7 @@ export default function HistoryScreen() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.badgeList}>
                 {badges.map((b: any) => (
                   <View key={b.id} style={styles.badgeCard}>
-                    <Icon name="award" size={18} color={b.unlocked_at ? '#0057FF' : '#9CA3AF'} />
+                    <Icon name="award" size={18} color={b.unlocked_at ? '#EF4444' : '#71717A'} />
                     <Text style={styles.badgeTitle} numberOfLines={2}>{b.title}</Text>
                     <Text style={styles.badgeSub}>{b.unlocked_at ? 'Unlocked' : `${b.progress || 0}/${b.threshold}`}</Text>
                   </View>
@@ -727,147 +727,149 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#F7F8FA' },
+  root: { flex: 1, backgroundColor: '#0A0A0D' },
   scroll: { paddingBottom: 32 },
 
   header: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14 },
-  headerTitle: { fontSize: 22, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#EF4444', letterSpacing: -0.3 },
 
   summaryCard: {
-    marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18,
+    marginHorizontal: 18, backgroundColor: '#121216', borderRadius: 18,
     paddingVertical: 18, paddingHorizontal: 10, flexDirection: 'row',
-    borderWidth: 1, borderColor: '#ECEFF5',
-    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    borderWidth: 1, borderColor: '#23232C',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   summaryCol: { flex: 1, alignItems: 'center', gap: 5 },
   summaryIconWrap: { width: 34, height: 30, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   summaryBlob: {
-    position: 'absolute', right: 3, bottom: 2, width: 15, height: 15, borderRadius: 8, backgroundColor: '#B8D0FF',
+    position: 'absolute', right: 3, bottom: 2, width: 15, height: 15, borderRadius: 8, backgroundColor: '#52141A',
   },
-  summaryValue: { fontSize: 24, fontWeight: '900', color: '#111827' },
-  summaryLbl: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
+  summaryValue: { fontSize: 24, fontWeight: '900', color: '#FFFFFF' },
+  summaryLbl: { fontSize: 12, color: '#A1A1AA', fontWeight: '600' },
 
   sectionHeaderRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, marginTop: 22, marginBottom: 10,
   },
-  sectionHeading: { fontSize: 19, fontWeight: '900', color: '#111827' },
-  sectionBlueLink: { fontSize: 13, fontWeight: '700', color: '#0057FF' },
+  sectionHeading: { fontSize: 19, fontWeight: '900', color: '#EF4444' },
+  sectionBlueLink: { fontSize: 13, fontWeight: '700', color: '#EF4444' },
   bluePillBtn: {
-    backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 20, paddingVertical: 7,
+    backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 20, paddingVertical: 7,
   },
   bluePillText: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
 
   whiteCard: {
-    marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 18,
-    borderWidth: 1, borderColor: '#ECEFF5',
-    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    marginHorizontal: 18, backgroundColor: '#121216', borderRadius: 18, padding: 18,
+    borderWidth: 1, borderColor: '#23232C',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
 
   weekLettersRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
-  weekLetter: { width: 34, textAlign: 'center', fontSize: 12, fontWeight: '600', color: '#9CA3AF' },
+  weekLetter: { width: 34, textAlign: 'center', fontSize: 12, fontWeight: '600', color: '#A1A1AA' },
   weekNumbersRow: { flexDirection: 'row', justifyContent: 'space-between' },
   weekNumCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  weekNumToday: { borderWidth: 1.5, borderColor: '#A3C2FF' },
-  weekNumDone: { backgroundColor: '#0057FF' },
-  weekNumText: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  weekNumTextToday: { color: '#0057FF', fontWeight: '900' },
+  weekNumToday: { borderWidth: 1.5, borderColor: '#EF4444', backgroundColor: '#260B0E' },
+  weekNumDone: { backgroundColor: '#E50914' },
+  weekNumText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+  weekNumTextToday: { color: '#EF4444', fontWeight: '900' },
   weekNumTextDone: { color: '#FFFFFF', fontWeight: '900' },
-  cardDivider: { height: 1, backgroundColor: '#EEF1F6', marginVertical: 16 },
-  streakLbl: { fontSize: 13, color: '#6B7280', fontWeight: '600', marginBottom: 6 },
+  cardDivider: { height: 1, backgroundColor: '#23232C', marginVertical: 16 },
+  streakLbl: { fontSize: 13, color: '#A1A1AA', fontWeight: '600', marginBottom: 6 },
   streakValRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  streakVal: { fontSize: 17, fontWeight: '900', color: '#111827' },
+  streakVal: { fontSize: 17, fontWeight: '900', color: '#FFFFFF' },
 
   weightTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  mutedSmall: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
-  weightBig: { fontSize: 26, fontWeight: '900', color: '#111827', marginTop: 4 },
+  mutedSmall: { fontSize: 12, color: '#A1A1AA', fontWeight: '600' },
+  weightBig: { fontSize: 26, fontWeight: '900', color: '#FFFFFF', marginTop: 4 },
   weightRightCols: { gap: 4, minWidth: 112 },
   weightStatPair: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14 },
-  weightStatVal: { fontSize: 14, fontWeight: '800', color: '#111827' },
+  weightStatVal: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
 
   bmiTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  bmiNum: { fontSize: 28, fontWeight: '900', color: '#111827' },
+  bmiNum: { fontSize: 28, fontWeight: '900', color: '#FFFFFF' },
   bmiStatusWrap: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   bmiStatusDot: { width: 12, height: 12, borderRadius: 6 },
-  bmiStatusText: { fontSize: 15, fontWeight: '600', color: '#1F2937' },
+  bmiStatusText: { fontSize: 15, fontWeight: '600', color: '#E4E4E7' },
   heightRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heightRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heightVal: { fontSize: 16, fontWeight: '800', color: '#111827' },
+  heightVal: { fontSize: 16, fontWeight: '800', color: '#FFFFFF' },
 
   bmiCoachBtns: { flexDirection: 'row', gap: 8, marginTop: 14 },
   bmiPlanBtn: {
     flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 38, borderRadius: 999, backgroundColor: '#0057FF',
+    height: 38, borderRadius: 999, backgroundColor: '#E50914',
   },
   bmiPlanBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   bmiVoiceBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 38, borderRadius: 999, backgroundColor: '#EAF0FF',
+    height: 38, borderRadius: 999, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A',
   },
-  bmiVoiceBtnOn: { backgroundColor: '#0057FF' },
-  bmiVoiceBtnText: { color: '#0057FF', fontSize: 12, fontWeight: '800' },
+  bmiVoiceBtnOn: { backgroundColor: '#E50914', borderColor: '#EF4444' },
+  bmiVoiceBtnText: { color: '#EF4444', fontSize: 12, fontWeight: '800' },
 
-  habitCountPill: { backgroundColor: '#EAF0FF', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  habitCountText: { fontSize: 11, fontWeight: '800', color: '#0057FF' },
-  habitPatternHeading: { fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 10 },
+  habitCountPill: { backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  habitCountText: { fontSize: 11, fontWeight: '800', color: '#EF4444' },
+  habitPatternHeading: { fontSize: 15, fontWeight: '800', color: '#FFFFFF', marginBottom: 10 },
   habitWindows: { gap: 8 },
   habitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   habitLblWrap: { width: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  habitLbl: { fontSize: 12, fontWeight: '700', color: '#111827' },
-  habitTrack: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#EFF2F7', overflow: 'hidden' },
-  habitFill: { height: 7, borderRadius: 4, backgroundColor: '#0057FF' },
-  habitMeta: { width: 92, textAlign: 'right', fontSize: 11, fontWeight: '700', color: '#6B7280' },
+  habitLbl: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  habitTrack: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#1E1E26', overflow: 'hidden' },
+  habitFill: { height: 7, borderRadius: 4, backgroundColor: '#EF4444' },
+  habitMeta: { width: 92, textAlign: 'right', fontSize: 11, fontWeight: '700', color: '#A1A1AA' },
   habitTeBox: {
-    marginTop: 12, padding: 11, borderRadius: 12, backgroundColor: '#F4F7FF',
-    borderWidth: 1, borderColor: '#D6E2FF', gap: 6,
+    marginTop: 12, padding: 11, borderRadius: 12, backgroundColor: '#180B0D',
+    borderWidth: 1, borderColor: '#52141A', gap: 6,
   },
   habitTeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  habitTeLabel: { fontSize: 11, fontWeight: '900', color: '#0057FF' },
+  habitTeLabel: { fontSize: 11, fontWeight: '900', color: '#EF4444' },
   habitSpeakBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4,
+    backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4,
   },
   habitSpeakText: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
-  habitTeBody: { fontSize: 12, lineHeight: 18, fontWeight: '600', color: '#111827' },
+  habitTeBody: { fontSize: 12, lineHeight: 18, fontWeight: '600', color: '#FFFFFF' },
 
   aiBarsRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 54, marginTop: 12, gap: 6 },
   aiBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  aiBar: { width: '65%', borderRadius: 4, backgroundColor: '#E5E7EB' },
-  aiBarLabel: { fontSize: 10, color: '#9CA3AF', marginTop: 4 },
-  muscleWrap: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#EEF1F6', gap: 6 },
+  aiBar: { width: '65%', borderRadius: 4, backgroundColor: '#23232C' },
+  aiBarLabel: { fontSize: 10, color: '#A1A1AA', marginTop: 4 },
+  muscleWrap: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#23232C', gap: 6 },
   muscleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  muscleLbl: { width: 64, fontSize: 11, fontWeight: '700', color: '#6B7280' },
-  muscleCount: { width: 22, textAlign: 'right', fontSize: 11, fontWeight: '800', color: '#111827' },
+  muscleLbl: { width: 64, fontSize: 11, fontWeight: '700', color: '#A1A1AA' },
+  muscleCount: { width: 22, textAlign: 'right', fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
 
   badgeList: { paddingHorizontal: 18, gap: 10 },
   badgeCard: {
-    width: 118, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, alignItems: 'center', gap: 5,
-    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1,
+    width: 118, backgroundColor: '#121216', borderRadius: 16, padding: 12, alignItems: 'center', gap: 5,
+    borderWidth: 1, borderColor: '#23232C',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1,
   },
-  badgeTitle: { fontSize: 11, fontWeight: '800', color: '#111827', textAlign: 'center' },
-  badgeSub: { fontSize: 10, color: '#6B7280' },
+  badgeTitle: { fontSize: 11, fontWeight: '800', color: '#FFFFFF', textAlign: 'center' },
+  badgeSub: { fontSize: 10, color: '#A1A1AA' },
 
   recordsBox: {
-    marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden',
-    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    marginHorizontal: 18, backgroundColor: '#121216', borderRadius: 18, overflow: 'hidden',
+    borderWidth: 1, borderColor: '#23232C',
+    shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   recordRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14,
-    borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
+    borderBottomWidth: 1, borderBottomColor: '#1C1C24',
   },
-  recordArt: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#F4F7FF', alignItems: 'center', justifyContent: 'center' },
-  recordTitle: { fontSize: 14, fontWeight: '800', color: '#111827' },
+  recordArt: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', alignItems: 'center', justifyContent: 'center' },
+  recordTitle: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
   emptyRecords: { padding: 24, alignItems: 'center' },
 
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: spacing.lg, paddingBottom: spacing.xl },
-  modalTitle: { ...typography.h3, color: colors.text, marginBottom: 16 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: colors.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTopWidth: 1, borderColor: colors.border, padding: spacing.lg, paddingBottom: spacing.xl },
+  modalTitle: { ...typography.h3, color: colors.primaryLight, marginBottom: 16 },
   modalLabel: { ...typography.tiny, color: colors.textSecondary, fontWeight: '800', marginBottom: 6, marginTop: 10 },
   modalInput: {
-    borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt, borderRadius: radius.md,
     paddingHorizontal: 14, height: 46, ...typography.body, color: colors.text,
   },
-  modalSave: { backgroundColor: '#0057FF', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 20 },
+  modalSave: { backgroundColor: '#E50914', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 20 },
   modalSaveText: { ...typography.bodyBold, color: colors.white },
   modalCancel: { alignItems: 'center', paddingVertical: 12 },
   modalCancelText: { ...typography.caption, color: colors.textMuted },
