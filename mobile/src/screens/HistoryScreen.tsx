@@ -736,6 +736,7 @@ const styles = StyleSheet.create({
   summaryCard: {
     marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18,
     paddingVertical: 18, paddingHorizontal: 10, flexDirection: 'row',
+    borderWidth: 1, borderColor: '#ECEFF5',
     shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   summaryCol: { flex: 1, alignItems: 'center', gap: 5 },
@@ -759,6 +760,7 @@ const styles = StyleSheet.create({
 
   whiteCard: {
     marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 18,
+    borderWidth: 1, borderColor: '#ECEFF5',
     shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
 

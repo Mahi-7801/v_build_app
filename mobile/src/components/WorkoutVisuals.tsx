@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, type ImageSourcePropType } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Stop, Rect, Path } from 'react-native-svg';
 import { Icon } from './Icon';
 
 export const WORKOUT_COVERS = {
@@ -18,7 +18,6 @@ export const WORKOUT_COVERS = {
   discover3: require('../../assets/onboarding/real/img_dis_plan_3.webp'),
   discover4: require('../../assets/onboarding/real/img_dis_plan_4.webp'),
   comment1: require('../../assets/onboarding/real/img_guide_user_comment1.webp'),
-  comment2: require('../../assets/onboarding/real/img_guide_user_comment2.webp'),
   comment3: require('../../assets/onboarding/real/img_guide_user_comment3.webp'),
   comment4: require('../../assets/onboarding/real/img_guide_user_comment4.webp'),
   commentWomen1: require('../../assets/onboarding/real/img_guide_user_comment1_women.webp'),
@@ -30,6 +29,9 @@ export const WORKOUT_COVERS = {
   planCardBlue: require('../../assets/onboarding/real/img_plancard_m_up.webp'),
   planCardFemale: require('../../assets/onboarding/real/img_plancard_f_up.webp'),
   planManCutout: require('../../assets/onboarding/real/img_our_plan_man.webp'),
+  goalMuscleCutout: require('../../assets/onboarding/real/img_guide_goalm_muscle.webp'),
+  heroBodyM: require('../../assets/onboarding/body_male.webp'),
+  heroBodyF: require('../../assets/onboarding/body_female.webp'),
 };
 
 const UNIQUE_ROTATION: ImageSourcePropType[] = [
@@ -52,15 +54,13 @@ const UNIQUE_ROTATION: ImageSourcePropType[] = [
   WORKOUT_COVERS.commentWomen4,
   WORKOUT_COVERS.fullbodyM,
   WORKOUT_COVERS.fullbodyF,
-  WORKOUT_COVERS.comment2,
   WORKOUT_COVERS.discover4,
   WORKOUT_COVERS.discover1,
   WORKOUT_COVERS.discover2,
 ];
 
-/** Exact unique photo assignment per workout/card title so rows never show duplicate thumbnails. */
+/** Exact unique photo assignment per workout/card title so sibling cards don't duplicate artwork. */
 const EXACT_TITLE_COVERS: Record<string, ImageSourcePropType> = {
-  // Body Focus (3 distinct images per category)
   'abs beginner': WORKOUT_COVERS.abs,
   'abs intermediate': WORKOUT_COVERS.absFemale,
   'abs advanced': WORKOUT_COVERS.fullbodyM,
@@ -81,20 +81,18 @@ const EXACT_TITLE_COVERS: Record<string, ImageSourcePropType> = {
   'butt advanced': WORKOUT_COVERS.leg,
   'shoulder & back beginner': WORKOUT_COVERS.comment4,
   'shoulder & back intermediate': WORKOUT_COVERS.shoulder,
-  'shoulder & back advanced': WORKOUT_COVERS.comment2,
+  'shoulder & back advanced': WORKOUT_COVERS.discover4,
 
-  // Stretch & Relief (all unique photos)
   'lower back pain relief': WORKOUT_COVERS.keepFit,
   'shoulder tension relief': WORKOUT_COVERS.shoulder,
   'morning warm-up': WORKOUT_COVERS.loseWeight,
   'morning warm up': WORKOUT_COVERS.loseWeight,
   'full body stretching': WORKOUT_COVERS.commentWomen2,
-  'sleepy time stretching': WORKOUT_COVERS.comment2,
+  'sleepy time stretching': WORKOUT_COVERS.commentWomen1,
   'neck & tension relief': WORKOUT_COVERS.comment4,
   'knee pain relief': WORKOUT_COVERS.commentWomen3,
   'upper body stretching': WORKOUT_COVERS.comment3,
 
-  // Popular Goals & Discover Cards (zero repeated images in a group)
   'beginner arm routine': WORKOUT_COVERS.comment3,
   'belly fat burner hiit beginner': WORKOUT_COVERS.absFemale,
   '10 min shredded arms': WORKOUT_COVERS.arm,
@@ -104,7 +102,6 @@ const EXACT_TITLE_COVERS: Record<string, ImageSourcePropType> = {
   'killer chest advanced': WORKOUT_COVERS.shoulder,
   'plank challenge': WORKOUT_COVERS.commentWomen4,
 
-  // Discover Picks / Beginners / Fast Workouts
   'get rid of man boobs hiit': WORKOUT_COVERS.chest,
   'lose fat (no jumping!)': WORKOUT_COVERS.comment1,
   'intense leg transformation': WORKOUT_COVERS.leg,
@@ -125,12 +122,50 @@ export function coverForTitle(title?: string, index = 0): ImageSourcePropType {
   const key = String(title || '').trim().toLowerCase();
   if (key && EXACT_TITLE_COVERS[key]) return EXACT_TITLE_COVERS[key];
 
-  // Deterministic hash across all 23 unique photos if exact title isn't listed
   let hash = Math.abs(index) * 7;
   for (let i = 0; i < key.length; i++) {
     hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   }
   return UNIQUE_ROTATION[(hash + Math.abs(index)) % UNIQUE_ROTATION.length];
+}
+
+let scrimIdSeq = 0;
+
+/** Crisp magazine-style gradient overlay so top photo stays bright while bottom text is sharply legible. */
+export function PhotoScrim({
+  direction = 'bottom',
+  color = '#0B1324',
+  maxOpacity = 0.78,
+}: {
+  direction?: 'bottom' | 'left';
+  color?: string;
+  maxOpacity?: number;
+}) {
+  const id = React.useRef(`scrim_${++scrimIdSeq}`).current;
+  return (
+    <Svg
+      width="100%"
+      height="100%"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      style={styles.scrimFill}
+      pointerEvents="none"
+    >
+      <Defs>
+        <LinearGradient
+          id={id}
+          x1="0"
+          y1="0"
+          x2={direction === 'left' ? '1' : '0'}
+          y2={direction === 'left' ? '0' : '1'}
+        >
+          <Stop offset={direction === 'left' ? '0' : '0.32'} stopColor={color} stopOpacity={direction === 'left' ? maxOpacity : 0} />
+          <Stop offset={direction === 'left' ? '0.68' : '1'} stopColor={color} stopOpacity={direction === 'left' ? 0 : maxOpacity} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100" height="100" fill={`url(#${id})`} />
+    </Svg>
+  );
 }
 
 /** Three small blue/gray lightning bolts indicating workout intensity. */
@@ -150,7 +185,7 @@ export function IntensityBolts({ level = 1, size = 12 }: { level?: number; size?
   );
 }
 
-/** Clean white anatomical silhouette graphics inside the dark navy Body Focus 2x2 tiles on Discover. */
+/** Crisp white anatomical silhouette graphics inside the dark navy Body Focus 2x2 tiles on Discover. */
 export function BodyFocusGraphic({ area }: { area: 'chest' | 'arm' | 'leg' | 'abs' }) {
   if (area === 'chest') {
     return (
@@ -159,14 +194,8 @@ export function BodyFocusGraphic({ area }: { area: 'chest' | 'arm' | 'leg' | 'ab
           d="M14 14 C18 8, 28 8, 34 10 C40 8, 50 8, 54 14 L60 28 C58 34, 52 38, 48 40 L48 54 L20 54 L20 40 C16 38, 10 34, 8 28 Z"
           fill="#FFFFFF"
         />
-        <Path
-          d="M17 20 C22 18, 29 19, 32 23 L32 34 C26 35, 19 33, 16 28 Z"
-          fill="#D4DCE8"
-        />
-        <Path
-          d="M51 20 C46 18, 39 19, 36 23 L36 34 C42 35, 49 33, 52 28 Z"
-          fill="#D4DCE8"
-        />
+        <Path d="M17 20 C22 18, 29 19, 32 23 L32 34 C26 35, 19 33, 16 28 Z" fill="#D4DCE8" />
+        <Path d="M51 20 C46 18, 39 19, 36 23 L36 34 C42 35, 49 33, 52 28 Z" fill="#D4DCE8" />
       </Svg>
     );
   }
@@ -206,4 +235,5 @@ export function BodyFocusGraphic({ area }: { area: 'chest' | 'arm' | 'leg' | 'ab
 
 const styles = StyleSheet.create({
   boltsRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 4 },
+  scrimFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
 });

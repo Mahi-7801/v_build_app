@@ -200,7 +200,7 @@ export default function SettingsScreen() {
               hideChevron
             />
             <TouchableOpacity
-              style={[styles.row, styles.rowLast, !isPro && styles.proRowHighlight]}
+              style={[styles.row, styles.rowLast]}
               activeOpacity={0.8}
               onPress={openPro}
             >
@@ -361,12 +361,13 @@ const styles = StyleSheet.create({
   groupCard: {
     marginHorizontal: 18, marginBottom: 14,
     backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden',
+    borderWidth: 1, borderColor: '#ECEFF5',
     shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 15,
-    paddingHorizontal: 16, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
+    paddingHorizontal: 16, paddingVertical: 15,
+    borderBottomWidth: 1, borderBottomColor: '#F3F5F8',
   },
   rowLast: { borderBottomWidth: 0 },
   iconSquare: {
@@ -387,7 +388,6 @@ const styles = StyleSheet.create({
   },
   lockBadgeText: { fontSize: 10, fontWeight: '900', color: '#8A5200', letterSpacing: 0.4 },
 
-  proRowHighlight: { backgroundColor: '#FFFDF7' },
   proActionPill: {
     backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
   },

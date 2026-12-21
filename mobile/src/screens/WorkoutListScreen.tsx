@@ -12,7 +12,7 @@ import type { MainTabParamList, RootStackParamList } from '../navigation/RootNav
 import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from '../components/Icon';
-import { BodyFocusGraphic, WORKOUT_COVERS, coverForTitle } from '../components/WorkoutVisuals';
+import { BodyFocusGraphic, PhotoScrim, WORKOUT_COVERS, coverForTitle } from '../components/WorkoutVisuals';
 import { openWorkoutOrCatalog } from '../components/FitnessExtras';
 import { ScreenEnter } from '../components/ScreenEnter';
 import { exploreApi, plansApi } from '../api/client';
@@ -94,7 +94,7 @@ const STRETCH_ITEMS = [
   { title: 'Morning Warm-Up', category: 'stretch', image: WORKOUT_COVERS.loseWeight },
   { title: 'Sleepy Time Stretching', category: 'stretch', image: WORKOUT_COVERS.commentWomen2 },
   { title: 'Neck & Tension Relief', category: 'stretch', image: WORKOUT_COVERS.comment4 },
-  { title: 'Knee Pain Relief', category: 'stretch', image: WORKOUT_COVERS.comment2 },
+  { title: 'Knee Pain Relief', category: 'stretch', image: WORKOUT_COVERS.discover3 },
 ];
 
 const BODY_FOCUS_GRID: Array<{ label: string; area: 'chest' | 'arm' | 'leg' | 'abs'; category: string }> = [
@@ -419,7 +419,7 @@ export default function WorkoutListScreen() {
                 }}
               >
                 <Image source={WORKOUT_COVERS.chest} resizeMode="cover" style={styles.fullImg} />
-                <View style={styles.heroDarkGrad} />
+                <PhotoScrim direction="bottom" maxOpacity={0.82} />
                 <View style={styles.heroOverlayBody}>
                   <Text style={styles.heroBannerTitle} numberOfLines={2}>{featuredTop.title}</Text>
                   <Text style={styles.heroBannerDesc} numberOfLines={2}>{featuredTop.desc}</Text>
@@ -457,7 +457,7 @@ export default function WorkoutListScreen() {
                 onPress={() => { setCategory('full_body'); setLevel('all'); }}
               >
                 <Image source={WORKOUT_COVERS.discover2} resizeMode="cover" style={styles.fullImg} />
-                <View style={styles.lifestyleOverlay} />
+                <PhotoScrim direction="left" color="#5D6E82" maxOpacity={0.9} />
                 <View style={styles.lifestyleCopy}>
                   <Text style={styles.lifestyleTitle}>Stay active,{'\n'}stay in shape</Text>
                   <Text style={styles.lifestyleSub}>5 workouts</Text>
@@ -475,7 +475,7 @@ export default function WorkoutListScreen() {
                     onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
                   >
                     <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
-                    <View style={styles.squareShade} />
+                    <PhotoScrim direction="bottom" maxOpacity={0.8} />
                     <Text style={styles.squareCardTitle} numberOfLines={2}>{card.title}</Text>
                   </TouchableOpacity>
                 ))}
@@ -518,7 +518,7 @@ export default function WorkoutListScreen() {
                       onPress={() => lockedCard ? nav.navigate('Pro') : openWorkoutOrCatalog(nav, card.title, card.category)}
                     >
                       <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
-                      <View style={styles.squareShade} />
+                      <PhotoScrim direction="bottom" maxOpacity={0.8} />
                       {lockedCard && (
                         <View style={styles.squareLockPill}>
                           <Icon name="lock" size={11} color="#4B2E00" />
@@ -539,7 +539,7 @@ export default function WorkoutListScreen() {
                 onPress={() => isPro ? (setCategory('arms'), setLevel('all')) : nav.navigate('Pro')}
               >
                 <Image source={WORKOUT_COVERS.arm} resizeMode="cover" style={styles.fullImg} />
-                <View style={styles.equipShade} />
+                <PhotoScrim direction="bottom" maxOpacity={0.82} />
                 {!isPro && (
                   <View style={styles.squareLockPill}>
                     <Icon name="lock" size={11} color="#4B2E00" />
@@ -605,7 +605,7 @@ export default function WorkoutListScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFFFFF' },
+  root: { flex: 1, backgroundColor: '#F8F9FB' },
   scroll: { paddingBottom: 30 },
 
   topBar: {
@@ -619,7 +619,8 @@ const styles = StyleSheet.create({
   filterTray: { paddingBottom: 8 },
   searchPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 18,
-    backgroundColor: '#F1F3F6', borderRadius: 999, paddingHorizontal: 16, height: 44,
+    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16, height: 44,
+    borderWidth: 1, borderColor: '#ECEFF4',
   },
   searchInput: { flex: 1, fontSize: 13, color: '#111827' },
   healthRow: {
@@ -636,18 +637,18 @@ const styles = StyleSheet.create({
   clearBtnText: { fontSize: 12, fontWeight: '700', color: '#0057FF' },
   chipsScroll: { paddingHorizontal: 18, gap: 8, paddingTop: 10 },
   chip: {
-    paddingHorizontal: 15, height: 34, borderRadius: 999, backgroundColor: '#F1F3F6',
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent',
+    paddingHorizontal: 15, height: 34, borderRadius: 999, backgroundColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E5E9F2',
   },
-  chipOn: { backgroundColor: '#FFFFFF', borderColor: '#0057FF' },
-  chipText: { fontSize: 12, fontWeight: '700', color: '#374151' },
+  chipOn: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#0057FF' },
+  chipText: { fontSize: 12, fontWeight: '700', color: '#4B5563' },
   chipTextOn: { color: '#0057FF', fontWeight: '800' },
 
   resultsWrap: { paddingHorizontal: 18, paddingTop: 12, gap: 12 },
   resultsHeading: { fontSize: 13, fontWeight: '800', color: '#4B5563' },
   filteredRowCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: '#F9FAFC', borderRadius: 14, padding: 10, borderWidth: 1, borderColor: '#ECEFF4',
+    backgroundColor: '#FFFFFF', borderRadius: 16, padding: 10, borderWidth: 1, borderColor: '#ECEFF5',
   },
   circleArrow: {
     width: 26, height: 26, borderRadius: 13, backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center',
@@ -664,42 +665,42 @@ const styles = StyleSheet.create({
     marginHorizontal: 18, height: 188, borderRadius: 18, overflow: 'hidden',
     backgroundColor: '#1F2937', justifyContent: 'flex-end',
   },
-  heroDarkGrad: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(8,14,26,0.42)' },
-  heroOverlayBody: { padding: 18 },
+  heroOverlayBody: { padding: 18, zIndex: 2 },
   heroBannerTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27, maxWidth: '82%' },
   heroBannerDesc: { fontSize: 12, color: 'rgba(255,255,255,0.9)', marginTop: 8, lineHeight: 17 },
 
   sectionTitle: {
-    fontSize: 19, fontWeight: '900', color: '#111827', letterSpacing: -0.3,
+    fontSize: 19, fontWeight: '800', color: '#111827', letterSpacing: -0.3,
     paddingHorizontal: 18, marginTop: 24, marginBottom: 12,
   },
 
-  peekColsWrap: { paddingLeft: 18, paddingRight: 10, gap: 16 },
+  peekColsWrap: { paddingLeft: 18, paddingRight: 10, gap: 18 },
   peekCol: { width: PEEK_COL_W, gap: 14 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  listThumb: { width: 72, height: 72, borderRadius: 12, backgroundColor: '#E5E7EB' },
-  listTitle: { fontSize: 15, fontWeight: '800', color: '#111827', lineHeight: 20 },
-  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '600', marginTop: 4 },
+  listThumb: {
+    width: 74, height: 74, borderRadius: 14, backgroundColor: '#E5E7EB',
+    borderWidth: 1, borderColor: '#ECEFF5',
+  },
+  listTitle: { fontSize: 15, fontWeight: '700', color: '#111827', lineHeight: 20 },
+  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '500', marginTop: 4 },
 
   lifestyleBanner: {
-    marginHorizontal: 18, marginTop: 22, height: 146, borderRadius: 18,
+    marginHorizontal: 18, marginTop: 22, height: 148, borderRadius: 18,
     overflow: 'hidden', backgroundColor: '#5C6776', justifyContent: 'center',
   },
-  lifestyleOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(72,82,98,0.42)' },
-  lifestyleCopy: { paddingHorizontal: 20 },
+  lifestyleCopy: { paddingHorizontal: 20, zIndex: 2 },
   lifestyleTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27 },
-  lifestyleSub: { fontSize: 13, color: 'rgba(255,255,255,0.9)', fontWeight: '600', marginTop: 8 },
+  lifestyleSub: { fontSize: 13, color: 'rgba(255,255,255,0.92)', fontWeight: '600', marginTop: 8 },
 
   squareCarousel: { paddingLeft: 18, paddingRight: 10, gap: 12 },
   squareCard: {
     width: 158, height: 158, borderRadius: 16, overflow: 'hidden',
     backgroundColor: '#1F2937', justifyContent: 'flex-end',
   },
-  squareShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,16,28,0.34)' },
-  squareCardTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', padding: 12, lineHeight: 19 },
+  squareCardTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', padding: 12, lineHeight: 19, zIndex: 2 },
   squareLockPill: {
     position: 'absolute', top: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4,
+    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, zIndex: 3,
   },
   proLockPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -711,8 +712,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 18, height: 182, borderRadius: 18, overflow: 'hidden',
     backgroundColor: '#1E242E', justifyContent: 'flex-end',
   },
-  equipShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(14,18,26,0.46)' },
-  equipBottom: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, padding: 16 },
+  equipBottom: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, padding: 16, zIndex: 2 },
   equipDesc: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '700', lineHeight: 18 },
   equipBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,

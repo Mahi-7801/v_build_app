@@ -14,7 +14,7 @@ import type { MainTabParamList, RootStackParamList } from '../navigation/RootNav
 import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon, type IconName } from '../components/Icon';
-import { IntensityBolts, WORKOUT_COVERS, coverForTitle } from '../components/WorkoutVisuals';
+import { IntensityBolts, PhotoScrim, WORKOUT_COVERS, coverForTitle } from '../components/WorkoutVisuals';
 import { openWorkoutOrCatalog } from '../components/FitnessExtras';
 import { aiApi, historyApi, quotesApi, usersApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
@@ -779,56 +779,56 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            {/* Slim Smart Coach shortcut strip inside Weekly Goal footer (PRO-locked unless V_BUILD_PRO) */}
-            <View style={styles.coachStrip}>
+            {/* Weekly card kept pure cleanly — no cluttered rows inside */}
+          </View>
+
+          {/* Compact Smart Coach Bar directly beneath Weekly Goal */}
+          <View style={styles.coachQuickBar}>
+            <TouchableOpacity
+              style={styles.coachQuickPill}
+              onPress={() => isPro ? setCheckinModalOpen(true) : nav.navigate('Pro')}
+            >
+              <Icon name={isPro ? 'heartPulse' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
+              <Text style={styles.coachQuickText}>Check-In</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.coachQuickPill}
+              onPress={() => isPro ? setWeeklyModalOpen(true) : nav.navigate('Pro')}
+            >
+              <Icon name={isPro ? 'clock' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
+              <Text style={styles.coachQuickText}>Habit</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.coachQuickPill} onPress={() => setHealthModalOpen(true)}>
+              <Icon name="user" size={12} color="#0057FF" />
+              <Text style={styles.coachQuickText}>{activePains.length ? activePains[0] : 'Health'}</Text>
+            </TouchableOpacity>
+            {!!coachState?.friendlyMessageTe && (
               <TouchableOpacity
-                style={styles.coachStripItem}
-                onPress={() => isPro ? setCheckinModalOpen(true) : nav.navigate('Pro')}
+                style={[styles.coachQuickPill, styles.coachQuickVoice]}
+                onPress={() => {
+                  if (!isPro) {
+                    nav.navigate('Pro');
+                    return;
+                  }
+                  setCoachPopup({
+                    kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
+                    slot: coachState?.missedSlot || 'evening',
+                    title: coachState?.missedSlot ? 'Voice Reminder Alert' : `${displayName}'s Daily Coach`,
+                    bodyEn: coachState.friendlyMessageEn,
+                    bodyTe: coachState.friendlyMessageTe,
+                    actionPlan: heroPlan,
+                    actionLabel: isReliefHero ? 'Start Relief' : 'Start Session',
+                  });
+                  if (!speakingTelugu) {
+                    setSpeakingTelugu(true);
+                    speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                  }
+                }}
               >
-                <Icon name={isPro ? 'heartPulse' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
-                <Text style={styles.coachStripText}>Check-In</Text>
+                <Icon name={isPro ? 'volume' : 'lock'} size={12} color="#FFFFFF" />
+                <Text style={styles.coachQuickVoiceText}>తెలుగు</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.coachStripItem}
-                onPress={() => isPro ? setWeeklyModalOpen(true) : nav.navigate('Pro')}
-              >
-                <Icon name={isPro ? 'clock' : 'lock'} size={12} color={isPro ? '#0057FF' : '#8A5200'} />
-                <Text style={styles.coachStripText}>Habit Report</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.coachStripItem} onPress={() => setHealthModalOpen(true)}>
-                <Icon name="user" size={12} color="#0057FF" />
-                <Text style={styles.coachStripText}>
-                  {activePains.length ? `Safe (${activePains[0]})` : 'Health'}
-                </Text>
-              </TouchableOpacity>
-              {!!coachState?.friendlyMessageTe && (
-                <TouchableOpacity
-                  style={[styles.coachStripItem, styles.coachStripVoice]}
-                  onPress={() => {
-                    if (!isPro) {
-                      nav.navigate('Pro');
-                      return;
-                    }
-                    setCoachPopup({
-                      kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
-                      slot: coachState?.missedSlot || 'evening',
-                      title: coachState?.missedSlot ? 'Voice Reminder Alert' : `${displayName}'s Daily Coach`,
-                      bodyEn: coachState.friendlyMessageEn,
-                      bodyTe: coachState.friendlyMessageTe,
-                      actionPlan: heroPlan,
-                      actionLabel: isReliefHero ? 'Start Relief' : 'Start Session',
-                    });
-                    if (!speakingTelugu) {
-                      setSpeakingTelugu(true);
-                      speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
-                    }
-                  }}
-                >
-                  <Icon name={isPro ? 'volume' : 'lock'} size={12} color="#FFFFFF" />
-                  <Text style={styles.coachStripVoiceText}>తెలుగు</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            )}
           </View>
 
           {/* 4. Challenge Section + Personalized Blue Hero Card */}
@@ -859,9 +859,9 @@ export default function HomeScreen() {
                 </View>
                 <GradientBox colors={['#006BFF', '#0045E8']} radius={20} style={styles.challengeCard}>
                   <Image
-                    source={profile.gender === 'female' ? WORKOUT_COVERS.planCardFemale : WORKOUT_COVERS.planCardBlue}
-                    resizeMode="cover"
-                    style={styles.challengeFullBg}
+                    source={profile.gender === 'female' ? WORKOUT_COVERS.heroBodyF : WORKOUT_COVERS.goalMuscleCutout}
+                    resizeMode="contain"
+                    style={styles.challengeAthleteImg}
                   />
                   <TouchableOpacity
                     activeOpacity={0.95}
@@ -1058,17 +1058,20 @@ export default function HomeScreen() {
 
           {/* 8. Recommended Banner (Height Increase / Focus) */}
           <Text style={[styles.sectionHeading, styles.padH, { marginTop: 24, marginBottom: 12 }]}>Recommended</Text>
-          <TouchableOpacity activeOpacity={0.92} onPress={() => openDiscoverWith({ category: '' })}>
-            <GradientBox colors={['#DCEAFB', '#BED8FA']} radius={18} style={styles.recommendedBanner}>
-              <View style={styles.recCopy}>
-                <Text style={styles.recTitle}>HEIGHT{'\n'}INCREASE</Text>
-                <Text style={styles.recSub}>Unlock your maximum height potential</Text>
-                <View style={styles.recPill}>
-                  <Text style={styles.recPillText}>7 Workouts</Text>
-                </View>
+          <TouchableOpacity
+            activeOpacity={0.92}
+            style={styles.recommendedBanner}
+            onPress={() => openDiscoverWith({ category: '' })}
+          >
+            <Image source={WORKOUT_COVERS.discover1} resizeMode="cover" style={styles.recFullImg} />
+            <PhotoScrim direction="left" color="#6BA4F8" maxOpacity={0.95} />
+            <View style={styles.recCopy}>
+              <Text style={styles.recTitle}>HEIGHT{'\n'}INCREASE</Text>
+              <Text style={styles.recSub}>Unlock your maximum height potential</Text>
+              <View style={styles.recPill}>
+                <Text style={styles.recPillText}>7 Workouts</Text>
               </View>
-              <Image source={WORKOUT_COVERS.discover1} resizeMode="cover" style={styles.recImg} />
-            </GradientBox>
+            </View>
           </TouchableOpacity>
 
           {/* 9. Just For You (2-Row Peeking Columns) */}
@@ -1112,7 +1115,7 @@ export default function HomeScreen() {
                 onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
               >
                 <Image source={card.image} resizeMode="cover" style={styles.stretchImg} />
-                <View style={styles.stretchShade} />
+                <PhotoScrim direction="bottom" maxOpacity={0.8} />
                 <Text style={styles.stretchTitle} numberOfLines={1}>{card.title}</Text>
               </TouchableOpacity>
             ))}
@@ -1172,7 +1175,7 @@ export default function HomeScreen() {
           >
             <Image source={WORKOUT_COVERS.discover3} resizeMode="cover" style={styles.exploreBg1} />
             <Image source={WORKOUT_COVERS.comment1} resizeMode="cover" style={styles.exploreBg2} />
-            <View style={styles.exploreDarkOverlay} />
+            <PhotoScrim direction="left" color="#0E1A35" maxOpacity={0.86} />
             <View style={styles.exploreInner}>
               <Text style={styles.exploreTitle}>Explore more{'\n'}workouts</Text>
               <View style={styles.exploreGoBtn}>
@@ -1549,27 +1552,29 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FFFFFF' },
+  root: { flex: 1, backgroundColor: '#F8F9FB' },
   scroll: { paddingBottom: 40 },
   padH: { paddingHorizontal: 18 },
 
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 18, paddingTop: 10, paddingBottom: 12,
+    paddingHorizontal: 18, paddingTop: 12, paddingBottom: 12,
   },
   appTitle: { fontSize: 21, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
-  topActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   streakIconBtn: { padding: 4 },
   proPill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6,
+    borderWidth: 1, borderColor: '#F7D28B',
   },
-  proPillText: { fontSize: 12, fontWeight: '900', color: '#4B2E00', letterSpacing: 0.4 },
+  proPillText: { fontSize: 11, fontWeight: '900', color: '#4B2E00', letterSpacing: 0.4 },
 
   searchPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginHorizontal: 18, backgroundColor: '#F1F3F6',
+    marginHorizontal: 18, backgroundColor: '#FFFFFF',
     borderRadius: 999, paddingHorizontal: 16, height: 46,
+    borderWidth: 1, borderColor: '#ECEFF4',
   },
   searchInput: { flex: 1, fontSize: 14, color: '#111827', fontWeight: '500' },
   searchResultBox: {
@@ -1581,21 +1586,21 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
   },
   searchThumb: { width: 42, height: 42, borderRadius: 8 },
-  searchRowTitle: { fontSize: 13, fontWeight: '800', color: '#111827' },
+  searchRowTitle: { fontSize: 13, fontWeight: '700', color: '#111827' },
   searchRowMeta: { fontSize: 11, color: '#6B7280', marginTop: 2 },
   searchEmptyRow: { padding: 12, alignItems: 'center' },
 
   weeklyCard: {
     marginHorizontal: 18, marginTop: 14, backgroundColor: '#FFFFFF',
-    borderRadius: 18, padding: 16, borderWidth: 1, borderColor: '#EEF1F6',
-    shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    borderRadius: 18, padding: 16, borderWidth: 1, borderColor: '#ECEFF5',
+    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
   weeklyTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   weeklyTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
   weeklyCountBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   weeklyCountBlue: { fontSize: 16, fontWeight: '900', color: '#0057FF' },
   weeklyCountTotal: { fontSize: 14, fontWeight: '700', color: '#374151', marginRight: 2 },
-  weeklyDaysRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
+  weeklyDaysRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 },
   weekDayCircle: {
     width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
   },
@@ -1604,29 +1609,30 @@ const styles = StyleSheet.create({
   weekDayNum: { fontSize: 15, fontWeight: '700', color: '#6B7280' },
   weekDayNumToday: { color: '#0057FF', fontWeight: '900' },
   weekDayNumDone: { color: '#FFFFFF', fontWeight: '900' },
-  coachStrip: {
-    flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 7,
-    marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F2F4F8',
+
+  coachQuickBar: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, marginTop: 12,
   },
-  coachStripItem: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#F3F6FC', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5,
+  coachQuickPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7,
+    borderWidth: 1, borderColor: '#ECEFF5',
   },
-  coachStripText: { fontSize: 11, fontWeight: '700', color: '#1F2937' },
-  coachStripVoice: { backgroundColor: '#0057FF', marginLeft: 'auto' },
-  coachStripVoiceText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+  coachQuickText: { fontSize: 11, fontWeight: '700', color: '#1F2937' },
+  coachQuickVoice: { backgroundColor: '#0057FF', borderColor: '#0057FF', marginLeft: 'auto' },
+  coachQuickVoiceText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
 
   sectionHeaderRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, marginTop: 22, marginBottom: 10,
   },
-  sectionHeading: { fontSize: 19, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  sectionHeading: { fontSize: 19, fontWeight: '800', color: '#111827', letterSpacing: -0.3 },
   moreLinkBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   moreLinkText: { fontSize: 13, fontWeight: '700', color: '#0057FF' },
 
   loadingCard: {
-    marginHorizontal: 18, minHeight: 190, borderRadius: 20, backgroundColor: '#F6F8FC',
-    alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20,
+    marginHorizontal: 18, minHeight: 190, borderRadius: 20, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#ECEFF5', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20,
   },
   loadingText: { fontSize: 12, fontWeight: '700', color: '#4B5563' },
 
@@ -1638,8 +1644,8 @@ const styles = StyleSheet.create({
   },
   customBadgeText: { fontSize: 10, fontWeight: '900', color: '#4B2E08', letterSpacing: 0.5 },
   challengeCard: { minHeight: 230, overflow: 'hidden', position: 'relative' },
-  challengeFullBg: {
-    position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', height: '100%', opacity: 0.96,
+  challengeAthleteImg: {
+    position: 'absolute', right: -10, bottom: 48, width: 148, height: 182, opacity: 0.96,
   },
   proCardLockPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -1647,7 +1653,7 @@ const styles = StyleSheet.create({
   },
   proCardLockText: { fontSize: 10, fontWeight: '900', color: '#4B2E00' },
   challengeContent: { padding: 18, paddingTop: 22, justifyContent: 'space-between', minHeight: 230, zIndex: 2 },
-  challengeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '64%' },
+  challengeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '66%' },
   challengeTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25, flexShrink: 1 },
   titleArrowCircle: {
     width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF',
@@ -1662,7 +1668,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   metricValue: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
-  metricLabel: { fontSize: 10, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
+  metricLabel: { fontSize: 10, color: 'rgba(255,255,255,0.78)', marginTop: 1 },
   challengeCtaPill: {
     marginTop: 16, height: 46, borderRadius: 999, backgroundColor: '#FFFFFF',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
@@ -1677,31 +1683,34 @@ const styles = StyleSheet.create({
 
   chipTabsRow: { paddingHorizontal: 18, gap: 9, paddingBottom: 14 },
   focusTab: {
-    paddingHorizontal: 18, height: 36, borderRadius: 999, backgroundColor: '#F1F3F6',
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent',
+    paddingHorizontal: 18, height: 36, borderRadius: 999, backgroundColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E5E9F2',
   },
-  focusTabActive: { backgroundColor: '#FFFFFF', borderColor: '#0057FF' },
-  focusTabText: { fontSize: 13, fontWeight: '700', color: '#374151' },
+  focusTabActive: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#0057FF' },
+  focusTabText: { fontSize: 13, fontWeight: '700', color: '#4B5563' },
   focusTabTextActive: { color: '#0057FF', fontWeight: '800' },
 
-  peekColsWrap: { paddingLeft: 18, paddingRight: 10, gap: 16 },
+  peekColsWrap: { paddingLeft: 18, paddingRight: 10, gap: 18 },
   peekCol: { width: PEEK_COL_W, gap: 12 },
   workoutListRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  listThumb: { width: 74, height: 74, borderRadius: 12, backgroundColor: '#E5E7EB' },
-  listTitle: { fontSize: 15, fontWeight: '800', color: '#111827' },
-  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '600', marginTop: 4 },
+  listThumb: {
+    width: 74, height: 74, borderRadius: 14, backgroundColor: '#E5E7EB',
+    borderWidth: 1, borderColor: '#ECEFF5',
+  },
+  listTitle: { fontSize: 15, fontWeight: '700', color: '#111827' },
+  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '500', marginTop: 4 },
 
   quickGridOuter: { paddingHorizontal: 18, marginTop: 22 },
   quickGridRows: { gap: 10 },
   quickGridRow: { flexDirection: 'row', gap: 10 },
   quickFilterChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 7,
-    backgroundColor: '#F1F3F6', borderRadius: 10, paddingHorizontal: 14, height: 42,
+    flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFFFFF',
+    borderRadius: 12, paddingHorizontal: 14, height: 42, borderWidth: 1, borderColor: '#ECEFF5',
   },
   quickFilterText: { fontSize: 13, fontWeight: '700', color: '#1F2937' },
 
   customBanner: {
-    marginHorizontal: 18, minHeight: 126, padding: 20, flexDirection: 'row', alignItems: 'center',
+    marginHorizontal: 18, minHeight: 124, padding: 20, flexDirection: 'row', alignItems: 'center',
   },
   customBannerTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27 },
   goPillWhite: {
@@ -1720,39 +1729,41 @@ const styles = StyleSheet.create({
   },
 
   recommendedBanner: {
-    marginHorizontal: 18, height: 148, flexDirection: 'row', alignItems: 'center',
-    overflow: 'hidden', paddingLeft: 20,
+    marginHorizontal: 18, height: 150, borderRadius: 18, overflow: 'hidden',
+    backgroundColor: '#C5DDFC', justifyContent: 'center',
   },
-  recCopy: { flex: 1, justifyContent: 'center' },
-  recTitle: { fontSize: 20, fontWeight: '900', color: '#FFFFFF', lineHeight: 24, textShadowColor: 'rgba(0,0,0,0.12)', textShadowRadius: 3 },
-  recSub: { fontSize: 12, color: 'rgba(255,255,255,0.92)', fontWeight: '600', marginTop: 6, lineHeight: 16 },
+  recFullImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+  recCopy: { paddingHorizontal: 20, maxWidth: '64%', zIndex: 2 },
+  recTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25 },
+  recSub: { fontSize: 12, color: 'rgba(255,255,255,0.94)', fontWeight: '600', marginTop: 6, lineHeight: 16 },
   recPill: {
-    marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#758DA9',
+    marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#5B7BA6',
     borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
   },
   recPillText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
-  recImg: { width: 156, height: 148 },
 
   stretchScroll: { paddingHorizontal: 18, gap: 12 },
   stretchCard: {
-    width: 196, height: 114, borderRadius: 14, overflow: 'hidden',
+    width: 196, height: 116, borderRadius: 16, overflow: 'hidden',
     backgroundColor: '#E5E7EB', justifyContent: 'flex-end',
   },
   stretchImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
-  stretchShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(12,18,32,0.34)' },
-  stretchTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '900', padding: 12 },
+  stretchTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', padding: 12, zIndex: 2 },
 
   goalCardsWrap: { paddingLeft: 18, paddingRight: 10, gap: 14 },
   goalWhiteCard: {
-    width: SCREEN_WIDTH * 0.82, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 16,
-    borderWidth: 1, borderColor: '#EEF1F6',
-    shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    width: SCREEN_WIDTH * 0.82, backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16,
+    borderWidth: 1, borderColor: '#ECEFF5',
+    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
     gap: 14,
   },
   goalRowItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  goalRowThumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#E5E7EB' },
-  goalRowTitle: { fontSize: 15, fontWeight: '800', color: '#111827', lineHeight: 20 },
-  goalRowMeta: { fontSize: 12, color: '#6B7280', fontWeight: '600', marginTop: 4 },
+  goalRowThumb: {
+    width: 64, height: 64, borderRadius: 12, backgroundColor: '#E5E7EB',
+    borderWidth: 1, borderColor: '#ECEFF5',
+  },
+  goalRowTitle: { fontSize: 15, fontWeight: '700', color: '#111827', lineHeight: 20 },
+  goalRowMeta: { fontSize: 12, color: '#6B7280', fontWeight: '500', marginTop: 4 },
   goalCircleArrow: {
     width: 24, height: 24, borderRadius: 12, backgroundColor: '#111827',
     alignItems: 'center', justifyContent: 'center',
@@ -1765,8 +1776,7 @@ const styles = StyleSheet.create({
   },
   exploreBg1: { position: 'absolute', left: 30, top: -12, width: 120, height: 130, opacity: 0.42, transform: [{ rotate: '-8deg' }] },
   exploreBg2: { position: 'absolute', right: 80, top: -10, width: 130, height: 130, opacity: 0.42, transform: [{ rotate: '6deg' }] },
-  exploreDarkOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(13,24,48,0.62)' },
-  exploreInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
+  exploreInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, zIndex: 2 },
   exploreTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', lineHeight: 23 },
   exploreGoBtn: {
     backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 8,
@@ -1775,7 +1785,8 @@ const styles = StyleSheet.create({
 
   waterMiniRow: {
     marginHorizontal: 18, marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#F5F7FB', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10,
+    backgroundColor: '#FFFFFF', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11,
+    borderWidth: 1, borderColor: '#ECEFF5',
   },
   waterMiniText: { flex: 1, fontSize: 12, fontWeight: '700', color: '#374151' },
   waterMiniBtn: { backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
@@ -1787,7 +1798,8 @@ const styles = StyleSheet.create({
   hairline: { flex: 1, height: 1, backgroundColor: '#E5E7EB' },
   cantFindText: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
   tellUsBtn: {
-    marginHorizontal: 18, height: 48, borderRadius: 999, backgroundColor: '#F1F3F6',
+    marginHorizontal: 18, height: 48, borderRadius: 999, backgroundColor: '#FFFFFF',
+    borderWidth: 1, borderColor: '#ECEFF5',
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   tellUsBtnText: { fontSize: 14, fontWeight: '800', color: '#0057FF' },
