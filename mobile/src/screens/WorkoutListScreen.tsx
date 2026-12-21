@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import {
+  View, StyleSheet, ScrollView, TouchableOpacity, TextInput, Image, Dimensions,
+} from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -9,27 +11,24 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainTabParamList, RootStackParamList } from '../navigation/RootNavigator';
 import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
-import { Icon, IconName } from '../components/Icon';
-import { ExerciseArt } from '../components/ExerciseArt';
-import { PlanCard, WorkoutCard } from '../components/WorkoutCard';
-import { Section } from '../components/Section';
-import { AppHeader } from '../components/AppHeader';
-import { PhotoWorkoutCard } from '../components/PhotoWorkoutCard';
-import { COVERS } from '../onboarding/coverImages';
+import { Icon } from '../components/Icon';
+import { BodyFocusGraphic, WORKOUT_COVERS, coverForTitle } from '../components/WorkoutVisuals';
+import { openWorkoutOrCatalog } from '../components/FitnessExtras';
 import { ScreenEnter } from '../components/ScreenEnter';
-import { exploreApi, historyApi, plansApi } from '../api/client';
+import { exploreApi, plansApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
-import { formatMoney } from '../points';
 import { normalizeCategory, type LevelKey } from '../data/workoutFilters';
 import type { WorkoutPlan } from '../types';
-import { DiscoverExtras } from '../components/FitnessExtras';
 import { computeBmiProfile, normalizePainList } from '../utils/bmiPlan';
-import { filterWorkoutsForHealth, isExerciseSafeForHealth } from '../utils/healthFilter';
+import { isExerciseSafeForHealth } from '../utils/healthFilter';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Workouts'>,
   NativeStackNavigationProp<RootStackParamList>
 >;
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const PEEK_COL_W = Math.round(SCREEN_WIDTH * 0.78);
 
 const CATEGORIES = [
   { key: '', label: 'All' },
@@ -63,21 +62,52 @@ const SYMPTOM_SEARCH_TAGS: Array<{ trigger: RegExp; match: RegExp; safeJoint?: s
   { trigger: /\bcalm|sleep|relax|bedtime\b/i, match: /stretch|cool|evening|relief|light|yoga/i },
 ];
 
-const FREE_WORKOUT_LIMIT = 20;
-
-/** Quick actions shown by the real app's Training tab. */
-const QUICK_ACTIONS: Array<{ label: string; icon: IconName; category: string; level?: 'all' | '1' | '2' | '3' | 'pro' }> = [
-  { label: 'Fast workout', icon: 'lightning', category: 'hiit' },
-  { label: 'Stretch & Warm Up', icon: 'smile', category: 'stretch' },
-  { label: 'Challenge', icon: 'trophy', category: 'challenge' },
-  { label: 'Custom', icon: 'dumbbell', category: '' },
+const PICKS_DEFAULT = [
+  { title: 'Belly Fat Burner HIIT Beginner', meta: '20 min · Beginner', category: 'hiit' },
+  { title: 'Lose Fat (No Jumping!)', meta: '20 min · Intermediate', category: 'full_body' },
+  { title: 'Intense Leg Transformation', meta: '24 min · Advanced', category: 'legs' },
+  { title: 'Bigger Arm Challenge', meta: '21 min · Intermediate', category: 'arms' },
 ];
 
-const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const BEGINNERS_CARDS = [
+  { title: 'Only 4 Moves for Abs', category: 'abs', image: WORKOUT_COVERS.abs },
+  { title: 'Leg Workout (No Jumping!)', category: 'legs', image: WORKOUT_COVERS.leg },
+  { title: 'Arm Workout Without Push-Ups', category: 'arms', image: WORKOUT_COVERS.arm },
+];
+
+const FAST_DEFAULT = [
+  { title: '6 Min Tabata', meta: '6 min · Intermediate', category: 'hiit' },
+  { title: '3 Exercises Lose Belly Fat', meta: '9 min · Beginner', category: 'abs' },
+  { title: '7 Min Classic', meta: '7 min · Beginner', category: 'full_body' },
+  { title: 'Quick HIIT Burn', meta: '9 min · Intermediate', category: 'hiit' },
+];
+
+const CHALLENGE_CARDS = [
+  { title: 'Plank Challenge', category: 'challenge', image: WORKOUT_COVERS.abs },
+  { title: 'Killer Chest Workout', category: 'chest', image: WORKOUT_COVERS.chest },
+  { title: 'Killer Chest Advanced', category: 'chest', image: WORKOUT_COVERS.muscle },
+];
+
+const STRETCH_ITEMS = [
+  { title: 'Full Body Stretching', category: 'stretch', image: WORKOUT_COVERS.loseWeight },
+  { title: 'Shoulder Tension Relief', category: 'stretch', image: WORKOUT_COVERS.shoulder },
+  { title: 'Morning Warm-Up', category: 'stretch', image: WORKOUT_COVERS.discover4 },
+  { title: 'Sleepy Time Stretching', category: 'stretch', image: WORKOUT_COVERS.keepFit },
+  { title: 'Neck & Tension Relief', category: 'stretch', image: WORKOUT_COVERS.discover3 },
+  { title: 'Knee Pain Relief', category: 'stretch', image: WORKOUT_COVERS.leg },
+];
+
+const BODY_FOCUS_GRID: Array<{ label: string; area: 'chest' | 'arm' | 'leg' | 'abs'; category: string }> = [
+  { label: 'Chest', area: 'chest', category: 'chest' },
+  { label: 'Arm & Shoulder', area: 'arm', category: 'arms' },
+  { label: 'Butt & Leg', area: 'leg', category: 'legs' },
+  { label: 'Six pack', area: 'abs', category: 'abs' },
+];
+
 const WORKOUT_CACHE_TTL = 5 * 60 * 1000;
 let wlCache: {
   at: number; lang: string; catalogVer: number; userId: string | number | null;
-  allPlans: WorkoutPlan[]; myPlans: any[]; explore: any; calendarDays: any[];
+  allPlans: WorkoutPlan[]; explore: any;
 } | null = null;
 
 export default function WorkoutListScreen() {
@@ -85,7 +115,6 @@ export default function WorkoutListScreen() {
   const lang = useAppStore((s) => s.lang);
   const catalogVersion = useAppStore((s) => s.catalogVersion);
   const user = useAppStore((s) => s.user);
-  const paymentCurrency = useAppStore((s) => s.paymentCurrency);
   const profile = useAppStore((s) => s.profile);
   const isPro = useAppStore((s) => !!s.user?.is_pro);
   const settings = useAppStore((s) => s.settings);
@@ -95,46 +124,36 @@ export default function WorkoutListScreen() {
   const level = workoutFilter.level;
   const setCategory = (v: string) => setWorkoutFilter({ category: v });
   const setLevel = (v: LevelKey) => setWorkoutFilter({ level: v });
+
+  const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [healthSafeOnly, setHealthSafeOnly] = useState(false);
   const cacheHit = wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion && wlCache.userId === (user?.id ?? null);
   const [allPlans, setAllPlans] = useState<WorkoutPlan[]>(() => (cacheHit ? wlCache!.allPlans : []));
-  const [myPlans, setMyPlans] = useState<any[]>(() => (cacheHit ? wlCache!.myPlans : []));
   const [explore, setExplore] = useState<any>(() => (cacheHit ? wlCache!.explore : null));
-  const [calendarDays, setCalendarDays] = useState<any[]>(() => (cacheHit ? wlCache!.calendarDays : []));
   const [showAllPlans, setShowAllPlans] = useState(false);
   const scrollRef = useRef<any>(null);
-  const listRef = useRef<any>(null);
-  const stretchRef = useRef<any>(null);
 
   const load = useCallback(async (force = false) => {
     const uid = user?.id ?? null;
     if (!force && wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion
       && wlCache.userId === uid && Date.now() - wlCache.at < WORKOUT_CACHE_TTL) {
       setAllPlans(wlCache.allPlans);
-      setMyPlans(wlCache.myPlans);
       setExplore(wlCache.explore);
-      setCalendarDays(wlCache.calendarDays);
       return;
     }
     try {
-      const [{ data }, saved, exp, cal] = await Promise.all([
+      const [{ data }, exp] = await Promise.all([
         plansApi.list({ limit: 200 }),
-        uid ? plansApi.myPlans().catch(() => ({ data: { plans: [] } })) : Promise.resolve({ data: { plans: [] } }),
         exploreApi.all(lang).catch(() => ({ data: null })),
-        uid ? historyApi.calendar().catch(() => ({ data: { days: [] } })) : Promise.resolve({ data: { days: [] } }),
       ]);
       const nextPlans = data.items || [];
-      const nextMy = saved.data?.plans || [];
       const nextExp = exp.data || null;
-      const nextCal = cal.data?.days || [];
       setAllPlans(nextPlans);
-      setMyPlans(nextMy);
       if (nextExp) setExplore(nextExp);
-      setCalendarDays(nextCal);
       wlCache = {
         at: Date.now(), lang, catalogVer: catalogVersion, userId: uid,
-        allPlans: nextPlans, myPlans: nextMy, explore: nextExp || wlCache?.explore || null, calendarDays: nextCal,
+        allPlans: nextPlans, explore: nextExp || wlCache?.explore || null,
       };
     } catch { /* ignore */ }
   }, [lang, catalogVersion, user?.id]);
@@ -148,7 +167,7 @@ export default function WorkoutListScreen() {
     [profile.weightKg, settings.weight_kg, profile.heightCm, settings.height_cm],
   );
 
-  const matches = (p: WorkoutPlan, lvl: typeof level) => {
+  const matches = useCallback((p: WorkoutPlan, lvl: typeof level) => {
     const q = search.trim().toLowerCase();
     const hay = [p.name, p.code, p.category, p.description, LEVEL_NAMES[Number(p.level)]]
       .filter(Boolean).join(' ').toLowerCase();
@@ -166,368 +185,379 @@ export default function WorkoutListScreen() {
       && tagHit
       && healthOk
       && (lvl === 'all' || (lvl === 'pro' ? !!p.is_pro : Number(p.level) === Number(lvl)));
-  };
-  const freePlans = allPlans.filter((p) => !p.is_pro);
-  const allVisible = isPro ? allPlans : freePlans;
-  // Filter across all unlocked plans first so Stretch / Challenge / search always return real matches.
-  const isFiltered = !!category || !!search.trim() || level !== 'all' || healthSafeOnly;
-  const plans = isPro
-    ? allPlans.filter((p) => matches(p, level))
-    : (isFiltered ? freePlans.filter((p) => matches(p, level)) : freePlans.slice(0, FREE_WORKOUT_LIMIT).filter((p) => matches(p, level)));
-  const count = (lvl: typeof level) => allVisible.filter((p) => matches(p, lvl)).length;
+  }, [search, healthSafeOnly, activePains, bmiProfile.category, category]);
 
-  // --- Training-tab data: today's plan, week strip and recommendations ----
-  const activePlan = myPlans[0] || null;
-  const nowDate = new Date();
-  const todayIndex = nowDate.getDay();
-  const startDay = Math.max(0, DAY_NAMES.indexOf(String(profile.firstDayOfWeek || 'SUNDAY').slice(0, 3).toUpperCase()));
-  const todayOffset = (todayIndex - startDay + 7) % 7;
-  const weekStart = new Date(nowDate);
-  weekStart.setDate(nowDate.getDate() - todayOffset);
-  const trainingDays = profile.weeklyDays || 3;
-  const doneDates = new Set(calendarDays.filter((d: any) => Number(d.sessions) > 0).map((d: any) => d.activity_date));
-  const week = Array.from({ length: 7 }, (_, i) => {
-    const day = new Date(weekStart);
-    day.setDate(weekStart.getDate() + i);
-    const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const visiblePlans = isPro ? allPlans : allPlans.filter((p) => !p.is_pro);
+  const filteredPlans = useMemo(() => visiblePlans.filter((p) => matches(p, level)), [visiblePlans, matches, level]);
+  const isFiltering = !!category || level !== 'all' || !!search.trim() || healthSafeOnly;
+
+  const workouts: any[] = useMemo(
+    () => (explore?.workouts || []).filter((w: any) => !!w.name && (isPro || w.lock !== '1_1')),
+    [explore?.workouts, isPro],
+  );
+
+  const featuredTop = useMemo(() => {
+    const match = workouts.find((w) => /chest|boob|hiit|burn/i.test(String(w.name)));
     return {
-      key: i,
-      name: DAY_NAMES[day.getDay()],
-      date: day.getDate(),
-      isToday: i === todayOffset,
-      isPast: i < todayOffset,
-      isTraining: i < trainingDays,
-      done: doneDates.has(iso),
+      title: match?.name || 'Get Rid of Man Boobs HIIT',
+      desc: match?.description || 'Target your chest and upper body with high intensity fat-burning workouts at home.',
+      workoutId: match?.id,
+      planCode: match?.planCode,
     };
-  });
-  const doneThisWeek = week.filter((d) => d.isTraining && (d.isPast || d.isToday) && d.done).length;
-  const planDay = Number(activePlan?.current_day || 0) + 1;
-  const planTotal = Number(activePlan?.total_workouts || trainingDays);
+  }, [workouts]);
 
-  const workouts: any[] = (explore?.workouts || []).filter((w: any) =>
-    !!w.name && (isPro || w.lock !== '1_1'));
-  // Onboarding answers decide the recommendations shown to a new user.
-  const userLevel = Number(settings?.difficulty || 1);
-  const forLevel = workouts.filter((w: any) => !w.level || Number(w.level) === userLevel);
-  const baseJustForYou = forLevel.length ? forLevel : workouts;
-  const justForYou = (healthSafeOnly
-    ? filterWorkoutsForHealth(baseJustForYou, { concerns: profile.concerns, bmiCategory: bmiProfile.category, maxCount: 8 })
-    : baseJustForYou.slice(0, 8));
-  const stretch = workouts.filter((w: any) => /stretch|warm|relief/i.test(String(w.name || ''))).slice(0, 10);
-  const baseStretch = stretch.length ? stretch : workouts;
-  const stretchFallback = (healthSafeOnly
-    ? filterWorkoutsForHealth(baseStretch, { concerns: profile.concerns, bmiCategory: bmiProfile.category, maxCount: 8 })
-    : baseStretch.slice(0, 8));
-  const focusAreas = profile.focusAreas?.length
-    ? profile.focusAreas
-    : ['Abs', 'Chest', 'Arms', 'Legs', 'Shoulders', 'Full Body'];
+  const pickColumns = useMemo(() => {
+    const list = workouts.length >= 4
+      ? workouts.slice(0, 4).map((w) => ({
+          title: w.name,
+          meta: `${w.minutes || Math.round((w.durationSec || 900) / 60)} min · ${w.levelLabel || 'Beginner'}`,
+          onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+        }))
+      : PICKS_DEFAULT.map((it) => ({
+          title: it.title,
+          meta: it.meta,
+          onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
+        }));
+    const cols: Array<typeof list> = [];
+    for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
+    return cols;
+  }, [workouts, nav]);
 
-  const scrollToRef = (target: any) => {
-    setTimeout(() => {
-      target?.measureLayout(
-        scrollRef.current,
-        (_x: number, y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true }),
-        () => {}
-      );
-    }, 80);
-  };
-  const scrollToList = () => scrollToRef(listRef.current);
+  const fastColumns = useMemo(() => {
+    const fast = workouts.filter((w) => Number(w.minutes || 99) <= 12 || /tabata|min|fast|quick/i.test(String(w.name)));
+    const list = fast.length >= 4
+      ? fast.slice(0, 4).map((w) => ({
+          title: w.name,
+          meta: `${w.minutes || 7} min · ${w.levelLabel || 'Intermediate'}`,
+          onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+        }))
+      : FAST_DEFAULT.map((it) => ({
+          title: it.title,
+          meta: it.meta,
+          onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
+        }));
+    const cols: Array<typeof list> = [];
+    for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
+    return cols;
+  }, [workouts, nav]);
 
-  const openQuick = (item: typeof QUICK_ACTIONS[number]) => {
-    if (item.label === 'Custom') {
-      nav.navigate('CustomWorkoutBuilder');
-      return;
+  const stretchColumns = useMemo(() => {
+    const cols: Array<typeof STRETCH_ITEMS> = [];
+    for (let i = 0; i < STRETCH_ITEMS.length; i += 2) {
+      cols.push(STRETCH_ITEMS.slice(i, i + 2));
     }
-    if (item.label === 'Stretch & Warm Up') {
-      setCategory('stretch');
-      setLevel('all');
-      setSearch('');
-      scrollToRef(stretchRef.current);
-      return;
-    }
-    setCategory(item.category);
-    setLevel(item.level || 'all');
+    return cols;
+  }, []);
+
+  const clearFilters = () => {
+    setCategory('');
+    setLevel('all');
     setSearch('');
-    scrollToList();
+    setHealthSafeOnly(false);
+    setSearchOpen(false);
   };
 
-  const getMyPlan = () => {
-    if (activePlan) {
-      nav.navigate('WorkoutDetail', { planId: activePlan.plan_id || activePlan.id });
-      return;
-    }
-    const beginner = allVisible.find((p) => Number(p.level) === 1) || allVisible[0];
-    if (beginner) {
-      nav.navigate('WorkoutDetail', { planId: beginner.id, planCode: beginner.code });
-    } else {
-      setCategory('');
-      setLevel('1');
-      setSearch('');
-      scrollToList();
-    }
+  const applyBodyTile = (cat: string) => {
+    setCategory(cat);
+    setLevel('all');
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
   };
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
-      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+      <ScrollView
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+      >
         <ScreenEnter>
-
-        {!!myPlans.length && (
-          <View style={styles.myPlans}>
-            <Text style={styles.sectionTitle}>Your plans ({myPlans.length})</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.myPlanList}>
-              {myPlans.map((p: any) => (
-                <TouchableOpacity key={p.id} style={styles.myPlan}
-                  onPress={() => nav.navigate('WorkoutDetail', { planId: p.plan_id || p.id })}>
-                  <Icon name="dumbbell" size={16} color={colors.primary} />
-                  <Text style={styles.myPlanName} numberOfLines={1}>{p.name}</Text>
-                  <Text style={styles.myPlanSub}>Day {p.current_day || 0} · {p.total_workouts || 0} done</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
-        {/* Today card — equivalent to the real app's "Continue my plan" card */}
-        <View style={styles.todayCard}>
-          <View style={styles.todayHead}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.todayKicker}>TODAY · {DAY_NAMES[todayIndex]}</Text>
-              <Text style={styles.todayTitle} numberOfLines={2}>
-                {activePlan?.name || 'Your daily workout plan'}
-              </Text>
-              <Text style={styles.todaySub}>
-                {activePlan
-                  ? `Day ${planDay} of ${planTotal} · ${activePlan.completed_days || 0} completed`
-                  : `${trainingDays} days a week · ${String(profile.pushupLevel || 'Beginner').replace(/^./, (c) => c.toUpperCase())}`}
-              </Text>
-            </View>
-            <View style={styles.todayArt}>
-              <ExerciseArt actionId={plans[0]?.first_action_id} size={78} glyph="◆" />
-            </View>
-          </View>
-          <View style={styles.todayTrack}>
-            <View style={[styles.todayTrackFill, { width: `${Math.min(100, (doneThisWeek / Math.max(1, trainingDays)) * 100)}%` }]} />
-          </View>
-          <TouchableOpacity
-            style={styles.todayCta}
-            onPress={getMyPlan}
-          >
-            <Text style={styles.todayCtaText}>{activePlan ? 'Continue my plan' : 'Get my plan'}</Text>
-            <Icon name="play" size={13} color={colors.white} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Compact weekly plan strip — same 7-day structure as the real app */}
-        <View style={styles.weekCard}>
-          <View style={styles.weekHead}>
-            <Text style={styles.weekTitle}>THIS WEEK</Text>
-            <Text style={styles.weekDone}>{doneThisWeek}/{trainingDays} done</Text>
-          </View>
-          <View style={styles.weekDays}>
-            {week.map((d) => (
-              <View key={d.key} style={styles.weekDayWrap}>
-                <View style={[
-                  styles.weekTile,
-                  d.isToday ? styles.weekTileToday : d.done ? styles.weekTileDone : d.isTraining ? styles.weekTileTraining : styles.weekTileRest,
-                ]}>
-                  <Text style={[styles.weekDay, d.isToday && styles.weekDayOn]}>{d.name.charAt(0)}</Text>
-                  <Text style={[styles.weekDate, d.isToday && styles.weekDayOn]}>{d.date}</Text>
-                </View>
-                {d.done && <View style={styles.weekCheck}><Icon name="check" size={9} color={colors.white} /></View>}
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Quick navigation tiles */}
-        <View style={styles.quickRow}>
-          {QUICK_ACTIONS.map((item) => (
-            <TouchableOpacity key={item.label} style={styles.quickTile} onPress={() => openQuick(item)}>
-              <Icon name={item.icon} size={20} color={colors.primary} />
-              <Text style={styles.quickLabel} numberOfLines={2}>{item.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <TouchableOpacity style={styles.aiBanner} onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
-          <View style={styles.aiBannerIcon}><Icon name="star" size={16} color={colors.white} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.aiBannerTitle}>AI Plan · BMI + Voice · Pain Check</Text>
-            <Text style={styles.aiBannerSub}>Customize exercises or show another plan anytime</Text>
-          </View>
-          <Icon name="chevron" size={16} color={colors.primary} />
-        </TouchableOpacity>
-
-        <View style={styles.hero}>
-          <View style={styles.heroText}>
-            <Text style={styles.heroTitle}>Train anywhere</Text>
-            <Text style={styles.heroSub}>No equipment. Just you and your body.</Text>
-          </View>
-          <ExerciseArt actionId={plans[0]?.first_action_id} size={118} glyph="◆" />
-        </View>
-
-        <View style={styles.searchRow}>
-          <Icon name="search" size={18} color={colors.textMuted} />
-          <TextInput
-            style={styles.search}
-            placeholder="Search workouts or needs (knee, desk, fat, calm)"
-            placeholderTextColor={colors.textMuted}
-            value={search}
-            onChangeText={setSearch}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-          />
-          {!!search && (
-            <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Icon name="close" size={17} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-        <View style={styles.healthFilterRow}>
-          <TouchableOpacity
-            onPress={() => setHealthSafeOnly((v) => !v)}
-            style={[styles.healthTogglePill, healthSafeOnly && styles.healthTogglePillOn]}
-          >
-            <Icon name="heartPulse" size={13} color={healthSafeOnly ? colors.white : colors.primary} />
-            <Text style={[styles.healthToggleText, healthSafeOnly && { color: colors.white }]}>
-              {healthSafeOnly ? 'Health-Safe Only (ON)' : 'Health-Safe Only'}
-            </Text>
-          </TouchableOpacity>
-          <Text style={styles.healthHintText} numberOfLines={1}>
-            {activePains.length ? `Protects ${activePains.join(', ')}` : `BMI ${bmiProfile.category}`}
-          </Text>
-        </View>
-        {!!search && <Text style={styles.searchResult}>Found {plans.length} workout{plans.length === 1 ? '' : 's'} for “{search}”</Text>}
-
-        {/* Filters first, then consistent recommendation sections */}
-        <Text style={styles.chipLabel}>CATEGORY</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {CATEGORIES.map((c) => (
-            <TouchableOpacity
-              key={c.key}
-              onPress={() => setCategory(c.key)}
-              style={[styles.chip, category === c.key && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, category === c.key && styles.chipTextActive]}>{c.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <Text style={styles.chipLabel}>LEVEL</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {(isPro ? LEVELS : LEVELS.filter((l) => l.key !== 'pro')).map((l) => (
-            <TouchableOpacity
-              key={l.key}
-              onPress={() => setLevel(l.key)}
-              style={[styles.chip, level === l.key && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, level === l.key && styles.chipTextActive]}>
-                {l.label} ({count(l.key)})
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        {!!justForYou.length && (
-          <Section title="Just For You" subtitle="Picked from your plan answers" style={styles.recoSection}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
-              {justForYou.map((w: any, i: number) => (
-                <WorkoutCard key={`jfyu-${i}`} workout={w} index={i}
-                  onPress={() => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined })} />
-              ))}
-            </ScrollView>
-          </Section>
-        )}
-
-        <Section title="Body Focus" subtitle="Pick an area, then a level" style={styles.recoSection}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carouselChips}>
-            {focusAreas.map((area: string) => (
-              <TouchableOpacity key={area} style={[styles.focusChip, category === normalizeCategory(area) && styles.chipActive]}
-                onPress={() => {
-                  setCategory(normalizeCategory(area));
-                  setLevel('all');
-                  setSearch('');
-                }}>
-                <Text style={[styles.chipText, category === normalizeCategory(area) && styles.chipTextActive]}>{area}</Text>
+          {/* Header: DISCOVER + Search & History icons */}
+          <View style={styles.topBar}>
+            <Text style={styles.headerTitle}>DISCOVER</Text>
+            <View style={styles.topIcons}>
+              <TouchableOpacity
+                onPress={() => setSearchOpen((v) => !v)}
+                style={styles.topIconBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Icon name="search" size={22} color={searchOpen || isFiltering ? '#0057FF' : '#111827'} />
               </TouchableOpacity>
-            ))}
-          </ScrollView>
-          {focusAreas.some((a: string) => normalizeCategory(a) === category) && (
-            <View style={styles.levelDrill}>
-              <Text style={styles.chipLabelInner}>LEVEL · {CATEGORIES.find((c) => c.key === category)?.label || category}</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carouselChips}>
-                {LEVELS.filter((l) => l.key !== 'pro').map((l) => (
+              <TouchableOpacity
+                onPress={() => nav.navigate('Progress')}
+                style={styles.topIconBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Icon name="clock" size={22} color="#111827" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Toggleable Search & Filter Tray */}
+          {(searchOpen || isFiltering) && (
+            <View style={styles.filterTray}>
+              <View style={styles.searchPill}>
+                <Icon name="search" size={17} color="#8E97A6" />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search workouts or pain needs (knee, back, fat)"
+                  placeholderTextColor="#8E97A6"
+                  value={search}
+                  onChangeText={setSearch}
+                  returnKeyType="search"
+                />
+                {!!search && (
+                  <TouchableOpacity onPress={() => setSearch('')}>
+                    <Icon name="close" size={16} color="#8E97A6" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={styles.healthRow}>
+                <TouchableOpacity
+                  onPress={() => setHealthSafeOnly((v) => !v)}
+                  style={[styles.healthPill, healthSafeOnly && styles.healthPillOn]}
+                >
+                  <Icon name="heartPulse" size={13} color={healthSafeOnly ? '#FFFFFF' : '#0057FF'} />
+                  <Text style={[styles.healthPillText, healthSafeOnly && { color: '#FFFFFF' }]}>
+                    {healthSafeOnly ? 'Health-Safe Only' : 'Filter by Health Profile'}
+                  </Text>
+                </TouchableOpacity>
+                {isFiltering && (
+                  <TouchableOpacity onPress={clearFilters} style={styles.clearBtn}>
+                    <Text style={styles.clearBtnText}>Clear all</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
+                {CATEGORIES.map((c) => (
+                  <TouchableOpacity
+                    key={c.key}
+                    onPress={() => setCategory(c.key)}
+                    style={[styles.chip, category === c.key && styles.chipOn]}
+                  >
+                    <Text style={[styles.chipText, category === c.key && styles.chipTextOn]}>{c.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
+                {(isPro ? LEVELS : LEVELS.filter((l) => l.key !== 'pro')).map((l) => (
                   <TouchableOpacity
                     key={l.key}
-                    onPress={() => { setLevel(l.key); scrollToList(); }}
-                    style={[styles.chip, level === l.key && styles.chipActive]}
+                    onPress={() => setLevel(l.key)}
+                    style={[styles.chip, level === l.key && styles.chipOn]}
                   >
-                    <Text style={[styles.chipText, level === l.key && styles.chipTextActive]}>{l.label}</Text>
+                    <Text style={[styles.chipText, level === l.key && styles.chipTextOn]}>{l.label}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
             </View>
           )}
-        </Section>
 
-        {!!stretchFallback.length && (
-          <View ref={stretchRef}>
-            <Section title="Stretch" subtitle="Recover and loosen up" style={styles.recoSection}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
-                {stretchFallback.map((w: any, i: number) => (
-                  <WorkoutCard key={`stretch-${i}`} workout={w} index={i + 2}
-                    onPress={() => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined })} />
+          {/* Filtered Plan Results View (shown immediately when user searches or picks a filter) */}
+          {isFiltering ? (
+            <View style={styles.resultsWrap}>
+              <Text style={styles.resultsHeading}>
+                {filteredPlans.length} Workout{filteredPlans.length === 1 ? '' : 's'}
+                {activePains.length && healthSafeOnly ? ` · Protects ${activePains.join(', ')}` : ''}
+              </Text>
+              {(showAllPlans ? filteredPlans : filteredPlans.slice(0, 24)).map((p, idx) => (
+                <TouchableOpacity
+                  key={p.id}
+                  style={styles.filteredRowCard}
+                  onPress={() => nav.navigate('WorkoutDetail', { planId: p.id, planCode: p.code })}
+                >
+                  <Image source={coverForTitle(p.name, idx)} style={styles.listThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.listTitle} numberOfLines={1}>{p.name}</Text>
+                    <Text style={styles.listMeta}>
+                      {p.duration_sec ? `${Math.round(p.duration_sec / 60)} min` : '10 min'} · {LEVEL_NAMES[Number(p.level)] || 'Beginner'}
+                    </Text>
+                  </View>
+                  <View style={styles.circleArrow}><Icon name="arrowRight" size={13} color="#FFFFFF" /></View>
+                </TouchableOpacity>
+              ))}
+              {!showAllPlans && filteredPlans.length > 24 && (
+                <TouchableOpacity style={styles.showMoreBtn} onPress={() => setShowAllPlans(true)}>
+                  <Text style={styles.showMoreText}>Show all {filteredPlans.length} workouts</Text>
+                </TouchableOpacity>
+              )}
+              {!filteredPlans.length && (
+                <View style={styles.emptyWrap}>
+                  <Icon name="search" size={32} color="#9CA3AF" />
+                  <Text style={styles.emptyText}>No workouts matched those filters.</Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <>
+              {/* 1. Featured Wide Hero Photo Card */}
+              <TouchableOpacity
+                activeOpacity={0.92}
+                style={styles.heroCard}
+                onPress={() => {
+                  if (featuredTop.workoutId) {
+                    nav.navigate('WorkoutDetail', { workoutId: featuredTop.workoutId, planCode: featuredTop.planCode || undefined });
+                  } else {
+                    openWorkoutOrCatalog(nav, featuredTop.title, 'hiit');
+                  }
+                }}
+              >
+                <Image source={WORKOUT_COVERS.chest} resizeMode="cover" style={styles.fullImg} />
+                <View style={styles.heroDarkGrad} />
+                <View style={styles.heroOverlayBody}>
+                  <Text style={styles.heroBannerTitle} numberOfLines={2}>{featuredTop.title}</Text>
+                  <Text style={styles.heroBannerDesc} numberOfLines={2}>{featuredTop.desc}</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* 2. Picks for you */}
+              <Text style={styles.sectionTitle}>Picks for you</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.peekColsWrap}>
+                {pickColumns.map((col, ci) => (
+                  <View key={ci} style={styles.peekCol}>
+                    {col.map((it, ri) => (
+                      <TouchableOpacity key={`${it.title}-${ri}`} style={styles.listRow} onPress={it.onPress}>
+                        <Image source={coverForTitle(it.title, ci * 2 + ri)} style={styles.listThumb} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.listTitle} numberOfLines={2}>{it.title}</Text>
+                          <Text style={styles.listMeta}>{it.meta}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
                 ))}
               </ScrollView>
-            </Section>
-          </View>
-        )}
 
-        <View ref={listRef} style={styles.list}>
-          <Text style={styles.sectionTitle}>All workouts ({plans.length})</Text>
-          {(showAllPlans || !!search.trim() ? plans : plans.slice(0, 24)).map((p, i) => (
-            <PhotoWorkoutCard
-              key={p.id}
-              title={p.name || 'Workout'}
-              minutes={p.duration_sec ? `${Math.round(p.duration_sec / 60)} min` : undefined}
-              level={LEVEL_NAMES[Number(p.level)] || 'Beginner'}
-              price={p.price_cents ? formatMoney(p.price_cents / 100, paymentCurrency) : undefined}
-              pro={!!p.is_pro && !p.price_cents}
-              image={COVERS[i % COVERS.length]}
-              onPress={() => nav.navigate('WorkoutDetail', { planId: p.id, planCode: p.code })}
-            />
-          ))}
-          {!showAllPlans && !search.trim() && plans.length > 24 && (
-            <TouchableOpacity style={styles.moreWorkouts} onPress={() => setShowAllPlans(true)}>
-              <Icon name="dumbbell" size={18} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.moreTitle}>Show all {plans.length} workouts</Text>
-                <Text style={styles.moreSub}>{plans.length - 24} more workouts ready</Text>
+              {/* 3. Wide Lifestyle Banner ("Stay active, stay in shape") */}
+              <TouchableOpacity
+                activeOpacity={0.92}
+                style={styles.lifestyleBanner}
+                onPress={() => { setCategory('full_body'); setLevel('all'); }}
+              >
+                <Image source={WORKOUT_COVERS.discover2} resizeMode="cover" style={styles.fullImg} />
+                <View style={styles.lifestyleOverlay} />
+                <View style={styles.lifestyleCopy}>
+                  <Text style={styles.lifestyleTitle}>Stay active,{'\n'}stay in shape</Text>
+                  <Text style={styles.lifestyleSub}>5 workouts</Text>
+                </View>
+              </TouchableOpacity>
+
+              {/* 4. For beginners */}
+              <Text style={styles.sectionTitle}>For beginners</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.squareCarousel}>
+                {BEGINNERS_CARDS.map((card) => (
+                  <TouchableOpacity
+                    key={card.title}
+                    activeOpacity={0.92}
+                    style={styles.squareCard}
+                    onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
+                  >
+                    <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
+                    <View style={styles.squareShade} />
+                    <Text style={styles.squareCardTitle} numberOfLines={2}>{card.title}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* 5. Fast workout */}
+              <Text style={styles.sectionTitle}>Fast workout</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.peekColsWrap}>
+                {fastColumns.map((col, ci) => (
+                  <View key={ci} style={styles.peekCol}>
+                    {col.map((it, ri) => (
+                      <TouchableOpacity key={`${it.title}-${ri}`} style={styles.listRow} onPress={it.onPress}>
+                        <Image source={coverForTitle(it.title, ci * 2 + ri + 3)} style={styles.listThumb} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.listTitle} numberOfLines={2}>{it.title}</Text>
+                          <Text style={styles.listMeta}>{it.meta}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ))}
+              </ScrollView>
+
+              {/* 6. Challenge */}
+              <Text style={styles.sectionTitle}>Challenge</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.squareCarousel}>
+                {CHALLENGE_CARDS.map((card) => (
+                  <TouchableOpacity
+                    key={card.title}
+                    activeOpacity={0.92}
+                    style={styles.squareCard}
+                    onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
+                  >
+                    <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
+                    <View style={styles.squareShade} />
+                    <Text style={styles.squareCardTitle} numberOfLines={2}>{card.title}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* 7. With Equipment */}
+              <Text style={styles.sectionTitle}>With Equipment</Text>
+              <TouchableOpacity
+                activeOpacity={0.92}
+                style={styles.equipBanner}
+                onPress={() => { setCategory('arms'); setLevel('all'); }}
+              >
+                <Image source={WORKOUT_COVERS.arm} resizeMode="cover" style={styles.fullImg} />
+                <View style={styles.equipShade} />
+                <View style={styles.equipBottom}>
+                  <Text style={styles.equipDesc}>
+                    Boost your results with added resistance for faster, better gains.
+                  </Text>
+                  <View style={styles.equipBtn}>
+                    <Text style={styles.equipBtnText}>Let&apos;s Go!</Text>
+                    <Icon name="arrowRight" size={14} color="#111827" />
+                  </View>
+                </View>
+              </TouchableOpacity>
+
+              {/* 8. Stretch */}
+              <Text style={styles.sectionTitle}>Stretch</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stretchCols}>
+                {stretchColumns.map((col, ci) => (
+                  <View key={ci} style={styles.stretchCol}>
+                    {col.map((it) => (
+                      <TouchableOpacity
+                        key={it.title}
+                        activeOpacity={0.9}
+                        style={styles.stretchItem}
+                        onPress={() => openWorkoutOrCatalog(nav, it.title, it.category)}
+                      >
+                        <Image source={it.image} resizeMode="cover" style={styles.stretchImg} />
+                        <Text style={styles.stretchCaption} numberOfLines={1}>{it.title}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ))}
+              </ScrollView>
+
+              {/* 9. Body focus 2x2 Dark Anatomy Grid */}
+              <Text style={styles.sectionTitle}>Body focus</Text>
+              <View style={styles.bodyFocusGrid}>
+                {BODY_FOCUS_GRID.map((tile) => (
+                  <TouchableOpacity
+                    key={tile.label}
+                    activeOpacity={0.9}
+                    style={styles.bodyFocusTile}
+                    onPress={() => applyBodyTile(tile.category)}
+                  >
+                    <View style={styles.bodyFocusGraphicWrap}>
+                      <BodyFocusGraphic area={tile.area} />
+                    </View>
+                    <Text style={styles.bodyFocusLabel}>{tile.label}</Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <Icon name="chevron" size={16} color={colors.textMuted} />
-            </TouchableOpacity>
+            </>
           )}
-          {!plans.length && (
-            <View style={styles.empty}>
-              <Icon name="search" size={34} color={colors.textMuted} />
-              <Text style={styles.emptyText}>No workouts found</Text>
-            </View>
-          )}
-        </View>
 
-        {!isPro && freePlans.length > FREE_WORKOUT_LIMIT && (
-          <TouchableOpacity style={styles.moreWorkouts} onPress={() => nav.navigate('Pro')}>
-            <Icon name="crown" size={18} color={colors.pro} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.moreTitle}>Want more workouts?</Text>
-              <Text style={styles.moreSub}>Unlock all {allPlans.length} workouts with PRO</Text>
-            </View>
-            <Icon name="chevron" size={16} color={colors.textMuted} />
-          </TouchableOpacity>
-        )}
-
-        <DiscoverExtras />
+          <View style={{ height: 32 }} />
         </ScreenEnter>
       </ScrollView>
     </SafeAreaView>
@@ -535,157 +565,125 @@ export default function WorkoutListScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.canvas },
-  scroll: { paddingBottom: 90 },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xs },
-  headerKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1.4 },
-  headerTitle: { ...typography.h1, color: colors.text, marginTop: 4 },
+  root: { flex: 1, backgroundColor: '#FFFFFF' },
+  scroll: { paddingBottom: 30 },
 
-  hero: {
+  topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: '#E8F0FF', borderRadius: radius.xl,
-    padding: spacing.md, overflow: 'hidden',
+    paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14,
   },
-  heroText: { flex: 1 },
-  heroTitle: { ...typography.h3, color: colors.text },
-  heroSub: { ...typography.caption, color: colors.textSecondary, marginTop: 5, lineHeight: 17 },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  topIcons: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  topIconBtn: { padding: 4 },
 
-  searchRow: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.lg,
-    paddingHorizontal: spacing.md, height: 48, ...shadows.card,
+  filterTray: { paddingBottom: 8 },
+  searchPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 18,
+    backgroundColor: '#F1F3F6', borderRadius: 999, paddingHorizontal: 16, height: 44,
   },
-  search: { flex: 1, ...typography.body, color: colors.text },
-  healthFilterRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginHorizontal: spacing.lg, marginTop: spacing.sm,
+  searchInput: { flex: 1, fontSize: 13, color: '#111827' },
+  healthRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 18, marginTop: 10,
   },
-  healthTogglePill: {
+  healthPill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill,
-    paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1, borderColor: '#C8D8FF',
+    backgroundColor: '#EAF0FF', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
   },
-  healthTogglePillOn: { backgroundColor: '#117A45', borderColor: '#117A45' },
-  healthToggleText: { fontSize: 11, fontWeight: '800', color: colors.primary },
-  healthHintText: { flex: 1, fontSize: 11, color: colors.textSecondary, fontWeight: '600' },
-  searchResult: { ...typography.tiny, color: colors.primary, fontWeight: '800', marginTop: 8, marginHorizontal: spacing.lg },
-  myPlans: { marginHorizontal: spacing.lg, marginTop: spacing.lg },
-  myPlanList: { gap: spacing.sm },
-  myPlan: {
-    width: 150, backgroundColor: colors.white, borderRadius: radius.md,
-    padding: spacing.md, gap: 3, ...shadows.card,
-  },
-  myPlanName: { ...typography.caption, color: colors.text, fontWeight: '800' },
-  myPlanSub: { ...typography.tiny, color: colors.textMuted },
-  sectionTitle: { ...typography.h3, color: colors.text, marginBottom: spacing.sm },
-  chipLabel: {
-    ...typography.tiny, color: colors.textSecondary, fontWeight: '900',
-    letterSpacing: 1, marginHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: -spacing.sm,
-  },
-  chipLabelInner: {
-    ...typography.tiny, color: colors.textSecondary, fontWeight: '900',
-    letterSpacing: 1, marginBottom: 6,
-  },
-  levelDrill: { marginTop: spacing.sm },
-  chips: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
+  healthPillOn: { backgroundColor: '#117A45' },
+  healthPillText: { fontSize: 11, fontWeight: '800', color: '#0057FF' },
+  clearBtn: { paddingHorizontal: 10, paddingVertical: 5 },
+  clearBtnText: { fontSize: 12, fontWeight: '700', color: '#0057FF' },
+  chipsScroll: { paddingHorizontal: 18, gap: 8, paddingTop: 10 },
   chip: {
-    paddingHorizontal: spacing.md, height: 34, borderRadius: radius.pill,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
-    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 15, height: 34, borderRadius: 999, backgroundColor: '#F1F3F6',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent',
   },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { ...typography.caption, color: colors.textSecondary, fontWeight: '700' },
-  chipTextActive: { color: colors.white },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: 20 },
-  moreWorkouts: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    marginHorizontal: spacing.lg, marginTop: spacing.xl,
-    backgroundColor: '#FFF8E8', borderRadius: radius.xl,
-    borderWidth: 1, borderColor: '#FFE3A3', padding: spacing.md,
-  },
-  moreTitle: { ...typography.bodyBold, color: colors.text },
-  moreSub: { ...typography.caption, color: colors.textSecondary, marginTop: 2 },
-  empty: { alignItems: 'center', paddingVertical: 60, gap: spacing.md },
-  emptyText: { ...typography.body, color: colors.textMuted },
+  chipOn: { backgroundColor: '#FFFFFF', borderColor: '#0057FF' },
+  chipText: { fontSize: 12, fontWeight: '700', color: '#374151' },
+  chipTextOn: { color: '#0057FF', fontWeight: '800' },
 
-  // Training-tab additions
-  todayCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.lg,
-    backgroundColor: colors.white, borderRadius: radius.xl,
-    padding: spacing.lg, ...shadows.card,
+  resultsWrap: { paddingHorizontal: 18, paddingTop: 12, gap: 12 },
+  resultsHeading: { fontSize: 13, fontWeight: '800', color: '#4B5563' },
+  filteredRowCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#F9FAFC', borderRadius: 14, padding: 10, borderWidth: 1, borderColor: '#ECEFF4',
   },
-  todayHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  todayKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1.1 },
-  todayTitle: { ...typography.h3, color: colors.text, marginTop: 5 },
-  todaySub: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
-  todayArt: {
-    width: 88, height: 88, borderRadius: radius.lg,
-    backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
+  circleArrow: {
+    width: 26, height: 26, borderRadius: 13, backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center',
   },
-  todayTrack: { height: 6, borderRadius: 3, backgroundColor: '#EDF0F6', marginTop: 16, overflow: 'hidden' },
-  todayTrackFill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
-  todayCta: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-    backgroundColor: colors.primary, borderRadius: radius.md,
-    paddingVertical: 11, marginTop: 16,
+  showMoreBtn: {
+    alignItems: 'center', paddingVertical: 12, backgroundColor: '#EAF0FF', borderRadius: 999, marginTop: 6,
   },
-  todayCtaText: { ...typography.caption, color: colors.white, fontWeight: '800' },
+  showMoreText: { fontSize: 13, fontWeight: '800', color: '#0057FF' },
+  emptyWrap: { alignItems: 'center', paddingVertical: 48, gap: 10 },
+  emptyText: { fontSize: 14, color: '#6B7280', fontWeight: '600' },
 
-  weekCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: colors.white, borderRadius: radius.lg,
-    padding: spacing.md, ...shadows.card,
+  fullImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+  heroCard: {
+    marginHorizontal: 18, height: 188, borderRadius: 18, overflow: 'hidden',
+    backgroundColor: '#1F2937', justifyContent: 'flex-end',
   },
-  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  weekTitle: { ...typography.tiny, color: colors.text, fontWeight: '900', letterSpacing: 1 },
-  weekDone: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
-  weekDays: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  weekDayWrap: { flex: 1, alignItems: 'center' },
-  weekTile: {
-    width: 38, height: 48, borderRadius: 12,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  weekTileToday: { backgroundColor: colors.primary },
-  weekTileDone: { backgroundColor: '#EAF0FF' },
-  weekTileTraining: { backgroundColor: '#F0F4FF' },
-  weekTileRest: { backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
-  weekDay: { ...typography.tiny, color: colors.textMuted, fontWeight: '800' },
-  weekDate: { color: colors.text, fontSize: 16, fontWeight: '800', marginTop: 2 },
-  weekDayOn: { color: colors.white },
-  weekCheck: {
-    position: 'absolute', top: -3, right: 2,
-    width: 16, height: 16, borderRadius: 8,
-    backgroundColor: '#2ED47A', alignItems: 'center', justifyContent: 'center',
+  heroDarkGrad: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(8,14,26,0.42)' },
+  heroOverlayBody: { padding: 18 },
+  heroBannerTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27, maxWidth: '82%' },
+  heroBannerDesc: { fontSize: 12, color: 'rgba(255,255,255,0.9)', marginTop: 8, lineHeight: 17 },
+
+  sectionTitle: {
+    fontSize: 19, fontWeight: '900', color: '#111827', letterSpacing: -0.3,
+    paddingHorizontal: 18, marginTop: 24, marginBottom: 12,
   },
 
-  quickRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, marginTop: spacing.md },
-  quickTile: {
-    flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: colors.white, borderRadius: radius.lg,
-    paddingVertical: 12, paddingHorizontal: 4, minHeight: 74, ...shadows.card,
-  },
-  quickLabel: { ...typography.tiny, color: colors.text, fontWeight: '800', textAlign: 'center' },
-  aiBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    backgroundColor: '#EAF0FF', borderRadius: radius.lg, borderWidth: 1, borderColor: '#C8D8FF',
-    padding: spacing.md,
-  },
-  aiBannerIcon: {
-    width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primary,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  aiBannerTitle: { ...typography.caption, color: colors.text, fontWeight: '900' },
-  aiBannerSub: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
+  peekColsWrap: { paddingLeft: 18, paddingRight: 10, gap: 16 },
+  peekCol: { width: PEEK_COL_W, gap: 14 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  listThumb: { width: 72, height: 72, borderRadius: 12, backgroundColor: '#E5E7EB' },
+  listTitle: { fontSize: 15, fontWeight: '800', color: '#111827', lineHeight: 20 },
+  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '600', marginTop: 4 },
 
-  recoSection: { paddingHorizontal: spacing.lg, marginTop: spacing.lg },
-  carousel: { paddingHorizontal: 0, paddingTop: 2, paddingBottom: 6 },
-  carouselChips: { paddingHorizontal: 0, gap: spacing.sm, paddingTop: 2, paddingBottom: 4 },
-  focusChip: {
-    paddingHorizontal: spacing.md, height: 34, borderRadius: radius.pill,
-    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
-    alignItems: 'center', justifyContent: 'center',
+  lifestyleBanner: {
+    marginHorizontal: 18, marginTop: 22, height: 146, borderRadius: 18,
+    overflow: 'hidden', backgroundColor: '#5C6776', justifyContent: 'center',
   },
+  lifestyleOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(72,82,98,0.42)' },
+  lifestyleCopy: { paddingHorizontal: 20 },
+  lifestyleTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27 },
+  lifestyleSub: { fontSize: 13, color: 'rgba(255,255,255,0.9)', fontWeight: '600', marginTop: 8 },
+
+  squareCarousel: { paddingLeft: 18, paddingRight: 10, gap: 12 },
+  squareCard: {
+    width: 158, height: 158, borderRadius: 16, overflow: 'hidden',
+    backgroundColor: '#1F2937', justifyContent: 'flex-end',
+  },
+  squareShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(10,16,28,0.34)' },
+  squareCardTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900', padding: 12, lineHeight: 19 },
+
+  equipBanner: {
+    marginHorizontal: 18, height: 182, borderRadius: 18, overflow: 'hidden',
+    backgroundColor: '#1E242E', justifyContent: 'flex-end',
+  },
+  equipShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(14,18,26,0.46)' },
+  equipBottom: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, padding: 16 },
+  equipDesc: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  equipBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10,
+  },
+  equipBtnText: { fontSize: 13, fontWeight: '900', color: '#111827' },
+
+  stretchCols: { paddingLeft: 18, paddingRight: 10, gap: 14 },
+  stretchCol: { width: 168, gap: 16 },
+  stretchItem: { gap: 7 },
+  stretchImg: { width: 168, height: 104, borderRadius: 14, backgroundColor: '#E5E7EB' },
+  stretchCaption: { fontSize: 13, fontWeight: '800', color: '#111827' },
+
+  bodyFocusGrid: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 18,
+  },
+  bodyFocusTile: {
+    width: '48%', height: 126, borderRadius: 16, backgroundColor: '#2B364B',
+    padding: 14, justifyContent: 'flex-end', position: 'relative', overflow: 'hidden',
+  },
+  bodyFocusGraphicWrap: { position: 'absolute', top: 14, right: 12 },
+  bodyFocusLabel: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
 });

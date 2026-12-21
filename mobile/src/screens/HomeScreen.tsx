@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, StyleSheet, ScrollView, TouchableOpacity, Pressable, RefreshControl, Image,
-  Modal, TextInput, ActivityIndicator, Alert,
+  View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Image,
+  Modal, TextInput, ActivityIndicator, Alert, Dimensions,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Text } from '../components/LocalizedText';
@@ -13,21 +13,19 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainTabParamList, RootStackParamList } from '../navigation/RootNavigator';
 import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
-import { Icon } from '../components/Icon';
-import { ExerciseArt } from '../components/ExerciseArt';
-import { aiApi, historyApi, quotesApi, resolveAssetUrl, usersApi } from '../api/client';
+import { Icon, type IconName } from '../components/Icon';
+import { IntensityBolts, WORKOUT_COVERS, coverForTitle } from '../components/WorkoutVisuals';
+import { openWorkoutOrCatalog } from '../components/FitnessExtras';
+import { aiApi, historyApi, quotesApi, usersApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
-import { label } from '../i18n/labels';
-import { PhotoWorkoutCard } from '../components/PhotoWorkoutCard';
-import { COVERS } from '../onboarding/coverImages';
+import { BODY_FOCUS_WORKOUTS, JUST_FOR_YOU, STRETCH_WORKOUTS } from '../data/fitnessCatalog';
+import { normalizeCategory } from '../data/workoutFilters';
 import { ScreenEnter } from '../components/ScreenEnter';
 import { GradientBox } from '../onboarding/design';
 import { HEALTH_CONDITION_OPTIONS } from '../onboarding/screens';
 import { buildLocalPlan } from '../onboarding/plan';
 import { CalendarModal } from '../components/CalendarModal';
-import { ChipInfoModal, type ChipInfo } from '../components/ChipInfoModal';
 import { triggerReliefVoiceNotification } from '../notifications';
-import { formatPoints } from '../points';
 import type { Dashboard } from '../types';
 import {
   PAIN_OPTIONS, computeBmiProfile, computeLocalPerformanceProgression, loadDailyAiSchedule,
@@ -35,9 +33,7 @@ import {
   speakCoachText, stopCoachSpeech, togglePainSelection, type PerformanceSummary,
 } from '../utils/bmiPlan';
 import { loadTodayWorkoutActivity, syncDailyAiCoach } from '../utils/dailyCoachSync';
-import {
-  addHydrationGlass, buildPersonalizedHomeMotivation, loadTodayHydration,
-} from '../utils/healthFilter';
+import { addHydrationGlass, loadTodayHydration } from '../utils/healthFilter';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Home'>,
@@ -53,6 +49,65 @@ type CoachPopup = {
   actionPlan?: any;
   actionLabel?: string;
 };
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const CHALLENGE_CARD_W = Math.round(SCREEN_WIDTH * 0.83);
+const PEEK_COL_W = Math.round(SCREEN_WIDTH * 0.79);
+
+const BODY_FOCUS_TABS = ['Abs', 'Arm', 'Forearm', 'Chest', 'Leg', 'Butt', 'Shoulder & Back'] as const;
+const POPULAR_GOAL_TABS = ['Burn Fat', 'Build Muscle', 'Keep Fit'] as const;
+
+const QUICK_FILTER_CHIPS: Array<{ label: string; icon: IconName; category?: string; level?: 'all' | '1' | '2' | '3'; action?: 'checkin' }> = [
+  { label: 'Intermediate', icon: 'intermediate', level: '2' },
+  { label: 'Stretch', icon: 'smile', category: 'stretch' },
+  { label: 'Keep Fit', icon: 'heartPulse', category: '' },
+  { label: 'Burn Fat', icon: 'flame', category: 'hiit' },
+  { label: '>15 mins', icon: 'clock', category: 'full_body' },
+  { label: 'Beginner', icon: 'beginner', level: '1' },
+  { label: 'With Equipment', icon: 'dumbbell', category: 'arms' },
+  { label: 'Daily Check-In', icon: 'bell', action: 'checkin' },
+];
+
+const POPULAR_GOAL_CARDS: Array<{
+  goal: string;
+  category: string;
+  items: Array<{ title: string; meta: string; levelNum: number }>;
+}> = [
+  {
+    goal: 'Burn Fat',
+    category: 'hiit',
+    items: [
+      { title: 'Beginner Arm Routine', meta: '8 min · Beginner', levelNum: 1 },
+      { title: 'Belly Fat Burner HIIT Beginner', meta: '20 min · Beginner', levelNum: 1 },
+      { title: '10 Min Shredded Arms', meta: '11 min · Beginner', levelNum: 1 },
+    ],
+  },
+  {
+    goal: 'Build Muscle',
+    category: 'chest',
+    items: [
+      { title: 'Bigger Chest & Arms', meta: '22 min · Intermediate', levelNum: 2 },
+      { title: 'Dumbbells Abs Shaper', meta: '14 min · Beginner', levelNum: 1 },
+      { title: 'Killer Chest Workout', meta: '26 min · Advanced', levelNum: 3 },
+    ],
+  },
+  {
+    goal: 'Keep Fit',
+    category: 'stretch',
+    items: [
+      { title: 'Full body stretching', meta: '8 min · Recovery', levelNum: 1 },
+      { title: 'Morning warm up', meta: '6 min · Warm-up', levelNum: 1 },
+      { title: 'Sleepy time stretching', meta: '8 min · Recovery', levelNum: 1 },
+    ],
+  },
+];
+
+const STRETCH_CARDS = [
+  { title: 'Lower Back Pain Relief', image: WORKOUT_COVERS.keepFit, category: 'stretch' },
+  { title: 'Shoulder Tension Relief', image: WORKOUT_COVERS.shoulder, category: 'stretch' },
+  { title: 'Morning Warm-Up', image: WORKOUT_COVERS.loseWeight, category: 'stretch' },
+  { title: 'Full Body Stretching', image: WORKOUT_COVERS.absFemale, category: 'stretch' },
+];
 
 const CACHE_TTL = 4 * 60 * 1000;
 let homePlanCache: { userId: string | number | null; data: any; at: number } | null = null;
@@ -84,7 +139,7 @@ function toPlayableItems(exercises: any[] = []) {
 
 export default function HomeScreen() {
   const nav = useNavigation<Nav>();
-  const { user, profile, settings, lang, quote, setQuote, updateProfile, updateSettings } = useAppStore();
+  const { user, profile, settings, lang, setQuote, updateProfile, updateSettings, setWorkoutFilter } = useAppStore();
   const uid = user?.id ?? null;
 
   const [homeFeed, setHomeFeed] = useState<any>(() => (homePlanCache?.userId === uid ? homePlanCache.data : null));
@@ -92,19 +147,20 @@ export default function HomeScreen() {
   const [weeklyReport, setWeeklyReport] = useState<any>(() => (weeklyCache?.userId === uid ? weeklyCache.data : null));
   const [dashboard, setDashboard] = useState<Dashboard | null>(() => (dashboardCache?.userId === uid ? dashboardCache.data : null));
   const [calendarDays, setCalendarDays] = useState<any[]>([]);
-  const [avatarError, setAvatarError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
-  const [quoteLoading, setQuoteLoading] = useState(false);
   const [calOpen, setCalOpen] = useState(false);
-  const [chipInfo, setChipInfo] = useState<ChipInfo | null>(null);
   const [perf, setPerf] = useState<PerformanceSummary | null>(null);
   const [todayAct, setTodayAct] = useState<{ count: number; calories: number; completedNames: string[] }>({ count: 0, calories: 0, completedNames: [] });
   const [water, setWater] = useState<{ glasses: number; ml: number; targetMl: number }>({ glasses: 0, ml: 0, targetMl: 2450 });
-  const [speakingQuote, setSpeakingQuote] = useState(false);
   const [speakingTelugu, setSpeakingTelugu] = useState(false);
 
-  // Clean popup modals (replacing cluttered Home banners)
+  // Reference UI states
+  const [searchQuery, setSearchQuery] = useState('');
+  const [focusArea, setFocusArea] = useState<string>('Abs');
+  const [goalTab, setGoalTab] = useState<string>('Burn Fat');
+
+  // Interactive modals preserved cleanly
   const [coachPopup, setCoachPopup] = useState<CoachPopup | null>(null);
   const [weeklyModalOpen, setWeeklyModalOpen] = useState(false);
   const [applyingSchedule, setApplyingSchedule] = useState(false);
@@ -137,17 +193,9 @@ export default function HomeScreen() {
   const [savingFeedback, setSavingFeedback] = useState(false);
 
   useEffect(() => () => stopCoachSpeech(), []);
-  useEffect(() => { setAvatarError(false); }, [user?.avatar_url]);
-
-  useEffect(() => {
-    setDraftHealthConds(profile.healthConditions?.length ? profile.healthConditions : ['Healthy / No conditions']);
-    setDraftPains(profile.concerns?.length ? profile.concerns : ['No pain']);
-    setDraftFocus(profile.focusAreas?.length ? profile.focusAreas : ['Full Body']);
-    setCiPains(profile.concerns?.length ? profile.concerns : ['No pain']);
-  }, [uid, profile.healthConditions, profile.concerns, profile.focusAreas]);
 
   const buildOfflinePersonalizedFallback = useCallback(() => {
-    const slot = new Date().getHours() >= 15 ? 'evening' : 'morning';
+    const slot = new Date().getHours() < 14 ? 'morning' : 'evening';
     const mp = buildLocalPlan({
       gender: profile.gender || settings?.gender || 'other',
       goal: profile.mainGoal || profile.goal || settings?.goal_type || 'keep_fit',
@@ -219,7 +267,6 @@ export default function HomeScreen() {
     if (coachStateCache?.userId === currentUid && !forceRefresh) setCoachState(coachStateCache.data);
     if (weeklyCache?.userId === currentUid && !forceRefresh) setWeeklyReport(weeklyCache.data);
     if (dashboardCache?.userId === currentUid) setDashboard(dashboardCache.data);
-    if (quoteCache) setQuote(quoteCache.text);
 
     if (!homePlanCache || homePlanCache.userId !== currentUid || forceRefresh) {
       setAiLoading(true);
@@ -266,7 +313,6 @@ export default function HomeScreen() {
                 return;
               }
 
-              // Fire Telugu Reminder/Relief Alert notification & clean popup modal once per window
               const alertKey = `${currentUid}-${today}-${cs.missedSlot || (cs.reliefAlert?.showAlert ? 'relief' : 'none')}`;
               if ((cs.missedSlot || cs.reliefAlert?.showAlert) && handledSessionAlertKey !== alertKey) {
                 handledSessionAlertKey = alertKey;
@@ -344,9 +390,7 @@ export default function HomeScreen() {
               .catch(() => {})
           );
         }
-        tasks.push(
-          historyApi.calendar().then((res) => setCalendarDays(res.data?.days || [])).catch(() => {})
-        );
+        tasks.push(historyApi.calendar().then((res) => setCalendarDays(res.data?.days || [])).catch(() => {}));
       }
 
       if (!quoteCache || now - quoteCache.at > CACHE_TTL) {
@@ -372,17 +416,6 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => { load(false); }, [load]));
 
-  const hour = new Date().getHours();
-  const shuffleQuote = async () => {
-    if (quoteLoading) return;
-    setQuoteLoading(true);
-    try {
-      const q = await quotesApi.random(lang);
-      if (q.data?.quote) setQuote(q.data.quote.text);
-    } catch { /* keep */ }
-    finally { setQuoteLoading(false); }
-  };
-
   const playWorkoutPlan = (p: any) => {
     if (!p) return;
     if (p.planCode && !p.exercises?.length) {
@@ -402,6 +435,14 @@ export default function HomeScreen() {
       items,
       voiceBrief: p.voiceSummary || p.summary,
     });
+  };
+
+  const openDiscoverWith = (opts: { category?: string; level?: 'all' | '1' | '2' | '3' }) => {
+    setWorkoutFilter({
+      category: normalizeCategory(opts.category || ''),
+      level: opts.level || 'all',
+    });
+    nav.navigate('Workouts');
   };
 
   const saveHealthProfile = async () => {
@@ -517,7 +558,7 @@ export default function HomeScreen() {
       }
       Alert.alert(
         'Voice Reminders Updated',
-        `Synced Telugu voice reminders to your 7-day habit times (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
+        `Synced Telugu voice reminders (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
       );
       setWeeklyModalOpen(false);
     } finally {
@@ -525,6 +566,7 @@ export default function HomeScreen() {
     }
   };
 
+  // --- Week Strip Computations ---
   const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const nowDate = new Date();
   const todayIndex = nowDate.getDay();
@@ -532,7 +574,7 @@ export default function HomeScreen() {
   const todayOffset = (todayIndex - startDay + 7) % 7;
   const weekStart = new Date(nowDate);
   weekStart.setDate(nowDate.getDate() - todayOffset);
-  const trainingDays = profile.weeklyDays || 3;
+  const trainingDays = profile.weeklyDays || 7;
   const doneDates = new Set(
     calendarDays.filter((d: any) => Number(d.sessions) > 0).map((d: any) => String(d.activity_date || '').slice(0, 10))
   );
@@ -542,372 +584,586 @@ export default function HomeScreen() {
     const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
     return {
       key: i,
-      name: DAY_NAMES[day.getDay()],
       date: day.getDate(),
       isToday: i === todayOffset,
-      isPast: i < todayOffset,
-      isTraining: i < trainingDays,
       done: doneDates.has(iso),
     };
   });
-  const todayName = DAY_NAMES[todayIndex];
-  const doneDays = week.filter((d) => d.isTraining && (d.isPast || d.isToday) && d.done).length;
+  const doneDays = week.filter((d) => d.done).length;
 
-  const timeGreeting = hour < 12 ? 'GOOD MORNING' : hour < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING';
   const displayName = user?.display_name || profile?.name || 'Athlete';
-  const avatarUri = !avatarError && user?.avatar_url
-    ? (resolveAssetUrl(user.avatar_url) || user.avatar_url)
-    : null;
   const activePains = normalizePainList(profile.concerns);
   const bmiProfile = computeBmiProfile(profile.weightKg || settings?.weight_kg, profile.heightCm || settings?.height_cm);
   const effectivePerf = perf || computeLocalPerformanceProgression(
     bmiProfile, profile.concerns, todayAct.count, todayAct.calories
   );
-  const motivation = buildPersonalizedHomeMotivation({
-    baseQuote: quote,
-    perf: effectivePerf,
-    bmiProfile,
-    concerns: profile.concerns,
-    todaySessions: todayAct.count,
-    todayCalories: todayAct.calories,
-  });
 
   const heroPlan = homeFeed?.heroPlan;
   const dailyCards: any[] = Array.isArray(homeFeed?.dailyCards) ? homeFeed.dailyCards : [];
-  const personalizedExercises: any[] = Array.isArray(homeFeed?.personalizedExercises) ? homeFeed.personalizedExercises : [];
+  const eveningCardPlan = dailyCards.find((c) => c.key === 'evening')?.plan;
+  const dayNum = Number(homeFeed?.dayNumber || effectivePerf.dayNumber || 1);
   const isReliefHero = !!(homeFeed?.reliefAlert?.showAlert || coachState?.reliefAlert?.showAlert);
+
+  // Body Focus 3-row columns: selected tab first, followed by adjacent tabs so horizontal scroll feels seamless
+  const focusColumns = useMemo(() => {
+    const ordered = [focusArea, ...BODY_FOCUS_TABS.filter((a) => a !== focusArea)].slice(0, 3);
+    return ordered.map((area) => ({
+      area,
+      items: (BODY_FOCUS_WORKOUTS[area] || []).slice(0, 3),
+    }));
+  }, [focusArea]);
+
+  // Popular Goals 3-row cards ordered cleanly by active goal tab
+  const orderedGoalCards = useMemo(() => {
+    const first = POPULAR_GOAL_CARDS.find((g) => g.goal === goalTab);
+    return first ? [first, ...POPULAR_GOAL_CARDS.filter((g) => g.goal !== goalTab)] : POPULAR_GOAL_CARDS;
+  }, [goalTab]);
+
+  // Just For You 2-row horizontal columns (blend user's personalized exercises or catalog)
+  const justForYouColumns = useMemo(() => {
+    const pool: Array<{ title: string; meta: string; onPress: () => void }> = [];
+    const customList: any[] = Array.isArray(homeFeed?.personalizedExercises) ? homeFeed.personalizedExercises : [];
+    if (customList.length) {
+      pool.push(...customList.slice(0, 4).map((ex) => ({
+        title: String(ex.name || 'Custom Move'),
+        meta: `${Math.max(1, Math.round((Number(ex.time_sec || 30)) / 60 * 8))} min · ${String(profile.pushupLevel || 'Beginner').replace(/^./, (c) => c.toUpperCase())}`,
+        onPress: () => nav.navigate('ExerciseDetail', {
+          exerciseId: ex.exercise_id ? Number(ex.exercise_id) : undefined,
+          actionId: Number(ex.action_id ?? 15),
+          name: ex.name,
+          lottiePath: ex.lottie_path || null,
+        }),
+      })));
+    }
+    for (const j of JUST_FOR_YOU) {
+      if (pool.length >= 6) break;
+      pool.push({
+        title: j.name,
+        meta: `${j.meta.split('·')[0].trim()} · ${j.tag || 'Beginner'}`,
+        onPress: () => openWorkoutOrCatalog(nav, j.name, j.tag || 'full_body'),
+      });
+    }
+    const cols: Array<typeof pool> = [];
+    for (let i = 0; i < pool.length; i += 2) {
+      cols.push(pool.slice(i, i + 2));
+    }
+    return cols;
+  }, [homeFeed?.personalizedExercises, profile.pushupLevel, nav]);
+
+  // Quick search results when typing in top Search bar
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const allSamples: Array<{ title: string; meta: string; category?: string }> = [];
+    Object.entries(BODY_FOCUS_WORKOUTS).forEach(([area, list]) => {
+      list.forEach((it) => allSamples.push({ title: it.name, meta: it.meta, category: area }));
+    });
+    STRETCH_WORKOUTS.forEach((it) => allSamples.push({ title: it.name, meta: it.meta, category: 'stretch' }));
+    JUST_FOR_YOU.forEach((it) => allSamples.push({ title: it.name, meta: it.meta, category: it.tag }));
+    return allSamples.filter((x) => `${x.title} ${x.meta}`.toLowerCase().includes(q)).slice(0, 6);
+  }, [searchQuery]);
+
+  const targetAreaLabel = profile.focusAreas?.length ? profile.focusAreas[0] : 'Full Body';
+  const heroLevelLabel = String(profile.pushupLevel || 'Beginner').replace(/^./, (c) => c.toUpperCase());
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={colors.primary} />}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor="#0057FF" />}
       >
         <ScreenEnter>
-          {/* User Profile Card */}
-          <GradientBox radius={22} colors={['#F6F9FF', '#E8F0FF']} style={styles.profileCard}>
-            <View style={styles.profileTop}>
-              <TouchableOpacity activeOpacity={0.85} onPress={() => nav.navigate('Settings')} style={styles.avatarWrap}>
-                {avatarUri ? (
-                  <Image source={{ uri: avatarUri }} style={styles.avatarImg} onError={() => setAvatarError(true)} />
-                ) : (
-                  <GradientBox radius={24} style={styles.avatarGradient}>
-                    <Text style={styles.avatarInitial}>{displayName.charAt(0).toUpperCase()}</Text>
-                  </GradientBox>
-                )}
-                <View style={styles.onlineDot} />
+          {/* 1. Top Header Bar */}
+          <View style={styles.topBar}>
+            <Text style={styles.appTitle}>HOME WORKOUT</Text>
+            <View style={styles.topActions}>
+              <TouchableOpacity
+                style={styles.streakIconBtn}
+                onPress={() => setCheckinModalOpen(true)}
+                activeOpacity={0.8}
+              >
+                <Icon name="flame" size={23} color="#FF4B5C" />
               </TouchableOpacity>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.timeGreet}>{timeGreeting} 👋</Text>
-                <Text style={styles.name}>{displayName}</Text>
-              </View>
-              <TouchableOpacity style={styles.settingsBtn} onPress={() => nav.navigate('Settings')}>
-                <Icon name="settings" size={19} color={colors.primary} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.profileChips}>
-              <TouchableOpacity style={styles.profileChip} onPress={() => setChipInfo({
-                kind: 'points', points: Number(user?.points || 0), sessions: Number(dashboard?.totals?.sessions || 0),
-              })}>
-                <Icon name="flame" size={14} color="#FF8A29" />
-                <Text style={styles.chipValue}>{formatPoints(Number(user?.points || 0))} pts</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.profileChip} onPress={() => setChipInfo({
-                kind: 'sessions', sessions: Number(dashboard?.totals?.sessions || 0), totals: dashboard?.totals,
-              })}>
-                <Icon name="award" size={14} color={colors.primary} />
-                <Text style={styles.chipValue}>{dashboard?.totals?.sessions || 0} workouts</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.profileChip} onPress={() => setChipInfo({
-                kind: 'level',
-                level: String(profile.pushupLevel || 'Beginner').replace(/^./, (c) => c.toUpperCase()),
-                focusAreas: profile.focusAreas || [],
-                weeklyDays: trainingDays,
-                goal: profile.mainGoal || profile.goal,
-              })}>
-                <Icon name="dumbbell" size={14} color={colors.primary} />
-                <Text style={styles.chipValue}>{String(profile.pushupLevel || 'Beginner').replace(/^./, (c) => c.toUpperCase())}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.profileChip} onPress={() => setCalOpen(true)}>
-                <Icon name="calendar" size={14} color={colors.primary} />
-                <Text style={styles.chipValue}>{trainingDays} days/wk</Text>
+              <TouchableOpacity
+                style={styles.proPill}
+                onPress={() => nav.navigate(user?.is_pro ? 'AiPlan' : 'Pro')}
+                activeOpacity={0.85}
+              >
+                <Icon name="crown" size={14} color="#4B2F00" />
+                <Text style={styles.proPillText}>{user?.is_pro ? 'PRO' : 'PRO↑'}</Text>
               </TouchableOpacity>
             </View>
-          </GradientBox>
+          </View>
 
-          {/* Clean Health Profile Pill */}
-          <TouchableOpacity
-            style={styles.healthFilterPill}
-            onPress={() => setHealthModalOpen(true)}
-            activeOpacity={0.85}
-          >
-            <Icon name="heartPulse" size={14} color={colors.primary} />
-            <Text style={styles.healthFilterText} numberOfLines={2}>
-              Personal Coach · {homeFeed?.healthSummary || `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
-            </Text>
-            <Text style={styles.healthEditTag}>Edit</Text>
-          </TouchableOpacity>
+          {/* 2. Search Bar */}
+          <View style={styles.searchPill}>
+            <Icon name="search" size={18} color="#8E97A6" />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search workouts, plans..."
+              placeholderTextColor="#8E97A6"
+              style={styles.searchInput}
+              returnKeyType="search"
+            />
+            {!!searchQuery && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Icon name="close" size={16} color="#8E97A6" />
+              </TouchableOpacity>
+            )}
+          </View>
 
-          {/* Clean Per-User Hero Workout Card */}
+          {!!searchQuery.trim() && (
+            <View style={styles.searchResultBox}>
+              {searchResults.length ? searchResults.map((r, i) => (
+                <TouchableOpacity
+                  key={`${r.title}-${i}`}
+                  style={styles.searchResultRow}
+                  onPress={() => openWorkoutOrCatalog(nav, r.title, r.category)}
+                >
+                  <Image source={coverForTitle(r.title, i)} style={styles.searchThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.searchRowTitle} numberOfLines={1}>{r.title}</Text>
+                    <Text style={styles.searchRowMeta}>{r.meta}</Text>
+                  </View>
+                  <Icon name="chevron" size={15} color="#9CA3AF" />
+                </TouchableOpacity>
+              )) : (
+                <TouchableOpacity style={styles.searchEmptyRow} onPress={() => openDiscoverWith({ category: '' })}>
+                  <Text style={styles.searchRowMeta}>Search &ldquo;{searchQuery}&rdquo; in Discover →</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {/* 3. Weekly Goal Card */}
+          <View style={styles.weeklyCard}>
+            <View style={styles.weeklyTopRow}>
+              <Text style={styles.weeklyTitle}>Weekly Goal</Text>
+              <TouchableOpacity style={styles.weeklyCountBtn} onPress={() => setCalOpen(true)}>
+                <Text style={styles.weeklyCountBlue}>{doneDays}</Text>
+                <Text style={styles.weeklyCountTotal}>/{trainingDays}</Text>
+                <Icon name="pencil" size={13} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.weeklyDaysRow}>
+              {week.map((d) => (
+                <TouchableOpacity
+                  key={d.key}
+                  onPress={() => setCalOpen(true)}
+                  style={[
+                    styles.weekDayCircle,
+                    d.done && styles.weekDayDone,
+                    d.isToday && styles.weekDayToday,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.weekDayNum,
+                      d.done && styles.weekDayNumDone,
+                      d.isToday && styles.weekDayNumToday,
+                    ]}
+                  >
+                    {d.date}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {/* Slim Smart Coach shortcut strip inside Weekly Goal footer */}
+            <View style={styles.coachStrip}>
+              <TouchableOpacity style={styles.coachStripItem} onPress={() => setCheckinModalOpen(true)}>
+                <Icon name="heartPulse" size={12} color="#0057FF" />
+                <Text style={styles.coachStripText}>Check-In</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.coachStripItem} onPress={() => setWeeklyModalOpen(true)}>
+                <Icon name="clock" size={12} color="#0057FF" />
+                <Text style={styles.coachStripText}>Habit Report</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.coachStripItem} onPress={() => setHealthModalOpen(true)}>
+                <Icon name="user" size={12} color="#0057FF" />
+                <Text style={styles.coachStripText}>
+                  {activePains.length ? `Safe (${activePains[0]})` : 'Health'}
+                </Text>
+              </TouchableOpacity>
+              {!!coachState?.friendlyMessageTe && (
+                <TouchableOpacity
+                  style={[styles.coachStripItem, styles.coachStripVoice]}
+                  onPress={() => {
+                    setCoachPopup({
+                      kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
+                      slot: coachState?.missedSlot || 'evening',
+                      title: coachState?.missedSlot ? 'Voice Reminder Alert' : `${displayName}'s Daily Coach`,
+                      bodyEn: coachState.friendlyMessageEn,
+                      bodyTe: coachState.friendlyMessageTe,
+                      actionPlan: heroPlan,
+                      actionLabel: isReliefHero ? 'Start Relief' : 'Start Session',
+                    });
+                    if (!speakingTelugu) {
+                      setSpeakingTelugu(true);
+                      speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                    }
+                  }}
+                >
+                  <Icon name="volume" size={12} color="#FFFFFF" />
+                  <Text style={styles.coachStripVoiceText}>తెలుగు</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+
+          {/* 4. Challenge Section + Personalized Blue Hero Card */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>Challenge</Text>
+            <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: 'challenge' })}>
+              <Text style={styles.moreLinkText}>More</Text>
+              <Icon name="chevron" size={15} color="#0057FF" />
+            </TouchableOpacity>
+          </View>
+
           {aiLoading && !heroPlan ? (
-            <View style={styles.loadingHero}>
-              <ActivityIndicator color={colors.primary} size="large" />
-              <Text style={styles.loadingHeroText}>
-                Building {displayName}&apos;s personalized health workout...
-              </Text>
+            <View style={styles.loadingCard}>
+              <ActivityIndicator color="#0057FF" size="large" />
+              <Text style={styles.loadingText}>Building {displayName}&apos;s personalized challenge...</Text>
             </View>
           ) : (
-            <Pressable
-              style={({ pressed }) => [styles.hero, pressed && styles.heroActive]}
-              onPress={() => playWorkoutPlan(heroPlan)}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              decelerationRate="fast"
+              contentContainerStyle={styles.challengeCarousel}
             >
-              <View style={styles.heroCopy}>
-                <Text style={styles.heroKicker}>
-                  {`DAY ${homeFeed?.dayNumber || effectivePerf.dayNumber}${isReliefHero ? ' · PAIN RELIEF' : ''} · FOR ${displayName.toUpperCase()}`}
-                </Text>
-                <Text style={styles.heroTitle} numberOfLines={2}>
-                  {heroPlan?.title || 'PERSONALIZED WORKOUT'}
-                </Text>
-                <Text style={styles.heroSub} numberOfLines={2}>
-                  {heroPlan?.summary || 'Tailored cleanly to your body metrics and health needs.'}
-                </Text>
-                <View style={styles.heroCtaRow}>
-                  <View style={styles.heroCta}>
-                    <Text style={styles.heroCtaText}>{label(lang, 'startNow')}</Text>
-                    <Icon name="play" size={13} color={colors.primary} />
-                  </View>
-                  {!!coachState?.friendlyMessageTe && (
-                    <TouchableOpacity
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        setCoachPopup({
-                          kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
-                          slot: coachState?.missedSlot || 'evening',
-                          title: coachState?.missedSlot ? 'Voice Reminder Alert' : 'Your Daily Coach Brief',
-                          bodyEn: coachState.friendlyMessageEn,
-                          bodyTe: coachState.friendlyMessageTe,
-                          actionPlan: heroPlan,
-                          actionLabel: isReliefHero ? 'Start Relief' : 'Start Session',
-                        });
-                        if (!speakingTelugu) {
-                          setSpeakingTelugu(true);
-                          speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
-                        }
-                      }}
-                      style={styles.heroVoicePill}
-                    >
-                      <Icon name="bell" size={13} color={colors.white} />
-                      <Text style={styles.heroVoiceText}>తెలుగు</Text>
-                    </TouchableOpacity>
-                  )}
+              {/* Card 1: User's Personalized Challenge */}
+              <View style={styles.challengeOuter}>
+                <View style={styles.customBadge}>
+                  <Text style={styles.customBadgeText}>CUSTOMIZED FOR YOU</Text>
                 </View>
-              </View>
-              <View style={styles.heroArt}>
-                <ExerciseArt actionId={heroPlan?.exercises?.[0]?.action_id ?? 15} size={132} glyph="◆" />
-              </View>
-            </Pressable>
-          )}
-
-          {/* Sleek 2-Action Bar: Time Check-In & 7-Day Habit AI Report */}
-          <View style={styles.quickActionPair}>
-            <TouchableOpacity style={styles.quickActionCard} onPress={() => setCheckinModalOpen(true)}>
-              <View style={styles.quickActionIcon}><Icon name="heartPulse" size={16} color={colors.primary} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.quickActionTitle}>Check-In &amp; Relief</Text>
-                <Text style={styles.quickActionSub} numberOfLines={1}>
-                  {hour < 12 ? 'Morning plan check' : hour < 17 ? 'Energy & time update' : 'Evening pain check'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.quickActionCard} onPress={() => setWeeklyModalOpen(true)}>
-              <View style={styles.quickActionIcon}><Icon name="clock" size={16} color={colors.primary} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.quickActionTitle}>Habit &amp; Week Report</Text>
-                <Text style={styles.quickActionSub} numberOfLines={1}>
-                  {weeklyReport?.habitPattern || 'Best reminder times'}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-
-          {/* Today's Personalized Exercises */}
-          {!!personalizedExercises.length && (
-            <View style={styles.report}>
-              <View style={styles.reportHead}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.reportTitle}>{displayName}&apos;s Exercises</Text>
-                  <Text style={styles.reportSubInline}>
-                    {activePains.length ? `Joint protection: ${activePains.join(', ')}` : `BMI ${bmiProfile.bmi || '--'} (${bmiProfile.category})`}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={() => playWorkoutPlan(heroPlan)} style={styles.playAllPill}>
-                  <Icon name="play" size={12} color={colors.white} />
-                  <Text style={styles.playAllText}>Start All</Text>
-                </TouchableOpacity>
-              </View>
-              {personalizedExercises.map((ex: any, i: number) => (
-                <TouchableOpacity
-                  key={`${ex.action_id}-${i}`}
-                  style={styles.exCardRow}
-                  onPress={() => nav.navigate('ExerciseDetail', {
-                    exerciseId: ex.exercise_id ? Number(ex.exercise_id) : undefined,
-                    actionId: Number(ex.action_id ?? 15),
-                    name: ex.name,
-                    lottiePath: ex.lottie_path || null,
-                  })}
-                >
-                  <ExerciseArt actionId={ex.action_id} uri={ex.lottie_path} size={46} style={styles.exThumb} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.exCardName} numberOfLines={1}>{ex.name}</Text>
-                    <Text style={styles.exCardMeta}>{ex.time_sec || 30}s · {ex.rest_sec || 15}s rest</Text>
-                    {!!ex.healthReason && <Text style={styles.exCardNote} numberOfLines={2}>{ex.healthReason}</Text>}
-                  </View>
-                  <Icon name="chevron" size={15} color={colors.textMuted} />
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-
-          {/* Personalized Morning / Evening Plans */}
-          {!!dailyCards.length && (
-            <>
-              <View style={styles.featuredHead}>
-                <View style={styles.headWithIcon}>
-                  <Icon name="star" size={16} color={colors.primary} />
-                  <Text style={styles.featuredTitle}>DAILY ROUTINE FOR {displayName.toUpperCase()}</Text>
-                </View>
-                <TouchableOpacity onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}>
-                  <Text style={styles.featuredMore}>COACH &amp; TIMERS</Text>
-                </TouchableOpacity>
-              </View>
-              {dailyCards.map((c: any, idx: number) => (
-                <PhotoWorkoutCard
-                  key={c.key || idx}
-                  title={String(c.title || 'PERSONAL WORKOUT').toUpperCase()}
-                  minutes={`${c.badge || 'DAILY'} · ${(c.plan?.exercises || []).length} moves`}
-                  level={String(homeFeed?.dayNumber || 1)}
-                  image={COVERS[idx % COVERS.length]}
-                  onPress={() => playWorkoutPlan(c.plan)}
-                />
-              ))}
-            </>
-          )}
-
-          {/* Weekly Goal Card */}
-          <View style={styles.weekCard}>
-            <View style={styles.weekCardHead}>
-              <View>
-                <Text style={styles.weekCardTitle}>WEEKLY GOAL</Text>
-                <Text style={styles.weekCardSub}>{todayName} · {trainingDays} days planned</Text>
-              </View>
-              <View style={styles.weekDone}>
-                <Text style={styles.weekDoneValue}>{doneDays}<Text style={styles.weekDoneTotal}>/{trainingDays}</Text></Text>
-                <Text style={styles.weekDoneLabel}>DONE</Text>
-              </View>
-            </View>
-            <View style={styles.weekTrack}>
-              <View style={[styles.weekTrackFill, { width: `${(doneDays / trainingDays) * 100}%` }]} />
-            </View>
-            <View style={styles.weekDays}>
-              {week.map((d) => (
-                <View key={d.key} style={styles.weekDayWrap}>
-                  {d.isToday ? (
-                    <GradientBox radius={14} style={styles.weekTile}>
-                      <View style={styles.weekTileInner}>
-                        <Text style={styles.weekTileDayOn}>{d.name.charAt(0)}</Text>
-                        <Text style={styles.weekTileDateOn}>{d.date}</Text>
-                      </View>
-                    </GradientBox>
-                  ) : (
-                    <View style={[
-                      styles.weekTile,
-                      d.isTraining ? styles.weekTileTraining : styles.weekTileRest,
-                      d.isPast && !d.isTraining && styles.weekTilePast,
-                    ]}>
-                      <View style={styles.weekTileInner}>
-                        <Text style={[styles.weekTileDay, d.isTraining && styles.weekTileDayBlue]}>{d.name.charAt(0)}</Text>
-                        <Text style={[styles.weekTileDate, d.isTraining && styles.weekTileDateBlue]}>{d.date}</Text>
+                <GradientBox colors={['#006BFF', '#0045E8']} radius={20} style={styles.challengeCard}>
+                  <Image source={WORKOUT_COVERS.planManCutout} resizeMode="cover" style={styles.challengeManImg} />
+                  <TouchableOpacity
+                    activeOpacity={0.95}
+                    onPress={() => playWorkoutPlan(heroPlan)}
+                    style={styles.challengeContent}
+                  >
+                    <View style={styles.challengeTitleRow}>
+                      <Text style={styles.challengeTitle} numberOfLines={2}>
+                        {String(heroPlan?.title || 'FULL BODY FAT BURN').toUpperCase()}
+                      </Text>
+                      <View style={styles.titleArrowCircle}>
+                        <Icon name="chevron" size={12} color="#0057FF" />
                       </View>
                     </View>
-                  )}
-                  <Text style={[styles.weekTileLabel, d.isToday && styles.weekTileLabelOn]}>
-                    {d.isToday ? 'TODAY' : d.isTraining ? 'TRAIN' : 'REST'}
-                  </Text>
+
+                    <View style={styles.challengeMetricsGrid}>
+                      <View style={styles.metricCell}>
+                        <View style={styles.metricIconBox}><Icon name="calendar" size={15} color="#FFFFFF" /></View>
+                        <View>
+                          <Text style={styles.metricValue}>
+                            {heroPlan?.durationMin ? `${heroPlan.durationMin} Min` : '8-23 Min'}
+                          </Text>
+                          <Text style={styles.metricLabel}>Daily Time</Text>
+                        </View>
+                      </View>
+                      <View style={styles.metricCell}>
+                        <View style={styles.metricIconBox}><Icon name="barChart" size={15} color="#FFFFFF" /></View>
+                        <View>
+                          <Text style={styles.metricValue}>{heroLevelLabel}</Text>
+                          <Text style={styles.metricLabel}>Level</Text>
+                        </View>
+                      </View>
+                      <View style={styles.metricCell}>
+                        <View style={styles.metricIconBox}><Icon name="target" size={15} color="#FFFFFF" /></View>
+                        <View>
+                          <Text style={styles.metricValue}>{targetAreaLabel}</Text>
+                          <Text style={styles.metricLabel}>Target area</Text>
+                        </View>
+                      </View>
+                      <View style={styles.metricCell}>
+                        <View style={styles.metricIconBox}><Icon name="check" size={15} color="#FFFFFF" /></View>
+                        <View>
+                          <Text style={styles.metricValue}>No Equipment</Text>
+                          <Text style={styles.metricLabel}>Equipment</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View style={styles.challengeCtaPill}>
+                      <Text style={styles.challengeCtaText}>START DAY {dayNum}</Text>
+                      <View style={styles.ctaArrowCircle}>
+                        <Icon name="arrowRight" size={13} color="#FFFFFF" />
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                </GradientBox>
+              </View>
+
+              {/* Card 2: Peeking 28-Day / Evening Recovery Challenge */}
+              <View style={[styles.challengeOuter, { paddingTop: 12 }]}>
+                <GradientBox colors={['#005AE0', '#0038B8']} radius={20} style={styles.challengeCard}>
+                  <TouchableOpacity
+                    activeOpacity={0.95}
+                    onPress={() => eveningCardPlan ? playWorkoutPlan(eveningCardPlan) : openDiscoverWith({ category: 'challenge' })}
+                    style={styles.challengeContent}
+                  >
+                    <Text style={styles.secondCardKicker}>28 DAYS FULL BODY</Text>
+                    <Text style={styles.challengeTitle} numberOfLines={2}>
+                      {String(eveningCardPlan?.title || 'FULL BODY CHALLENGE').toUpperCase()}
+                    </Text>
+                    <Text style={styles.secondCardSub} numberOfLines={3}>
+                      {eveningCardPlan?.summary || 'Start your steady muscle toning & evening flexibility progression week by week.'}
+                    </Text>
+                    <View style={[styles.challengeCtaPill, { marginTop: 22 }]}>
+                      <Text style={styles.challengeCtaText}>START</Text>
+                      <View style={styles.ctaArrowCircle}>
+                        <Icon name="arrowRight" size={13} color="#FFFFFF" />
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                </GradientBox>
+              </View>
+            </ScrollView>
+          )}
+
+          {/* 5. Body Focus Section */}
+          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 22, marginBottom: 12 }]}>Body Focus</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipTabsRow}>
+            {BODY_FOCUS_TABS.map((area) => {
+              const active = focusArea === area;
+              return (
+                <TouchableOpacity
+                  key={area}
+                  onPress={() => setFocusArea(area)}
+                  style={[styles.focusTab, active && styles.focusTabActive]}
+                >
+                  <Text style={[styles.focusTabText, active && styles.focusTabTextActive]}>{area}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.peekColsWrap}>
+            {focusColumns.map((col) => (
+              <View key={col.area} style={styles.peekCol}>
+                {col.items.map((item, idx) => (
+                  <TouchableOpacity
+                    key={`${col.area}-${item.name}`}
+                    style={styles.workoutListRow}
+                    onPress={() => openWorkoutOrCatalog(nav, item.name, col.area)}
+                  >
+                    <Image source={coverForTitle(`${col.area} ${item.name}`, idx)} style={styles.listThumb} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listTitle} numberOfLines={1}>{item.name}</Text>
+                      <Text style={styles.listMeta}>{item.meta}</Text>
+                      <IntensityBolts level={idx + 1} />
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* 6. Two-Row Quick Filter Chips */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickGridOuter}>
+            <View style={styles.quickGridRows}>
+              {[0, 4].map((offset) => (
+                <View key={offset} style={styles.quickGridRow}>
+                  {QUICK_FILTER_CHIPS.slice(offset, offset + 4).map((q) => (
+                    <TouchableOpacity
+                      key={q.label}
+                      style={styles.quickFilterChip}
+                      onPress={() => {
+                        if (q.action === 'checkin') setCheckinModalOpen(true);
+                        else openDiscoverWith({ category: q.category, level: q.level });
+                      }}
+                    >
+                      <Icon name={q.icon} size={15} color="#0057FF" />
+                      <Text style={styles.quickFilterText}>{q.label}</Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
               ))}
             </View>
-          </View>
+          </ScrollView>
 
-          {/* Daily Hydration Tracker */}
-          <View style={styles.waterCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.waterKicker}>DAILY HYDRATION</Text>
-              <Text style={styles.waterVal}>
-                {water.ml} / {water.targetMl} ml ({water.glasses} glasses)
-              </Text>
+          {/* 7. Custom Workout Banner */}
+          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 22, marginBottom: 12 }]}>Custom Workout</Text>
+          <TouchableOpacity activeOpacity={0.92} onPress={() => nav.navigate('CustomWorkoutBuilder')}>
+            <GradientBox colors={['#006BFF', '#0047EB']} radius={20} style={styles.customBanner}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.customBannerTitle}>CREATE{'\n'}YOUR OWN</Text>
+                <View style={styles.goPillWhite}>
+                  <Text style={styles.goPillBlueText}>GO</Text>
+                </View>
+              </View>
+              <View style={styles.customGlassWrap}>
+                <View style={styles.customGlassBack} />
+                <View style={styles.customGlassFront}>
+                  <Icon name="pencil" size={26} color="#FFFFFF" />
+                </View>
+              </View>
+            </GradientBox>
+          </TouchableOpacity>
+
+          {/* 8. Recommended Banner (Height Increase / Focus) */}
+          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 24, marginBottom: 12 }]}>Recommended</Text>
+          <TouchableOpacity activeOpacity={0.92} onPress={() => openDiscoverWith({ category: '' })}>
+            <GradientBox colors={['#DCEAFB', '#BED8FA']} radius={18} style={styles.recommendedBanner}>
+              <View style={styles.recCopy}>
+                <Text style={styles.recTitle}>HEIGHT{'\n'}INCREASE</Text>
+                <Text style={styles.recSub}>Unlock your maximum height potential</Text>
+                <View style={styles.recPill}>
+                  <Text style={styles.recPillText}>7 Workouts</Text>
+                </View>
+              </View>
+              <Image source={WORKOUT_COVERS.discover1} resizeMode="cover" style={styles.recImg} />
+            </GradientBox>
+          </TouchableOpacity>
+
+          {/* 9. Just For You (2-Row Peeking Columns) */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>Just For You</Text>
+            <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: '' })}>
+              <Text style={styles.moreLinkText}>More</Text>
+              <Icon name="chevron" size={15} color="#0057FF" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.peekColsWrap}>
+            {justForYouColumns.map((col, ci) => (
+              <View key={ci} style={styles.peekCol}>
+                {col.map((it, ri) => (
+                  <TouchableOpacity key={`${it.title}-${ri}`} style={styles.workoutListRow} onPress={it.onPress}>
+                    <Image source={coverForTitle(it.title, ci * 2 + ri)} style={styles.listThumb} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listTitle} numberOfLines={1}>{it.title}</Text>
+                      <Text style={styles.listMeta}>{it.meta}</Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* 10. Stretch & Warm Up */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>Stretch &amp; Warm Up</Text>
+            <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: 'stretch' })}>
+              <Text style={styles.moreLinkText}>More</Text>
+              <Icon name="chevron" size={15} color="#0057FF" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stretchScroll}>
+            {STRETCH_CARDS.map((card) => (
+              <TouchableOpacity
+                key={card.title}
+                activeOpacity={0.9}
+                style={styles.stretchCard}
+                onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
+              >
+                <Image source={card.image} resizeMode="cover" style={styles.stretchImg} />
+                <View style={styles.stretchShade} />
+                <Text style={styles.stretchTitle} numberOfLines={1}>{card.title}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* 11. Popular Goals */}
+          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 22, marginBottom: 12 }]}>Popular Goals</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipTabsRow}>
+            {POPULAR_GOAL_TABS.map((g) => {
+              const active = goalTab === g;
+              return (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setGoalTab(g)}
+                  style={[styles.focusTab, active && styles.focusTabActive]}
+                >
+                  <Text style={[styles.focusTabText, active && styles.focusTabTextActive]}>{g}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.goalCardsWrap}>
+            {orderedGoalCards.map((gc) => (
+              <View key={gc.goal} style={styles.goalWhiteCard}>
+                {gc.items.map((item, idx) => (
+                  <TouchableOpacity
+                    key={item.title}
+                    style={styles.goalRowItem}
+                    onPress={() => openWorkoutOrCatalog(nav, item.title, gc.category)}
+                  >
+                    <Image source={coverForTitle(item.title, idx)} style={styles.goalRowThumb} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.goalRowTitle} numberOfLines={2}>{item.title}</Text>
+                      <Text style={styles.goalRowMeta}>{item.meta}</Text>
+                    </View>
+                    <View style={styles.goalCircleArrow}>
+                      <Icon name="arrowRight" size={13} color="#FFFFFF" />
+                    </View>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  style={styles.goalCardMore}
+                  onPress={() => openDiscoverWith({ category: gc.category })}
+                >
+                  <Text style={styles.moreLinkText}>More</Text>
+                  <Icon name="chevron" size={14} color="#0057FF" />
+                </TouchableOpacity>
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* 12. Dark Explore Collage Banner + Hydration & Tell Us CTA */}
+          <TouchableOpacity
+            activeOpacity={0.92}
+            style={styles.exploreBanner}
+            onPress={() => openDiscoverWith({ category: '' })}
+          >
+            <Image source={WORKOUT_COVERS.arm} resizeMode="cover" style={styles.exploreBg1} />
+            <Image source={WORKOUT_COVERS.abs} resizeMode="cover" style={styles.exploreBg2} />
+            <View style={styles.exploreDarkOverlay} />
+            <View style={styles.exploreInner}>
+              <Text style={styles.exploreTitle}>Explore more{'\n'}workouts</Text>
+              <View style={styles.exploreGoBtn}>
+                <Text style={styles.exploreGoText}>Go</Text>
+              </View>
             </View>
+          </TouchableOpacity>
+
+          <View style={styles.waterMiniRow}>
+            <Icon name="heartPulse" size={15} color="#0057FF" />
+            <Text style={styles.waterMiniText}>
+              Hydration today: {water.ml} / {water.targetMl} ml
+            </Text>
             <TouchableOpacity
-              style={styles.waterBtn}
+              style={styles.waterMiniBtn}
               onPress={async () => {
                 const updated = await addHydrationGlass(1, Number(profile.weightKg || settings?.weight_kg || 70));
                 setWater(updated);
               }}
             >
-              <Icon name="plus" size={14} color={colors.white} />
-              <Text style={styles.waterBtnText}>+250 ml</Text>
+              <Text style={styles.waterMiniBtnText}>+250 ml</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Stats Row */}
-          <View style={styles.stats}>
-            <Stat icon="check" value={String(dashboard?.totals?.sessions || 0)} label="Workouts" />
-            <Stat icon="clock" value={String(Math.round((dashboard?.totals?.total_seconds || 0) / 60))} label="Minutes" />
-            <Stat icon="flame" value={String(Math.round(dashboard?.totals?.total_calories || 0))} label="kcal burned" />
+          <View style={styles.cantFindDividerRow}>
+            <View style={styles.hairline} />
+            <Text style={styles.cantFindText}>Can&apos;t find what you want?</Text>
+            <View style={styles.hairline} />
           </View>
-
-          {/* Motivation Card */}
-          <Pressable style={({ pressed }) => [styles.quote, pressed && styles.quotePressed]} onPress={shuffleQuote}>
-            <View style={styles.quoteHead}>
-              <View style={styles.quoteIcon}><Icon name="star" size={13} color={colors.white} /></View>
-              <Text style={styles.quoteKicker}>{motivation.headline}</Text>
-              <View style={{ marginLeft: 'auto', flexDirection: 'row', gap: 6 }}>
-                <TouchableOpacity
-                  onPress={() => {
-                    if (speakingQuote) { stopCoachSpeech(); setSpeakingQuote(false); }
-                    else {
-                      setSpeakingQuote(true);
-                      speakCoachText(`${motivation.message} ${motivation.quote}`, lang, settings?.voice_rate, () => setSpeakingQuote(false));
-                    }
-                  }}
-                  style={styles.quoteRefresh}
-                >
-                  <Icon name="bell" size={12} color={colors.primary} />
-                  <Text style={styles.quoteRefreshText}>{speakingQuote ? 'STOP' : 'SPEAK'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={shuffleQuote} style={styles.quoteRefresh}>
-                  <Icon name="share" size={12} color={colors.primary} />
-                  <Text style={styles.quoteRefreshText}>{quoteLoading ? '...' : 'NEW'}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            <Text style={styles.quoteMessage}>{motivation.message}</Text>
-            <Text style={styles.quoteText} numberOfLines={3}>“{motivation.quote}”</Text>
-          </Pressable>
-
-          {/* Footer Library Link */}
-          <TouchableOpacity style={styles.catalogBtn} onPress={() => nav.navigate('Workouts')}>
-            <Icon name="dumbbell" size={16} color={colors.primary} />
-            <Text style={styles.catalogBtnText}>Browse Full Workout Library</Text>
-            <Icon name="chevron" size={15} color={colors.primary} />
+          <TouchableOpacity
+            style={styles.tellUsBtn}
+            onPress={() => nav.navigate('SuggestFeatures')}
+          >
+            <Icon name="pencil" size={16} color="#0057FF" />
+            <Text style={styles.tellUsBtnText}>Tell us what you need</Text>
           </TouchableOpacity>
-          <View style={{ height: 24 }} />
+
+          <View style={{ height: 28 }} />
         </ScreenEnter>
       </ScrollView>
 
       <CalendarModal visible={calOpen} onClose={() => setCalOpen(false)} weeklyDays={trainingDays} firstDayOfWeek={profile.firstDayOfWeek} />
-      <ChipInfoModal info={chipInfo} onClose={() => setChipInfo(null)} />
 
       {/* Centered Clean Popup Alert for Reminder & Pain-Relief (with Telugu Audio) */}
       <Modal visible={!!coachPopup} transparent animationType="fade" onRequestClose={() => { stopCoachSpeech(); setCoachPopup(null); }}>
@@ -918,12 +1174,12 @@ export default function HomeScreen() {
                 <Icon
                   name={coachPopup?.kind === 'relief' ? 'heartPulse' : 'bell'}
                   size={20}
-                  color={coachPopup?.kind === 'relief' ? '#E11D48' : colors.primary}
+                  color={coachPopup?.kind === 'relief' ? '#E11D48' : '#0057FF'}
                 />
               </View>
               <Text style={styles.popupTitle}>{coachPopup?.title}</Text>
               <TouchableOpacity onPress={() => { stopCoachSpeech(); setCoachPopup(null); }}>
-                <Icon name="close" size={20} color={colors.textMuted} />
+                <Icon name="close" size={20} color="#9CA3AF" />
               </TouchableOpacity>
             </View>
             <Text style={styles.popupBodyEn}>{coachPopup?.bodyEn}</Text>
@@ -944,7 +1200,7 @@ export default function HomeScreen() {
                   }}
                   style={styles.popupVoiceBtn}
                 >
-                  <Icon name="bell" size={14} color={colors.primary} />
+                  <Icon name="volume" size={14} color="#0057FF" />
                   <Text style={styles.popupVoiceText}>{speakingTelugu ? 'Stop Voice' : 'Speak Telugu'}</Text>
                 </TouchableOpacity>
               )}
@@ -971,7 +1227,7 @@ export default function HomeScreen() {
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>7-Day Habit &amp; Timing Report</Text>
               <TouchableOpacity onPress={() => setWeeklyModalOpen(false)}>
-                <Icon name="close" size={20} color={colors.text} />
+                <Icon name="close" size={20} color="#111827" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
@@ -1042,7 +1298,7 @@ export default function HomeScreen() {
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>Health Profile for {displayName}</Text>
               <TouchableOpacity onPress={() => setHealthModalOpen(false)}>
-                <Icon name="close" size={20} color={colors.text} />
+                <Icon name="close" size={20} color="#111827" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
@@ -1117,7 +1373,7 @@ export default function HomeScreen() {
                     : `Evening Check-In · ${displayName}`}
               </Text>
               <TouchableOpacity onPress={() => setCheckinModalOpen(false)}>
-                <Icon name="close" size={20} color={colors.text} />
+                <Icon name="close" size={20} color="#111827" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
@@ -1170,7 +1426,7 @@ export default function HomeScreen() {
                 value={ciNote}
                 onChangeText={setCiNote}
                 placeholder="Any pain, fatigue, or health note"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor="#9CA3AF"
                 style={styles.modalInput}
               />
             </ScrollView>
@@ -1190,7 +1446,7 @@ export default function HomeScreen() {
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>Day {homeFeed?.dayNumber || 1} Feedback</Text>
               <TouchableOpacity onPress={() => setFeedbackModalOpen(false)}>
-                <Icon name="close" size={20} color={colors.text} />
+                <Icon name="close" size={20} color="#111827" />
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
@@ -1225,7 +1481,7 @@ export default function HomeScreen() {
                 value={fbNote}
                 onChangeText={setFbNote}
                 placeholder="Any specific feedback or issue"
-                placeholderTextColor={colors.textMuted}
+                placeholderTextColor="#9CA3AF"
                 style={styles.modalInput}
               />
             </ScrollView>
@@ -1241,215 +1497,280 @@ export default function HomeScreen() {
   );
 }
 
-function Stat({ icon, value, label }: { icon: any; value: string; label: string }) {
-  return (
-    <View style={[styles.stat, shadows.card]}>
-      <Icon name={icon} size={16} color={colors.primary} />
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.canvas },
-  scroll: { paddingBottom: 90 },
-  profileCard: { marginHorizontal: spacing.lg, marginTop: spacing.lg, padding: spacing.lg, borderWidth: 1, borderColor: '#DCE7FF' },
-  profileTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatarWrap: { width: 50, height: 50 },
-  avatarImg: { width: 50, height: 50, borderRadius: 24, borderWidth: 2, borderColor: colors.white, backgroundColor: '#EAF0FF' },
-  avatarGradient: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center', ...shadows.button },
-  avatarInitial: { color: colors.white, fontSize: 20, fontWeight: '900' },
-  onlineDot: { position: 'absolute', right: -1, bottom: -1, width: 13, height: 13, borderRadius: 7, backgroundColor: '#2ED47A', borderWidth: 2, borderColor: colors.white },
-  settingsBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  timeGreet: { color: colors.primary, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
-  name: { color: colors.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.6, marginTop: 2 },
-  profileChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  profileChip: {
-    width: '48%', flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    backgroundColor: colors.white, borderRadius: 12, paddingVertical: 9, paddingHorizontal: 6, borderWidth: 1, borderColor: '#E3E9F7',
-  },
-  chipValue: { color: colors.text, fontSize: 11, fontWeight: '800', flexShrink: 1, textAlign: 'center' },
+  root: { flex: 1, backgroundColor: '#FFFFFF' },
+  scroll: { paddingBottom: 40 },
+  padH: { paddingHorizontal: 18 },
 
-  healthFilterPill: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md,
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#EAF0FF', borderRadius: radius.lg, paddingHorizontal: 12, paddingVertical: 9,
-    borderWidth: 1, borderColor: '#CFE0FF',
+  topBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 18, paddingTop: 10, paddingBottom: 12,
   },
-  healthFilterText: { flex: 1, fontSize: 11, fontWeight: '800', color: colors.primary, lineHeight: 16 },
-  healthEditTag: { fontSize: 11, fontWeight: '900', color: colors.white, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-
-  loadingHero: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md, minHeight: 160, borderRadius: radius.xl,
-    backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: 10, ...shadows.card,
-  },
-  loadingHeroText: { fontSize: 12, color: colors.textSecondary, fontWeight: '700', textAlign: 'center' },
-
-  hero: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md, minHeight: 186, borderRadius: radius.xl,
-    backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center',
-    padding: spacing.lg, overflow: 'hidden', ...shadows.button, borderWidth: 1.5, borderColor: 'transparent',
-  },
-  heroActive: { transform: [{ scale: 0.985 }], borderColor: colors.white, opacity: 0.95 },
-  heroCopy: { flex: 1, zIndex: 2 },
-  heroKicker: { ...typography.tiny, color: 'rgba(255,255,255,0.8)', letterSpacing: 1.1 },
-  heroTitle: { ...typography.h2, color: colors.white, marginTop: 6, lineHeight: 27 },
-  heroSub: { ...typography.caption, color: 'rgba(255,255,255,0.86)', marginTop: 6, lineHeight: 17 },
-  heroCtaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
-  heroCta: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 8,
-  },
-  heroCtaText: { ...typography.caption, color: colors.primary, fontWeight: '800' },
-  heroVoicePill: {
+  appTitle: { fontSize: 21, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  streakIconBtn: { padding: 4 },
+  proPill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 7,
+    backgroundColor: '#FDE7BE', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6,
   },
-  heroVoiceText: { color: colors.white, fontSize: 11, fontWeight: '800' },
-  heroArt: {
-    width: 124, height: 142, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: radius.lg, marginLeft: -6,
+  proPillText: { fontSize: 12, fontWeight: '900', color: '#4B2E00', letterSpacing: 0.4 },
+
+  searchPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    marginHorizontal: 18, backgroundColor: '#F1F3F6',
+    borderRadius: 999, paddingHorizontal: 16, height: 46,
+  },
+  searchInput: { flex: 1, fontSize: 14, color: '#111827', fontWeight: '500' },
+  searchResultBox: {
+    marginHorizontal: 18, marginTop: 8, backgroundColor: '#FFFFFF',
+    borderRadius: 14, borderWidth: 1, borderColor: '#ECEFF4', overflow: 'hidden', ...shadows.card,
+  },
+  searchResultRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10,
+    borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
+  },
+  searchThumb: { width: 42, height: 42, borderRadius: 8 },
+  searchRowTitle: { fontSize: 13, fontWeight: '800', color: '#111827' },
+  searchRowMeta: { fontSize: 11, color: '#6B7280', marginTop: 2 },
+  searchEmptyRow: { padding: 12, alignItems: 'center' },
+
+  weeklyCard: {
+    marginHorizontal: 18, marginTop: 14, backgroundColor: '#FFFFFF',
+    borderRadius: 18, padding: 16, borderWidth: 1, borderColor: '#EEF1F6',
+    shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+  },
+  weeklyTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  weeklyTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
+  weeklyCountBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  weeklyCountBlue: { fontSize: 16, fontWeight: '900', color: '#0057FF' },
+  weeklyCountTotal: { fontSize: 14, fontWeight: '700', color: '#374151', marginRight: 2 },
+  weeklyDaysRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 },
+  weekDayCircle: {
+    width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+  },
+  weekDayToday: { borderWidth: 1.5, borderColor: '#9DBEFF', backgroundColor: '#F5F8FF' },
+  weekDayDone: { backgroundColor: '#0057FF' },
+  weekDayNum: { fontSize: 15, fontWeight: '700', color: '#6B7280' },
+  weekDayNumToday: { color: '#0057FF', fontWeight: '900' },
+  weekDayNumDone: { color: '#FFFFFF', fontWeight: '900' },
+  coachStrip: {
+    flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 7,
+    marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#F2F4F8',
+  },
+  coachStripItem: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#F3F6FC', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5,
+  },
+  coachStripText: { fontSize: 11, fontWeight: '700', color: '#1F2937' },
+  coachStripVoice: { backgroundColor: '#0057FF', marginLeft: 'auto' },
+  coachStripVoiceText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+
+  sectionHeaderRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 18, marginTop: 22, marginBottom: 10,
+  },
+  sectionHeading: { fontSize: 19, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+  moreLinkBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  moreLinkText: { fontSize: 13, fontWeight: '700', color: '#0057FF' },
+
+  loadingCard: {
+    marginHorizontal: 18, minHeight: 190, borderRadius: 20, backgroundColor: '#F6F8FC',
+    alignItems: 'center', justifyContent: 'center', gap: 10, padding: 20,
+  },
+  loadingText: { fontSize: 12, fontWeight: '700', color: '#4B5563' },
+
+  challengeCarousel: { paddingLeft: 18, paddingRight: 10, gap: 12 },
+  challengeOuter: { width: CHALLENGE_CARD_W, position: 'relative', paddingTop: 12 },
+  customBadge: {
+    position: 'absolute', top: 0, left: 16, zIndex: 10,
+    backgroundColor: '#F7D8BA', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4,
+  },
+  customBadgeText: { fontSize: 10, fontWeight: '900', color: '#4B2E08', letterSpacing: 0.5 },
+  challengeCard: { minHeight: 230, overflow: 'hidden', position: 'relative' },
+  challengeManImg: {
+    position: 'absolute', right: -14, bottom: 26, width: 158, height: 194, opacity: 0.94,
+  },
+  challengeContent: { padding: 18, paddingTop: 22, justifyContent: 'space-between', minHeight: 230 },
+  challengeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '64%' },
+  challengeTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25, flexShrink: 1 },
+  titleArrowCircle: {
+    width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  challengeMetricsGrid: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14, maxWidth: '88%',
+  },
+  metricCell: { width: '46%', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  metricIconBox: {
+    width: 32, height: 32, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  metricValue: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
+  metricLabel: { fontSize: 10, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
+  challengeCtaPill: {
+    marginTop: 16, height: 46, borderRadius: 999, backgroundColor: '#FFFFFF',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
+  },
+  challengeCtaText: { fontSize: 15, fontWeight: '900', color: '#0057FF', letterSpacing: 0.4 },
+  ctaArrowCircle: {
+    position: 'absolute', right: 8, width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#0057FF', alignItems: 'center', justifyContent: 'center',
+  },
+  secondCardKicker: { fontSize: 13, fontWeight: '800', color: 'rgba(255,255,255,0.85)', marginBottom: 4 },
+  secondCardSub: { fontSize: 12, color: 'rgba(255,255,255,0.82)', lineHeight: 18, marginTop: 10 },
+
+  chipTabsRow: { paddingHorizontal: 18, gap: 9, paddingBottom: 14 },
+  focusTab: {
+    paddingHorizontal: 18, height: 36, borderRadius: 999, backgroundColor: '#F1F3F6',
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'transparent',
+  },
+  focusTabActive: { backgroundColor: '#FFFFFF', borderColor: '#0057FF' },
+  focusTabText: { fontSize: 13, fontWeight: '700', color: '#374151' },
+  focusTabTextActive: { color: '#0057FF', fontWeight: '800' },
+
+  peekColsWrap: { paddingLeft: 18, paddingRight: 10, gap: 16 },
+  peekCol: { width: PEEK_COL_W, gap: 12 },
+  workoutListRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  listThumb: { width: 74, height: 74, borderRadius: 12, backgroundColor: '#E5E7EB' },
+  listTitle: { fontSize: 15, fontWeight: '800', color: '#111827' },
+  listMeta: { fontSize: 12, color: '#6B7280', fontWeight: '600', marginTop: 4 },
+
+  quickGridOuter: { paddingHorizontal: 18, marginTop: 22 },
+  quickGridRows: { gap: 10 },
+  quickGridRow: { flexDirection: 'row', gap: 10 },
+  quickFilterChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 7,
+    backgroundColor: '#F1F3F6', borderRadius: 10, paddingHorizontal: 14, height: 42,
+  },
+  quickFilterText: { fontSize: 13, fontWeight: '700', color: '#1F2937' },
+
+  customBanner: {
+    marginHorizontal: 18, minHeight: 126, padding: 20, flexDirection: 'row', alignItems: 'center',
+  },
+  customBannerTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', lineHeight: 27 },
+  goPillWhite: {
+    marginTop: 14, alignSelf: 'flex-start', backgroundColor: '#FFFFFF', borderRadius: 999,
+    paddingHorizontal: 24, paddingVertical: 8,
+  },
+  goPillBlueText: { fontSize: 14, fontWeight: '900', color: '#0057FF' },
+  customGlassWrap: { width: 74, height: 74, justifyContent: 'center', alignItems: 'center' },
+  customGlassBack: {
+    position: 'absolute', width: 58, height: 58, borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.2)', transform: [{ rotate: '12deg' }, { translateX: 8 }],
+  },
+  customGlassFront: {
+    width: 58, height: 58, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.28)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', alignItems: 'center', justifyContent: 'center',
   },
 
-  quickActionPair: {
-    flexDirection: 'row', gap: 10, marginHorizontal: spacing.lg, marginTop: spacing.md,
+  recommendedBanner: {
+    marginHorizontal: 18, height: 148, flexDirection: 'row', alignItems: 'center',
+    overflow: 'hidden', paddingLeft: 20,
   },
-  quickActionCard: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9,
-    backgroundColor: colors.white, borderRadius: radius.lg, padding: 12,
-    borderWidth: 1, borderColor: '#DCE7FF', ...shadows.card,
+  recCopy: { flex: 1, justifyContent: 'center' },
+  recTitle: { fontSize: 20, fontWeight: '900', color: '#FFFFFF', lineHeight: 24, textShadowColor: 'rgba(0,0,0,0.12)', textShadowRadius: 3 },
+  recSub: { fontSize: 12, color: 'rgba(255,255,255,0.92)', fontWeight: '600', marginTop: 6, lineHeight: 16 },
+  recPill: {
+    marginTop: 12, alignSelf: 'flex-start', backgroundColor: '#758DA9',
+    borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
   },
-  quickActionIcon: {
-    width: 34, height: 34, borderRadius: 10, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
+  recPillText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+  recImg: { width: 156, height: 148 },
+
+  stretchScroll: { paddingHorizontal: 18, gap: 12 },
+  stretchCard: {
+    width: 196, height: 114, borderRadius: 14, overflow: 'hidden',
+    backgroundColor: '#E5E7EB', justifyContent: 'flex-end',
   },
-  quickActionTitle: { fontSize: 12, fontWeight: '900', color: colors.text },
-  quickActionSub: { fontSize: 10, color: colors.textSecondary, marginTop: 2 },
+  stretchImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+  stretchShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(12,18,32,0.34)' },
+  stretchTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '900', padding: 12 },
 
-  featuredHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, marginTop: spacing.xl, marginBottom: spacing.md },
-  headWithIcon: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
-  featuredTitle: { color: colors.text, fontSize: 14, fontWeight: '900', letterSpacing: 0.5 },
-  featuredMore: { color: colors.primary, fontSize: 11, fontWeight: '800' },
-
-  report: { marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, ...shadows.card },
-  reportHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  reportTitle: { ...typography.h3, color: colors.text },
-  reportSubInline: { fontSize: 11, color: colors.primary, fontWeight: '700', marginTop: 2 },
-  playAllPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7 },
-  playAllText: { color: colors.white, fontSize: 11, fontWeight: '800' },
-  exCardRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10,
-    borderTopWidth: 1, borderTopColor: colors.divider,
+  goalCardsWrap: { paddingLeft: 18, paddingRight: 10, gap: 14 },
+  goalWhiteCard: {
+    width: SCREEN_WIDTH * 0.82, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 16,
+    borderWidth: 1, borderColor: '#EEF1F6',
+    shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2,
+    gap: 14,
   },
-  exThumb: { backgroundColor: '#EAF0FF', borderRadius: 10, overflow: 'hidden' },
-  exCardName: { ...typography.caption, color: colors.text, fontWeight: '800' },
-  exCardMeta: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
-  exCardNote: { fontSize: 11, color: colors.primary, marginTop: 2 },
-
-  weekCard: { marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg, ...shadows.card },
-  weekCardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  weekCardTitle: { color: colors.text, fontSize: 14, fontWeight: '900', letterSpacing: 0.8 },
-  weekCardSub: { color: colors.textSecondary, fontSize: 11, marginTop: 3, textTransform: 'capitalize' },
-  weekDone: { alignItems: 'flex-end' },
-  weekDoneValue: { color: colors.primary, fontSize: 20, fontWeight: '900' },
-  weekDoneTotal: { color: colors.textMuted, fontSize: 13, fontWeight: '700' },
-  weekDoneLabel: { color: colors.textMuted, fontSize: 9, fontWeight: '800', letterSpacing: 1 },
-  weekTrack: { height: 5, borderRadius: 3, backgroundColor: '#EDF0F6', marginTop: 12, overflow: 'hidden' },
-  weekTrackFill: { height: 5, borderRadius: 3, backgroundColor: colors.primary },
-  weekDays: { flexDirection: 'row', justifyContent: 'space-between', gap: 4, marginTop: 16 },
-  weekDayWrap: { alignItems: 'center', flex: 1 },
-  weekTile: { width: 42, height: 52, borderRadius: 14 },
-  weekTileInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  weekTileTraining: { backgroundColor: '#EAF0FF' },
-  weekTileRest: { backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
-  weekTilePast: { opacity: 0.55 },
-  weekTileDay: { color: colors.textMuted, fontSize: 10, fontWeight: '800' },
-  weekTileDayBlue: { color: colors.primary },
-  weekTileDate: { color: colors.text, fontSize: 17, fontWeight: '800', marginTop: 2 },
-  weekTileDateBlue: { color: colors.primary },
-  weekTileDayOn: { color: 'rgba(255,255,255,0.85)', fontSize: 10, fontWeight: '800' },
-  weekTileDateOn: { color: colors.white, fontSize: 18, fontWeight: '900', marginTop: 2 },
-  weekTileLabel: { color: colors.textMuted, fontSize: 8, fontWeight: '800', letterSpacing: 0.4, marginTop: 7 },
-  weekTileLabelOn: { color: colors.primary },
-
-  waterCard: {
-    marginHorizontal: spacing.lg, marginTop: spacing.md, backgroundColor: colors.white, borderRadius: radius.lg,
-    padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 10, ...shadows.card,
+  goalRowItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  goalRowThumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: '#E5E7EB' },
+  goalRowTitle: { fontSize: 15, fontWeight: '800', color: '#111827', lineHeight: 20 },
+  goalRowMeta: { fontSize: 12, color: '#6B7280', fontWeight: '600', marginTop: 4 },
+  goalCircleArrow: {
+    width: 24, height: 24, borderRadius: 12, backgroundColor: '#111827',
+    alignItems: 'center', justifyContent: 'center',
   },
-  waterKicker: { fontSize: 9, fontWeight: '900', color: colors.primary, letterSpacing: 0.8 },
-  waterVal: { fontSize: 13, fontWeight: '800', color: colors.text, marginTop: 2 },
-  waterBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 },
-  waterBtnText: { color: colors.white, fontSize: 11, fontWeight: '800' },
+  goalCardMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2, paddingTop: 2 },
 
-  stats: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
-  stat: { flex: 1, alignItems: 'center', gap: 4, backgroundColor: colors.white, borderRadius: radius.lg, paddingVertical: 14, ...shadows.card },
-  statValue: { ...typography.h3, color: colors.text, marginTop: 2 },
-  statLabel: { ...typography.tiny, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5 },
-
-  quote: {
-    marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: '#EEF3FF', borderRadius: radius.lg,
-    padding: spacing.md, borderLeftWidth: 3, borderLeftColor: colors.primary, borderWidth: 1, borderColor: '#DCE6FF',
+  exploreBanner: {
+    marginHorizontal: 18, marginTop: 24, height: 104, borderRadius: 18, overflow: 'hidden',
+    backgroundColor: '#111D36', justifyContent: 'center',
   },
-  quotePressed: { transform: [{ scale: 0.985 }], backgroundColor: '#E4EDFF' },
-  quoteHead: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 8 },
-  quoteIcon: { width: 22, height: 22, borderRadius: 6, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  quoteKicker: { ...typography.tiny, color: colors.primary, fontWeight: '800', letterSpacing: 1 },
-  quoteRefresh: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.white, borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 4 },
-  quoteRefreshText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
-  quoteMessage: { fontSize: 12, color: colors.textSecondary, lineHeight: 17, marginBottom: 6 },
-  quoteText: { ...typography.body, color: colors.text, fontStyle: 'italic', lineHeight: 20 },
-
-  catalogBtn: {
-    marginHorizontal: spacing.lg, marginTop: spacing.lg, backgroundColor: colors.white, borderRadius: radius.pill,
-    paddingVertical: 13, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    borderWidth: 1, borderColor: '#C8D8FF',
+  exploreBg1: { position: 'absolute', left: 30, top: -12, width: 120, height: 130, opacity: 0.42, transform: [{ rotate: '-8deg' }] },
+  exploreBg2: { position: 'absolute', right: 80, top: -10, width: 130, height: 130, opacity: 0.42, transform: [{ rotate: '6deg' }] },
+  exploreDarkOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(13,24,48,0.62)' },
+  exploreInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
+  exploreTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', lineHeight: 23 },
+  exploreGoBtn: {
+    backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 22, paddingVertical: 8,
   },
-  catalogBtnText: { fontSize: 13, fontWeight: '800', color: colors.primary },
+  exploreGoText: { fontSize: 14, fontWeight: '900', color: '#111827' },
 
-  centerBackdrop: {
-    flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: spacing.lg,
+  waterMiniRow: {
+    marginHorizontal: 18, marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: '#F5F7FB', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10,
   },
+  waterMiniText: { flex: 1, fontSize: 12, fontWeight: '700', color: '#374151' },
+  waterMiniBtn: { backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 },
+  waterMiniBtnText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+
+  cantFindDividerRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 18, marginTop: 22, marginBottom: 14,
+  },
+  hairline: { flex: 1, height: 1, backgroundColor: '#E5E7EB' },
+  cantFindText: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
+  tellUsBtn: {
+    marginHorizontal: 18, height: 48, borderRadius: 999, backgroundColor: '#F1F3F6',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  tellUsBtnText: { fontSize: 14, fontWeight: '800', color: '#0057FF' },
+
+  centerBackdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: spacing.lg },
   popupCard: {
     backgroundColor: colors.white, borderRadius: radius.xl, padding: spacing.lg,
     borderWidth: 1, borderColor: '#CFE0FF', ...shadows.card, gap: 10,
   },
   popupCardRelief: { borderColor: '#FDA4AF' },
   popupHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  popupBadge: {
-    width: 38, height: 38, borderRadius: 12, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
-  },
+  popupBadge: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center' },
   popupTitle: { flex: 1, ...typography.h3, color: colors.text },
   popupBodyEn: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
-  popupTeBox: { backgroundColor: '#F4F7FF', borderRadius: radius.md, padding: 11, borderLeftWidth: 3, borderLeftColor: colors.primary },
+  popupTeBox: { backgroundColor: '#F4F7FF', borderRadius: radius.md, padding: 11, borderLeftWidth: 3, borderLeftColor: '#0057FF' },
   popupTeText: { fontSize: 13, color: colors.text, lineHeight: 20, fontWeight: '600' },
   popupBtns: { flexDirection: 'row', gap: 10, marginTop: 4 },
   popupVoiceBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingVertical: 11,
   },
-  popupVoiceText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  popupVoiceText: { color: '#0057FF', fontSize: 12, fontWeight: '800' },
   popupPrimaryBtn: {
-    flex: 1.2, backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 11, alignItems: 'center', justifyContent: 'center',
+    flex: 1.2, backgroundColor: '#0057FF', borderRadius: radius.pill, paddingVertical: 11, alignItems: 'center', justifyContent: 'center',
   },
   popupPrimaryText: { color: colors.white, fontSize: 12, fontWeight: '900' },
 
-  weekPatternBadge: {
-    alignSelf: 'flex-start', backgroundColor: '#E7F8EF', borderRadius: radius.pill,
-    paddingHorizontal: 11, paddingVertical: 5, marginBottom: 8,
-  },
+  weekPatternBadge: { alignSelf: 'flex-start', backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 5, marginBottom: 8 },
   weekPatternText: { fontSize: 11, fontWeight: '900', color: '#117A45' },
   windowList: { gap: 10, marginTop: 12 },
   windowRow: { backgroundColor: colors.canvas, borderRadius: radius.md, padding: 10, gap: 5 },
   windowRowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   windowLbl: { fontSize: 12, fontWeight: '800', color: colors.text },
-  windowTime: { fontSize: 11, fontWeight: '900', color: colors.primary },
+  windowTime: { fontSize: 11, fontWeight: '900', color: '#0057FF' },
   windowTrack: { height: 7, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' },
-  windowFill: { height: 7, borderRadius: 4, backgroundColor: colors.primary },
+  windowFill: { height: 7, borderRadius: 4, backgroundColor: '#0057FF' },
   windowMeta: { fontSize: 11, color: colors.textSecondary },
-  secondarySheetBtn: {
-    backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 13, alignItems: 'center', justifyContent: 'center',
-  },
-  secondarySheetText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  secondarySheetBtn: { backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
+  secondarySheetText: { color: '#0057FF', fontSize: 12, fontWeight: '800' },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalSheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, gap: 10 },
@@ -1459,13 +1780,13 @@ const styles = StyleSheet.create({
   modalLabel: { fontSize: 11, fontWeight: '900', color: colors.textSecondary, marginTop: 10, marginBottom: 6, textTransform: 'uppercase' },
   modalChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   mChip: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
-  mChipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  mChipOn: { backgroundColor: '#0057FF', borderColor: '#0057FF' },
   mChipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
   mChipTextOn: { color: colors.white, fontWeight: '800' },
   modalInput: {
     marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
     paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.text,
   },
-  modalPrimaryBtn: { backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
+  modalPrimaryBtn: { backgroundColor: '#0057FF', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
   modalPrimaryText: { color: colors.white, fontSize: 13, fontWeight: '900' },
 });

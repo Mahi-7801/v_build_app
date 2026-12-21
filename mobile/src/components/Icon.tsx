@@ -1,16 +1,18 @@
 import React from 'react';
 import {
-  Home, Dumbbell, History, Settings, ArrowLeft, ChevronRight, Play, Pause,
+  Home, Dumbbell, History, Settings, ArrowLeft, ArrowRight, ChevronRight, Play, Pause,
   SkipForward, Check, X, Flame, Clock, Heart, Star, Crown, Bell, User, LogOut,
   Search, SlidersHorizontal, Share2, Plus, Minus, Info, Trophy, Bone,
   Accessibility, Footprints, Hand, Smile, HeartPulse, Zap, Armchair,
   PersonStanding, Activity, ChartNoAxesColumn, BarChart3,
   ChartColumnIncreasing, Target, Scale, Calendar, Award, Lock, Eye, EyeOff,
+  Compass, Timer, Pencil, Globe, MessageSquare, Volume2, Medal, Ban, Sparkles,
+  Droplet, Mic, ThumbsUp,
   type LucideIcon,
 } from 'lucide-react-native';
 
 export type IconName =
-  | 'home' | 'workout' | 'history' | 'settings' | 'back' | 'chevron'
+  | 'home' | 'workout' | 'history' | 'settings' | 'back' | 'arrowRight' | 'chevron'
   | 'play' | 'pause' | 'skip' | 'check' | 'close' | 'flame' | 'clock'
   | 'dumbbell' | 'heart' | 'star' | 'crown' | 'bell' | 'user' | 'logout'
   | 'search' | 'filter' | 'share' | 'plus' | 'minus' | 'info' | 'trophy'
@@ -18,7 +20,9 @@ export type IconName =
   | 'smile' | 'heartPulse' | 'lightning' | 'sedentary' | 'walking' | 'running'
   | 'veryActive' | 'beginner' | 'intermediate' | 'advanced'
   | 'target' | 'scale' | 'muscle' | 'calendar' | 'award'
-  | 'lock' | 'eye' | 'eyeOff';
+  | 'lock' | 'eye' | 'eyeOff'
+  | 'compass' | 'timer' | 'pencil' | 'globe' | 'messageSquare' | 'volume'
+  | 'medal' | 'ban' | 'barChart' | 'sparkles' | 'droplet' | 'mic' | 'thumbsUp';
 
 /** Library-backed icons (lucide). Shared by every screen and onboarding step. */
 const ICONS: Record<IconName, LucideIcon> = {
@@ -27,6 +31,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   history: History,
   settings: Settings,
   back: ArrowLeft,
+  arrowRight: ArrowRight,
   chevron: ChevronRight,
   play: Play,
   pause: Pause,
@@ -72,10 +77,23 @@ const ICONS: Record<IconName, LucideIcon> = {
   lock: Lock,
   eye: Eye,
   eyeOff: EyeOff,
+  compass: Compass,
+  timer: Timer,
+  pencil: Pencil,
+  globe: Globe,
+  messageSquare: MessageSquare,
+  volume: Volume2,
+  medal: Medal,
+  ban: Ban,
+  barChart: ChartNoAxesColumn,
+  sparkles: Sparkles,
+  droplet: Droplet,
+  mic: Mic,
+  thumbsUp: ThumbsUp,
 };
 
 /** Media glyphs look better filled rather than outlined. */
-const FILLED = new Set<IconName>(['play', 'pause', 'skip']);
+const FILLED = new Set<IconName>(['play', 'pause', 'skip', 'flame', 'lightning', 'droplet']);
 
 interface Props {
   name: IconName;

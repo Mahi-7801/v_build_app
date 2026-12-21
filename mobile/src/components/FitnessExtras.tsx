@@ -36,7 +36,7 @@ async function ensureCatalogLookup(ver: number, lang: string) {
 
 const normTitle = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-async function openWorkoutOrCatalog(nav: any, title: string, fallbackCategory?: string) {
+export async function openWorkoutOrCatalog(nav: any, title: string, fallbackCategory?: string) {
   try {
     const { lang, catalogVersion } = useAppStore.getState();
     const { workouts, plans } = await ensureCatalogLookup(catalogVersion, lang);
@@ -361,8 +361,23 @@ export function DiscoverExtras() {
 /* 3. Report additions - BMI gauge                                           */
 /* ------------------------------------------------------------------------ */
 
-const TICKS = ['15', '16', '18.5', '25', '30', '35', '40'];
-const SEGMENTS = ['#60A5FA', '#34D399', '#FBBF24', '#FB923C', '#F87171', '#DC2626'];
+const TICKS = [
+  { val: '15', pct: 0 },
+  { val: '16', pct: 4 },
+  { val: '18.5', pct: 14 },
+  { val: '25', pct: 40 },
+  { val: '30', pct: 60 },
+  { val: '35', pct: 80 },
+  { val: '40', pct: 100 },
+];
+const SEGMENTS = [
+  { color: '#3F5AE0', flex: 4 },
+  { color: '#5882F6', flex: 10 },
+  { color: '#5BC8D6', flex: 26 },
+  { color: '#F5CD58', flex: 20 },
+  { color: '#F2A359', flex: 20 },
+  { color: '#EA6B73', flex: 20 },
+];
 
 export function BmiGauge({ value }: { value: number }) {
   const clamped = Number.isFinite(value) && value > 0 ? Math.min(40, Math.max(15, value)) : 0;
@@ -371,14 +386,28 @@ export function BmiGauge({ value }: { value: number }) {
     <View style={styles.gaugeWrap}>
       {!!clamped && (
         <View style={styles.gaugePointer} pointerEvents="none">
-          <View style={[styles.gaugeNeedle, { left: `${pct}%` }]} />
+          <View style={[styles.gaugeTriangleWrap, { left: `${pct}%` }]}>
+            <View style={styles.gaugeTriangle} />
+          </View>
         </View>
       )}
       <View style={styles.gaugeBar}>
-        {SEGMENTS.map((c, i) => <View key={i} style={[styles.gaugeSeg, { backgroundColor: c }]} />)}
+        {SEGMENTS.map((seg, i) => (
+          <View key={i} style={[styles.gaugeSeg, { backgroundColor: seg.color, flex: seg.flex }]} />
+        ))}
       </View>
-      <View style={styles.gaugeTicks}>
-        {TICKS.map((t) => <Text key={t} style={styles.gaugeTick}>{t}</Text>)}
+      <View style={styles.gaugeTicksRow}>
+        {TICKS.map((t, i) => (
+          <Text
+            key={t.val}
+            style={[
+              styles.gaugeTick,
+              i === 0 ? { left: 0 } : i === TICKS.length - 1 ? { right: 0 } : { left: `${t.pct}%`, marginLeft: -10 },
+            ]}
+          >
+            {t.val}
+          </Text>
+        ))}
       </View>
     </View>
   );
@@ -624,16 +653,18 @@ const styles = StyleSheet.create({
   discoverCardTitle: { ...typography.caption, color: colors.text, fontWeight: '800', minHeight: 34 },
   discoverCardMeta: { ...typography.tiny, color: colors.textMuted, marginTop: 3 },
 
-  gaugeWrap: { position: 'relative', paddingTop: 14 },
-  gaugePointer: { position: 'absolute', top: 0, left: 0, right: 0, height: 18 },
-  gaugeNeedle: {
-    position: 'absolute', top: 0, width: 2, height: 12,
-    backgroundColor: colors.text, borderRadius: 1, transform: [{ translateX: -1 }],
+  gaugeWrap: { position: 'relative', paddingTop: 14, marginTop: 8 },
+  gaugePointer: { position: 'absolute', top: 0, left: 0, right: 0, height: 14 },
+  gaugeTriangleWrap: { position: 'absolute', top: 2, transform: [{ translateX: -5 }] },
+  gaugeTriangle: {
+    width: 0, height: 0,
+    borderLeftWidth: 5, borderRightWidth: 5, borderTopWidth: 7,
+    borderLeftColor: 'transparent', borderRightColor: 'transparent', borderTopColor: '#111827',
   },
-  gaugeBar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden' },
-  gaugeSeg: { flex: 1 },
-  gaugeTicks: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 5 },
-  gaugeTick: { ...typography.tiny, color: colors.textMuted, fontSize: 9 },
+  gaugeBar: { flexDirection: 'row', height: 11, gap: 3, borderRadius: 6, overflow: 'hidden' },
+  gaugeSeg: { borderRadius: 3 },
+  gaugeTicksRow: { position: 'relative', height: 18, marginTop: 6 },
+  gaugeTick: { position: 'absolute', fontSize: 10, color: '#6B7280', fontWeight: '600' },
 
   settingsGroup: { marginTop: spacing.xl, paddingHorizontal: spacing.lg },
   settingsGroupTitle: { ...typography.caption, color: colors.textSecondary, fontWeight: '800', letterSpacing: 1, marginBottom: spacing.sm, marginLeft: 4 },

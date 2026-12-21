@@ -71,13 +71,9 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-function TabBarIcon({ name, color, size, focused }: { name: IconName; color: string; size: number; focused?: boolean }) {
+function TabBarIcon({ name, color, size }: { name: IconName; color: string; size: number; focused?: boolean }) {
   return (
-    <View style={{
-      width: 44, height: 30, borderRadius: radius.sm,
-      alignItems: 'center', justifyContent: 'center',
-      backgroundColor: focused ? '#EAF0FF' : 'transparent',
-    }}>
+    <View style={{ alignItems: 'center', justifyContent: 'center', paddingTop: 2 }}>
       <Icon name={name} size={size} color={color} />
     </View>
   );
@@ -89,26 +85,28 @@ function MainTabs() {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarActiveTintColor: '#0057FF',
+        tabBarInactiveTintColor: '#8E97A6',
         tabBarStyle: {
           backgroundColor: colors.white,
-          borderTopColor: colors.divider,
-          height: Platform.OS === 'ios' ? 82 : 62,
+          borderTopColor: '#ECEFF4',
+          borderTopWidth: 1,
+          height: Platform.OS === 'ios' ? 80 : 62,
           paddingBottom: Platform.OS === 'ios' ? 20 : 8,
-          paddingTop: 8,
+          paddingTop: 6,
+          elevation: 8,
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
       }}
     >
       <Tab.Screen name="Home" component={HomeScreen}
-        options={{ title: label(lang, 'home'), tabBarIcon: ({ color, size, focused }) => <TabBarIcon name="home" color={color} size={size} focused={focused} /> }} />
+        options={{ title: label(lang, 'home'), tabBarIcon: ({ color, focused }) => <TabBarIcon name="timer" color={color} size={22} focused={focused} /> }} />
       <Tab.Screen name="Workouts" component={WorkoutListScreen}
-        options={{ title: label(lang, 'workouts'), tabBarIcon: ({ color, size, focused }) => <TabBarIcon name="dumbbell" color={color} size={size} focused={focused} /> }} />
+        options={{ title: label(lang, 'workouts'), tabBarIcon: ({ color, focused }) => <TabBarIcon name="compass" color={color} size={22} focused={focused} /> }} />
       <Tab.Screen name="Progress" component={HistoryScreen}
-        options={{ title: label(lang, 'progress'), tabBarIcon: ({ color, size, focused }) => <TabBarIcon name="history" color={color} size={size} focused={focused} /> }} />
+        options={{ title: label(lang, 'progress'), tabBarIcon: ({ color, focused }) => <TabBarIcon name="barChart" color={color} size={22} focused={focused} /> }} />
       <Tab.Screen name="Settings" component={SettingsScreen}
-        options={{ title: label(lang, 'settings'), tabBarIcon: ({ color, size, focused }) => <TabBarIcon name="settings" color={color} size={size} focused={focused} /> }} />
+        options={{ title: label(lang, 'settings'), tabBarIcon: ({ color, focused }) => <TabBarIcon name="user" color={color} size={22} focused={focused} /> }} />
     </Tab.Navigator>
   );
 }

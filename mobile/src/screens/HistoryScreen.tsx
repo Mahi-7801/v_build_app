@@ -1,14 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, TextInput, Alert } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, TextInput, Alert, Dimensions,
+} from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Svg, { Line, Polyline, Circle, Rect, Path, Text as SvgText } from 'react-native-svg';
 import type { MainTabParamList, RootStackParamList } from '../navigation/RootNavigator';
 import { colors } from '../theme/colors';
-import { radius, spacing, typography, shadows } from '../theme/theme';
+import { radius, spacing, typography } from '../theme/theme';
 import { Icon } from '../components/Icon';
 import { ExerciseArt } from '../components/ExerciseArt';
 import { achievementsApi, aiApi, healthApi, historyApi, usersApi } from '../api/client';
@@ -16,7 +19,6 @@ import { useAppStore } from '../store/useAppStore';
 import { label } from '../i18n/labels';
 import { ScreenEnter } from '../components/ScreenEnter';
 import type { HistorySession } from '../types';
-import { formatPoints } from '../points';
 import { BmiGauge } from '../components/FitnessExtras';
 import {
   buildVoiceCoachScript, computeBmiProfile, loadDailyAiSchedule, saveDailyAiSchedule,
@@ -30,6 +32,7 @@ type Nav = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
@@ -39,6 +42,14 @@ let progressCache: {
   at: number; userId: string | number | null; limit: number;
   sessions: HistorySession[]; totals: any; badges: any[]; calendarDays: any[]; weights: any[];
 } | null = null;
+
+function formatImperialHeight(cm: number): string {
+  if (!cm) return '—';
+  const totalInches = Math.round(cm / 2.54);
+  const ft = Math.floor(totalInches / 12);
+  const inches = totalInches % 12;
+  return `${ft} ft ${inches} in`;
+}
 
 export default function HistoryScreen() {
   const nav = useNavigation<Nav>();
@@ -63,13 +74,15 @@ export default function HistoryScreen() {
   const [muscleBalance, setMuscleBalance] = useState<Array<{ label: MuscleBucket; count: number }>>([]);
   const [weeklyReport, setWeeklyReport] = useState<any>(null);
   const [applyingHabitSched, setApplyingHabitSched] = useState(false);
+  const scrollRef = useRef<any>(null);
+  const recordsRef = useRef<any>(null);
 
   useEffect(() => () => stopCoachSpeech(), []);
 
   const load = useCallback(async (force = false) => {
-    fetchAiPerformanceMonitor().then((p) => setPerfMonitor(p)).catch(() => { });
-    load7DayMuscleBalance().then((m) => setMuscleBalance(m)).catch(() => { });
-    aiApi.weeklyReport().then((r) => setWeeklyReport(r.data)).catch(() => { });
+    fetchAiPerformanceMonitor().then((p) => setPerfMonitor(p)).catch(() => {});
+    load7DayMuscleBalance().then((m) => setMuscleBalance(m)).catch(() => {});
+    aiApi.weeklyReport().then((r) => setWeeklyReport(r.data)).catch(() => {});
     const uid = user?.id ?? null;
     if (!uid) { setRefreshing(false); return; }
     if (!force && progressCache && progressCache.userId === uid
@@ -113,9 +126,8 @@ export default function HistoryScreen() {
 
   useFocusEffect(useCallback(() => { load(false); }, [load]));
 
-  // --- Report-tab data --------------------------------------------------
-  const doneDates = new Set(calendarDays.filter((d: any) => Number(d.sessions) > 0).map((d: any) => d.activity_date));
-  const sortedDone = Array.from(doneDates).sort();
+  // --- Calendar & Streaks ---
+  const doneDates = new Set(calendarDays.filter((d: any) => Number(d.sessions) > 0).map((d: any) => String(d.activity_date).slice(0, 10)));
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(today.getDate() - 1);
@@ -125,31 +137,44 @@ export default function HistoryScreen() {
     streak++;
     cursor.setDate(cursor.getDate() - 1);
   }
-  let bestStreak = 0;
-  let run = 0;
-  sortedDone.forEach((day, i) => {
-    run = i > 0 && daysBetween(sortedDone[i - 1], day) === 1 ? run + 1 : 1;
-    bestStreak = Math.max(bestStreak, run);
-  });
   const reportWeek = Array.from({ length: 7 }, (_, i) => {
     const d = new Date();
-    d.setDate(today.getDate() - (6 - i));
-    return { key: i, name: DAY_NAMES[d.getDay()], date: d.getDate(), done: doneDates.has(isoDate(d)), isToday: i === 6 };
+    d.setDate(today.getDate() - (3 - i));
+    return {
+      key: i,
+      name: DAY_NAMES[d.getDay()].charAt(0),
+      date: d.getDate(),
+      done: doneDates.has(isoDate(d)),
+      isToday: i === 3,
+    };
   });
 
-  const latestWeight = weights.length ? Number(weights[weights.length - 1].weight_kg) : Number(profile.weightKg || settings.weight_kg || 0);
-  const goalWeight = Number(settings?.goal_weight_kg || 0);
-  const weightDelta = goalWeight > 0 && latestWeight > 0 ? +(latestWeight - goalWeight).toFixed(1) : 0;
-  const heightCm = Number(profile.heightCm || settings.height_cm || 0);
-  const bmi = latestWeight > 0 && heightCm > 0 ? latestWeight / ((heightCm / 100) ** 2) : 0;
-  const bmiLabel = !bmi ? '—' : bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Normal' : bmi < 30 ? 'Overweight' : 'Obese';
-  const weightPoints = weights.slice(-8);
-  const allWeights = weights.map((w: any) => Number(w.weight_kg)).filter((v: number) => Number.isFinite(v) && v > 0);
-  const heaviest = allWeights.length ? Math.max(...allWeights) : null;
-  const lightest = allWeights.length ? Math.min(...allWeights) : null;
-  const wValues = weightPoints.map((w: any) => Number(w.weight_kg));
-  const wMin = wValues.length ? Math.min(...wValues) : 0;
-  const wMax = wValues.length ? Math.max(...wValues) : 0;
+  // --- Weight & BMI ---
+  const isImperial = settings?.units === 'imperial';
+  const toDisplayWeight = (kg: number) => (isImperial ? +(kg * 2.20462).toFixed(1) : +kg.toFixed(1));
+  const weightUnit = isImperial ? 'lbs' : 'kg';
+
+  const latestWeightKg = weights.length
+    ? Number(weights[weights.length - 1].weight_kg)
+    : Number(profile.weightKg || settings.weight_kg || 75);
+  const allWeightsKg = weights.map((w: any) => Number(w.weight_kg)).filter((v: number) => Number.isFinite(v) && v > 0);
+  if (!allWeightsKg.length && latestWeightKg > 0) allWeightsKg.push(latestWeightKg);
+  const heaviestKg = allWeightsKg.length ? Math.max(...allWeightsKg) : latestWeightKg;
+  const lightestKg = allWeightsKg.length ? Math.min(...allWeightsKg) : latestWeightKg;
+
+  const heightCm = Number(profile.heightCm || settings.height_cm || 175);
+  const bmi = latestWeightKg > 0 && heightCm > 0 ? latestWeightKg / ((heightCm / 100) ** 2) : 0;
+  const bmiStatus = !bmi ? '—' : bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Healthy weight' : bmi < 30 ? 'Overweight' : 'Obese';
+  const bmiDotColor = !bmi ? '#9CA3AF' : bmi < 18.5 ? '#5882F6' : bmi < 25 ? '#5BC8D6' : bmi < 30 ? '#F5CD58' : '#EA6B73';
+
+  const weightPoints = weights.slice(-7).map((w: any) => ({
+    val: toDisplayWeight(Number(w.weight_kg)),
+    day: String(new Date(w.record_date).getDate() || ''),
+  }));
+  if (!weightPoints.length && latestWeightKg > 0) {
+    weightPoints.push({ val: toDisplayWeight(latestWeightKg), day: String(today.getDate()) });
+  }
+
   const addWeight = async () => {
     const w = parseFloat(weightInput);
     if (!Number.isFinite(w) || w <= 0) return;
@@ -160,401 +185,529 @@ export default function HistoryScreen() {
     await useAppStore.getState().updateProfile({
       weightKg: w,
       ...(Number.isFinite(h) && h > 0 ? { heightCm: h } : {}),
-    }).catch(() => { });
-    syncDailyAiCoach({ weightKg: w, heightCm: Number.isFinite(h) && h > 0 ? h : undefined }).catch(() => { });
+    }).catch(() => {});
+    syncDailyAiCoach({ weightKg: w, heightCm: Number.isFinite(h) && h > 0 ? h : undefined }).catch(() => {});
     setWeights((prev) => [...prev.filter((r: any) => r.record_date !== date), { record_date: date, weight_kg: w }]
       .sort((a: any, b: any) => String(a.record_date).localeCompare(String(b.record_date))));
     setMetricModal(false);
   };
 
+  const scrollToRecords = () => {
+    setHistoryLimit(200);
+    setTimeout(() => {
+      recordsRef.current?.measureLayout(
+        scrollRef.current,
+        (_x: number, y: number) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true }),
+        () => {}
+      );
+    }, 80);
+  };
+
+  // --- SVG Chart Metrics ---
+  const chartW = Math.max(260, SCREEN_WIDTH - 68);
+  const chartH = 152;
+  const padL = 38;
+  const padR = 16;
+  const padT = 26;
+  const padB = 26;
+  const plotW = chartW - padL - padR;
+  const plotH = chartH - padT - padB;
+  const dispVals = weightPoints.map((p) => p.val);
+  const rawMin = Math.min(...dispVals);
+  const rawMax = Math.max(...dispVals);
+  const yCenter = (rawMin + rawMax) / 2;
+  const yHalfSpan = Math.max(0.9, (rawMax - rawMin) * 0.7);
+  const yMin = +(yCenter - yHalfSpan).toFixed(1);
+  const yMax = +(yCenter + yHalfSpan).toFixed(1);
+  const yTicks = Array.from({ length: 7 }, (_, i) => +(yMax - ((yMax - yMin) * i) / 6).toFixed(1));
+  const valToY = (v: number) => padT + ((yMax - v) / Math.max(0.1, yMax - yMin)) * plotH;
+
+  const dayColumns = reportWeek.map((d) => String(d.date));
+  const ptCoords = weightPoints.length === 1
+    ? [{ x: padL + plotW / 2, y: valToY(weightPoints[0].val), val: weightPoints[0].val }]
+    : weightPoints.map((p, i) => ({
+        x: padL + (plotW * i) / Math.max(1, weightPoints.length - 1),
+        y: valToY(p.val),
+        val: p.val,
+      }));
+  const latestPt = ptCoords[ptCoords.length - 1];
+
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <ScrollView
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor="#0057FF" />}
       >
         <ScreenEnter>
+          {/* 1. Header */}
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>REPORT</Text>
+          </View>
 
-          <View style={styles.hero}>
-            <View style={styles.heroCopy}>
-              <Text style={styles.heroKicker}>YOUR IMPACT</Text>
-              <Text style={styles.heroValue}>{Math.round(totals.total_seconds / 60)}<Text style={styles.heroUnit}> min</Text></Text>
-              <Text style={styles.heroLabel}>of training completed</Text>
+          {/* 2. Top 3-Column Summary Card */}
+          <View style={styles.summaryCard}>
+            <View style={styles.summaryCol}>
+              <View style={styles.summaryIconWrap}>
+                <View style={styles.summaryBlob} />
+                <Icon name="medal" size={22} color="#111827" />
+              </View>
+              <Text style={styles.summaryValue}>{totals.sessions}</Text>
+              <Text style={styles.summaryLbl}>Workout</Text>
             </View>
-            <View style={styles.heroArt}>
-              <ExerciseArt actionId={sessions.length ? 15 : 0} size={120} glyph="★" />
+            <View style={styles.summaryCol}>
+              <View style={styles.summaryIconWrap}>
+                <View style={styles.summaryBlob} />
+                <Icon name="flame" size={22} color="#111827" />
+              </View>
+              <Text style={styles.summaryValue}>{Math.round(totals.total_calories)}</Text>
+              <Text style={styles.summaryLbl}>Kcal</Text>
+            </View>
+            <View style={styles.summaryCol}>
+              <View style={styles.summaryIconWrap}>
+                <View style={styles.summaryBlob} />
+                <Icon name="clock" size={22} color="#111827" />
+              </View>
+              <Text style={styles.summaryValue}>{Math.round(totals.total_seconds / 60)}</Text>
+              <Text style={styles.summaryLbl}>Minute</Text>
             </View>
           </View>
 
-          <View style={styles.stats}>
-            <Mini icon="check" value={String(totals.sessions)} label="Workouts" />
-            <Mini icon="clock" value={String(Math.round(totals.total_seconds / 60))} label="Minutes" />
-            <Mini icon="flame" value={String(Math.round(totals.total_calories))} label="kcal" />
-            <Mini icon="trophy" value={formatPoints(Number(user?.points || 0))} label="Fire pts" />
+          {/* 3. History Card */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>History</Text>
+            <TouchableOpacity onPress={scrollToRecords}>
+              <Text style={styles.sectionBlueLink}>All records</Text>
+            </TouchableOpacity>
           </View>
-          <Text style={styles.statsNote}>
-            Totals come from finished workouts. Each workout earns fire points — reach 5,000 for 40% off PRO.
-          </Text>
 
-          {/* History calendar + day streak — as in the real Report tab */}
-          <View style={styles.card}>
-            <View style={styles.cardHead}>
-              <Text style={styles.cardTitle}>History</Text>
-              <TouchableOpacity onPress={() => setHistoryLimit((n) => (n >= 200 ? 40 : 200))}>
-                <Text style={styles.cardAction}>{historyLimit >= 200 ? 'Show less' : 'All records'}</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.weekRow}>
+          <View style={styles.whiteCard}>
+            <View style={styles.weekLettersRow}>
               {reportWeek.map((d) => (
-                <View key={d.key} style={styles.weekWrap}>
-                  <View style={[styles.weekTile, d.done && styles.weekTileDone, d.isToday && styles.weekTileToday]}>
-                    <Text style={[styles.weekDay, (d.done || d.isToday) && styles.weekDayOn]}>{d.name.charAt(0)}</Text>
-                    <Text style={[styles.weekDate, (d.done || d.isToday) && styles.weekDayOn]}>{d.date}</Text>
-                  </View>
-                  {d.done && <View style={styles.weekDot} />}
+                <Text key={`l-${d.key}`} style={styles.weekLetter}>{d.name}</Text>
+              ))}
+            </View>
+            <View style={styles.weekNumbersRow}>
+              {reportWeek.map((d) => (
+                <View
+                  key={`n-${d.key}`}
+                  style={[
+                    styles.weekNumCircle,
+                    d.done && styles.weekNumDone,
+                    d.isToday && !d.done && styles.weekNumToday,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.weekNumText,
+                      d.done && styles.weekNumTextDone,
+                      d.isToday && !d.done && styles.weekNumTextToday,
+                    ]}
+                  >
+                    {d.date}
+                  </Text>
                 </View>
               ))}
             </View>
-            <View style={styles.streakRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={styles.fireBadge}><Icon name="flame" size={16} color="#FF8A29" /></View>
-                <View>
-                  <Text style={styles.streakLabel}>Day Streak</Text>
-                  <Text style={styles.streakValue}>{streak} days</Text>
-                </View>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.streakLabel}>Personal Best</Text>
-                <Text style={styles.streakValue}>{bestStreak} days</Text>
-              </View>
+            <View style={styles.cardDivider} />
+            <Text style={styles.streakLbl}>Day Streak</Text>
+            <View style={styles.streakValRow}>
+              <Icon name="flame" size={18} color="#FF4B5C" />
+              <Text style={styles.streakVal}>{streak}</Text>
             </View>
           </View>
 
-          {/* Weight chart + BMI — as in the real Report tab */}
-          <View style={styles.card}>
-            <View style={styles.cardHead}>
-              <Text style={styles.cardTitle}>Weight</Text>
-              <TouchableOpacity style={styles.editBtn} onPress={() => setMetricModal(true)}>
-                <Text style={styles.editBtnText}>Log</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.currentRow}>
+          {/* 4. Weight Section & SVG Trend Line Chart */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>Weight</Text>
+            <TouchableOpacity style={styles.bluePillBtn} onPress={() => setMetricModal(true)}>
+              <Text style={styles.bluePillText}>Log</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.whiteCard}>
+            <View style={styles.weightTopRow}>
               <View>
-                <Text style={styles.weightLabel}>Current</Text>
-                <Text style={styles.currentWeight}>{latestWeight > 0 ? `${latestWeight.toFixed(1)} kg` : '--'}</Text>
+                <Text style={styles.mutedSmall}>Current</Text>
+                <Text style={styles.weightBig}>{toDisplayWeight(latestWeightKg)} {weightUnit}</Text>
               </View>
-              <View style={styles.weightStats}>
-                <View style={styles.weightStat}><Text style={styles.weightLabel}>Heaviest</Text><Text style={styles.weightStatValue}>{heaviest ? `${heaviest.toFixed(1)} kg` : '--'}</Text></View>
-                <View style={styles.weightStat}><Text style={styles.weightLabel}>Lightest</Text><Text style={styles.weightStatValue}>{lightest ? `${lightest.toFixed(1)} kg` : '--'}</Text></View>
+              <View style={styles.weightRightCols}>
+                <View style={styles.weightStatPair}>
+                  <Text style={styles.mutedSmall}>Heaviest</Text>
+                  <Text style={styles.weightStatVal}>{toDisplayWeight(heaviestKg)}</Text>
+                </View>
+                <View style={styles.weightStatPair}>
+                  <Text style={styles.mutedSmall}>Lightest</Text>
+                  <Text style={styles.weightStatVal}>{toDisplayWeight(lightestKg)}</Text>
+                </View>
               </View>
             </View>
-            {weightPoints.length > 0 ? (
-              <View style={styles.chart}>
-                {weightPoints.map((w: any, i: number) => {
-                  const value = Number(w.weight_kg);
-                  const height = 20 + ((value - wMin) / (wMax - wMin || 1)) * 52;
+
+            <View style={{ marginTop: 12, alignItems: 'center' }}>
+              <Svg width={chartW} height={chartH}>
+                {yTicks.map((tickVal, idx) => {
+                  const y = padT + (plotH * idx) / 6;
                   return (
-                    <View key={i} style={styles.chartCol}>
-                      <View style={[styles.chartBar, { height }]} />
-                      <Text style={styles.chartLabel}>{value.toFixed(0)}</Text>
-                    </View>
+                    <React.Fragment key={idx}>
+                      <Line
+                        x1={padL}
+                        y1={y}
+                        x2={chartW - padR}
+                        y2={y}
+                        stroke="#ECEFF5"
+                        strokeWidth={1}
+                        strokeDasharray="3,3"
+                      />
+                      <SvgText x={0} y={y + 3} fontSize={10} fill="#9CA3AF" fontWeight="600">
+                        {tickVal}
+                      </SvgText>
+                    </React.Fragment>
                   );
                 })}
-              </View>
-            ) : (
-              <Text style={styles.emptyChart}>Log your weight to see a trend chart.</Text>
-            )}
-            <BmiGauge value={bmi} />
-            <View style={styles.bmiRow}>
-              <View>
-                <Text style={styles.bmiValue}>{bmi ? bmi.toFixed(1) : '--'}</Text>
-                <Text style={styles.bmiCaption}>BMI · {bmiLabel}</Text>
-              </View>
-              <TouchableOpacity style={styles.heightBtn} onPress={() => setMetricModal(true)}>
-                <Icon name="scale" size={15} color={colors.primary} />
-                <Text style={styles.heightText}>Height {heightCm ? `${heightCm} cm` : '—'}</Text>
-              </TouchableOpacity>
+
+                {ptCoords.length > 1 && (
+                  <Polyline
+                    points={ptCoords.map((p) => `${p.x},${p.y}`).join(' ')}
+                    fill="none"
+                    stroke="#0057FF"
+                    strokeWidth={2.5}
+                  />
+                )}
+
+                {ptCoords.map((pt, i) => (
+                  <React.Fragment key={i}>
+                    <Circle cx={pt.x} cy={pt.y} r={6} fill="#FFFFFF" stroke="#0057FF" strokeWidth={2.5} />
+                    <Circle cx={pt.x} cy={pt.y} r={2} fill="#0057FF" />
+                  </React.Fragment>
+                ))}
+
+                {latestPt && (() => {
+                  const bw = 54;
+                  const bh = 22;
+                  const bx = Math.min(chartW - bw - 4, Math.max(padL, latestPt.x - bw / 2));
+                  const by = Math.max(2, latestPt.y - 34);
+                  return (
+                    <React.Fragment>
+                      <Rect x={bx} y={by} width={bw} height={bh} rx={8} fill="#253046" />
+                      <Path
+                        d={`M ${latestPt.x - 4} ${by + bh - 1} L ${latestPt.x + 4} ${by + bh - 1} L ${latestPt.x} ${by + bh + 4} Z`}
+                        fill="#253046"
+                      />
+                      <SvgText
+                        x={bx + bw / 2}
+                        y={by + 15}
+                        fontSize={11}
+                        fontWeight="800"
+                        fill="#FFFFFF"
+                        textAnchor="middle"
+                      >
+                        {latestPt.val.toFixed(1)}
+                      </SvgText>
+                    </React.Fragment>
+                  );
+                })()}
+
+                {dayColumns.map((lbl, i) => {
+                  const x = padL + (plotW * i) / 6;
+                  return (
+                    <SvgText
+                      key={i}
+                      x={x}
+                      y={chartH - 4}
+                      fontSize={11}
+                      fill="#6B7280"
+                      fontWeight="600"
+                      textAnchor="middle"
+                    >
+                      {lbl}
+                    </SvgText>
+                  );
+                })}
+              </Svg>
             </View>
+          </View>
+
+          {/* 5. BMI Section */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>BMI</Text>
+            <TouchableOpacity style={styles.bluePillBtn} onPress={() => setMetricModal(true)}>
+              <Text style={styles.bluePillText}>Edit</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.whiteCard}>
+            <View style={styles.bmiTopRow}>
+              <Text style={styles.bmiNum}>{bmi ? bmi.toFixed(1) : '--'}</Text>
+              <View style={styles.bmiStatusWrap}>
+                <View style={[styles.bmiStatusDot, { backgroundColor: bmiDotColor }]} />
+                <Text style={styles.bmiStatusText}>{bmiStatus}</Text>
+              </View>
+            </View>
+
+            <BmiGauge value={bmi} />
+
+            <View style={[styles.cardDivider, { marginTop: 14, marginBottom: 14 }]} />
+
+            <TouchableOpacity style={styles.heightRow} onPress={() => setMetricModal(true)}>
+              <Text style={styles.mutedSmall}>Height</Text>
+              <View style={styles.heightRight}>
+                <Text style={styles.heightVal}>
+                  {isImperial ? formatImperialHeight(heightCm) : `${Math.round(heightCm)} cm`}
+                </Text>
+                <Icon name="pencil" size={14} color="#9CA3AF" />
+              </View>
+            </TouchableOpacity>
+
+            {/* Compact Personal BMI Coach & Voice Shortcut inside BMI card */}
             {(() => {
-              const bp = computeBmiProfile(latestWeight, heightCm);
+              const bp = computeBmiProfile(latestWeightKg, heightCm);
               const voiceText = buildVoiceCoachScript({
                 bmiProfile: bp,
                 painAreas: profile.concerns,
                 lang,
               });
               const toggleBmiVoice = () => {
-                if (speakingBmi) {
-                  stopCoachSpeech();
-                  setSpeakingBmi(false);
-                } else {
+                if (speakingBmi) { stopCoachSpeech(); setSpeakingBmi(false); }
+                else {
                   setSpeakingBmi(true);
                   speakCoachText(voiceText, lang, settings?.voice_rate, () => setSpeakingBmi(false));
                 }
               };
               return (
-                <View style={styles.bmiCoachWrap}>
-                  <Text style={styles.bmiCoachHint}>Recommended focus: {bp.focusHint}</Text>
-                  <View style={styles.bmiCoachBtns}>
-                    <TouchableOpacity
-                      style={styles.bmiPlanBtn}
-                      onPress={() => {
-                        stopCoachSpeech();
-                        setSpeakingBmi(false);
-                        nav.navigate('AiPlan', { initialMode: 'bmi' });
-                      }}
-                    >
-                      <Icon name="star" size={14} color={colors.white} />
-                      <Text style={styles.bmiPlanBtnText}>BMI-Based Plan</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.bmiVoiceBtn, speakingBmi && styles.bmiVoiceBtnOn]}
-                      onPress={toggleBmiVoice}
-                    >
-                      <Icon name="bell" size={14} color={speakingBmi ? colors.white : colors.primary} />
-                      <Text style={[styles.bmiVoiceBtnText, speakingBmi && { color: colors.white }]}>
-                        {speakingBmi ? 'Stop Voice' : 'Voice Advice'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
+                <View style={styles.bmiCoachBtns}>
+                  <TouchableOpacity
+                    style={styles.bmiPlanBtn}
+                    onPress={() => {
+                      stopCoachSpeech();
+                      setSpeakingBmi(false);
+                      nav.navigate('AiPlan', { initialMode: 'bmi' });
+                    }}
+                  >
+                    <Icon name="star" size={14} color="#FFFFFF" />
+                    <Text style={styles.bmiPlanBtnText}>BMI Coach Plan</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.bmiVoiceBtn, speakingBmi && styles.bmiVoiceBtnOn]}
+                    onPress={toggleBmiVoice}
+                  >
+                    <Icon name="volume" size={14} color={speakingBmi ? '#FFFFFF' : '#0057FF'} />
+                    <Text style={[styles.bmiVoiceBtnText, speakingBmi && { color: '#FFFFFF' }]}>
+                      {speakingBmi ? 'Stop Voice' : 'Voice Advice'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               );
             })()}
           </View>
 
-          {!!perfMonitor && (
-            <View style={styles.card}>
-              <View style={styles.cardHead}>
-                <View>
-                  <Text style={styles.headerKicker}>AI DAY-BY-DAY MONITOR</Text>
-                  <Text style={styles.cardTitle}>Day {perfMonitor.dayNumber} · Score {perfMonitor.score}/100</Text>
-                </View>
-                <View style={styles.aiBoostBadge}>
-                  <Text style={styles.aiBoostBadgeText}>
-                    {perfMonitor.timeBonusSec > 0 ? `+${perfMonitor.timeBonusSec}s/move` : perfMonitor.trend === 'recover' ? 'Recovery' : 'Baseline'}
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.bmiCoachHint}>{perfMonitor.reason}</Text>
-              <View style={styles.aiBarsRow}>
-                {perfMonitor.dailyLog.map((d, idx) => {
-                  const active = Number(d.sessions || 0) > 0;
-                  const h = active ? Math.min(40, Math.max(16, Math.round(Number(d.minutes || 10) * 1.4))) : 7;
-                  return (
-                    <View key={d.date} style={styles.aiBarCol}>
-                      <View style={[styles.aiBar, { height: h }, active && styles.aiBarOn, idx === perfMonitor.dailyLog.length - 1 && active && { backgroundColor: colors.primary }]} />
-                      <Text style={styles.aiBarLabel}>{d.label}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-              {goalWeight > 0 && latestWeight > 0 && (
-                <View style={styles.goalPaceBanner}>
-                  <Icon name="scale" size={14} color={colors.primary} />
-                  <Text style={styles.goalPaceText}>
-                    {Math.abs(weightDelta) < 0.3
-                      ? `Target weight ${goalWeight.toFixed(1)} kg reached! Maintain steady consistency.`
-                      : `Goal ${goalWeight.toFixed(1)} kg · ${Math.abs(weightDelta).toFixed(1)} kg ${weightDelta > 0 ? 'to lose' : 'to gain'} (~${Math.max(1, Math.round(Math.abs(weightDelta) / 0.45))} wks at healthy pace)`}
-                  </Text>
-                </View>
-              )}
-              {muscleBalance.length > 0 && (() => {
-                const maxM = Math.max(1, ...muscleBalance.map((m) => m.count));
-                return (
-                  <View style={styles.muscleWrap}>
-                    <Text style={styles.muscleHeading}>7-DAY MUSCLE BALANCE</Text>
-                    {muscleBalance.map((m) => {
-                      const pct = m.count > 0 ? Math.max(12, Math.round((m.count / maxM) * 100)) : 0;
-                      return (
-                        <View key={m.label} style={styles.muscleRow}>
-                          <Text style={styles.muscleLbl}>{m.label}</Text>
-                          <View style={styles.muscleTrack}>
-                            {pct > 0 && <View style={[styles.muscleFill, { width: `${pct}%` }]} />}
-                          </View>
-                          <Text style={styles.muscleCount}>{m.count}</Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                );
-              })()}
-              <TouchableOpacity
-                style={styles.aiMonitorBtn}
-                onPress={() => nav.navigate('AiPlan', { initialMode: 'ai' })}
-              >
-                <Text style={styles.aiMonitorBtnText}>Open Adaptive Day {perfMonitor.dayNumber} AI Plan</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
+          {/* 6. 7-Day Habit & Optimal Voice Schedule Card */}
           {!!weeklyReport && (
-            <View style={styles.card}>
-              <View style={styles.cardHead}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.headerKicker}>7-DAY HABIT & VOICE SCHEDULE</Text>
-                  <Text style={styles.cardTitle}>{weeklyReport.habitPattern || 'Usage Window Pattern'}</Text>
-                </View>
-                <View style={styles.habitBadge}>
-                  <Text style={styles.habitBadgeText}>
-                    {weeklyReport.activeDays || 0}d · {weeklyReport.workouts7d || 0} done
-                  </Text>
+            <>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionHeading}>7-Day Habit &amp; Schedule</Text>
+                <View style={styles.habitCountPill}>
+                  <Text style={styles.habitCountText}>{weeklyReport.activeDays || 0}d · {weeklyReport.workouts7d || 0} done</Text>
                 </View>
               </View>
-
-              <View style={styles.habitWindows}>
-                {[
-                  { key: 'morning', label: 'Morning', icon: 'star' },
-                  { key: 'afternoon', label: 'Afternoon', icon: 'clock' },
-                  { key: 'evening', label: 'Evening', icon: 'flame' },
-                ].map((slot) => {
-                  const info = weeklyReport.windows?.[slot.key] || { opens: 0, workouts: 0, sharePct: 0, avgTime: '--:--' };
-                  const pct = Math.min(100, Math.max(info.sharePct > 0 ? 10 : 0, Number(info.sharePct || 0)));
-                  return (
-                    <View key={slot.key} style={styles.habitRow}>
-                      <View style={styles.habitLblWrap}>
-                        <Icon name={slot.icon as any} size={13} color={colors.primary} />
-                        <Text style={styles.habitLbl}>{slot.label}</Text>
+              <View style={styles.whiteCard}>
+                <Text style={styles.habitPatternHeading}>{weeklyReport.habitPattern || 'Usage Window Pattern'}</Text>
+                <View style={styles.habitWindows}>
+                  {[
+                    { key: 'morning', label: 'Morning', icon: 'star' },
+                    { key: 'afternoon', label: 'Afternoon', icon: 'clock' },
+                    { key: 'evening', label: 'Evening', icon: 'flame' },
+                  ].map((slot) => {
+                    const info = weeklyReport.windows?.[slot.key] || { opens: 0, workouts: 0, sharePct: 0, avgTime: '--:--' };
+                    const pct = Math.min(100, Math.max(info.sharePct > 0 ? 10 : 0, Number(info.sharePct || 0)));
+                    return (
+                      <View key={slot.key} style={styles.habitRow}>
+                        <View style={styles.habitLblWrap}>
+                          <Icon name={slot.icon as any} size={13} color="#0057FF" />
+                          <Text style={styles.habitLbl}>{slot.label}</Text>
+                        </View>
+                        <View style={styles.habitTrack}>
+                          {pct > 0 && <View style={[styles.habitFill, { width: `${pct}%` }]} />}
+                        </View>
+                        <Text style={styles.habitMeta}>{info.opens} open · {info.avgTime}</Text>
                       </View>
-                      <View style={styles.muscleTrack}>
-                        {pct > 0 && <View style={[styles.muscleFill, { width: `${pct}%` }]} />}
-                      </View>
-                      <Text style={styles.habitMeta}>
-                        {info.opens} open · {info.workouts} fit · {info.avgTime}
-                      </Text>
+                    );
+                  })}
+                </View>
+                {!!weeklyReport.reportTe && (
+                  <View style={styles.habitTeBox}>
+                    <View style={styles.habitTeHead}>
+                      <Text style={styles.habitTeLabel}>తెలుగు అలవాటు నివేదిక</Text>
+                      <TouchableOpacity
+                        style={styles.habitSpeakBtn}
+                        onPress={() => speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate)}
+                      >
+                        <Icon name="volume" size={11} color="#FFFFFF" />
+                        <Text style={styles.habitSpeakText}>Speak</Text>
+                      </TouchableOpacity>
                     </View>
-                  );
-                })}
-              </View>
-
-              {!!weeklyReport.reportEn && (
-                <Text style={styles.bmiCoachHint}>{weeklyReport.reportEn}</Text>
-              )}
-
-              {!!weeklyReport.reportTe && (
-                <View style={styles.habitTeBox}>
-                  <View style={styles.habitTeHead}>
-                    <Text style={styles.habitTeLabel}>తెలుగు అలవాటు నివేదిక</Text>
-                    <TouchableOpacity
-                      style={styles.habitSpeakBtn}
-                      onPress={() => speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate)}
-                    >
-                      <Icon name="play" size={11} color={colors.white} />
-                      <Text style={styles.habitSpeakText}>Speak Telugu</Text>
-                    </TouchableOpacity>
+                    <Text style={styles.habitTeBody}>{weeklyReport.reportTe}</Text>
                   </View>
-                  <Text style={styles.habitTeBody}>{weeklyReport.reportTe}</Text>
-                </View>
-              )}
-
-              {!!weeklyReport.suggestedSchedule && (
-                <TouchableOpacity
-                  style={styles.bmiPlanBtn}
-                  disabled={applyingHabitSched}
-                  onPress={async () => {
-                    const sug = weeklyReport.suggestedSchedule;
-                    if (!sug) return;
-                    setApplyingHabitSched(true);
-                    try {
-                      const cur = await loadDailyAiSchedule();
-                      const nextSched = await saveDailyAiSchedule({
-                        ...cur,
-                        morningEnabled: true,
-                        morningTime: sug.morningTime || cur.morningTime,
-                        afternoonEnabled: !!sug.afternoonEnabled,
-                        afternoonTime: sug.afternoonTime || '14:00',
-                        eveningEnabled: true,
-                        eveningTime: sug.eveningTime || cur.eveningTime,
-                      });
-                      await updateSettings({
-                        morning_time: nextSched.morningTime,
-                        afternoon_enabled: nextSched.afternoonEnabled ? 1 : 0,
-                        afternoon_time: nextSched.afternoonTime,
-                        evening_time: nextSched.eveningTime,
-                        preferred_voice_lang: 'te',
-                      } as any);
-                      await syncDailyAiCoach({ scheduleOverride: nextSched, syncServerSlots: true });
-                      if (settings?.voice_enabled !== false && weeklyReport.reportTe) {
-                        speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate);
+                )}
+                {!!weeklyReport.suggestedSchedule && (
+                  <TouchableOpacity
+                    style={[styles.bmiPlanBtn, { marginTop: 10 }]}
+                    disabled={applyingHabitSched}
+                    onPress={async () => {
+                      const sug = weeklyReport.suggestedSchedule;
+                      if (!sug) return;
+                      setApplyingHabitSched(true);
+                      try {
+                        const cur = await loadDailyAiSchedule();
+                        const nextSched = await saveDailyAiSchedule({
+                          ...cur,
+                          morningEnabled: true,
+                          morningTime: sug.morningTime || cur.morningTime,
+                          afternoonEnabled: !!sug.afternoonEnabled,
+                          afternoonTime: sug.afternoonTime || '14:00',
+                          eveningEnabled: true,
+                          eveningTime: sug.eveningTime || cur.eveningTime,
+                        });
+                        await updateSettings({
+                          morning_time: nextSched.morningTime,
+                          afternoon_enabled: nextSched.afternoonEnabled ? 1 : 0,
+                          afternoon_time: nextSched.afternoonTime,
+                          evening_time: nextSched.eveningTime,
+                          preferred_voice_lang: 'te',
+                        } as any);
+                        await syncDailyAiCoach({ scheduleOverride: nextSched, syncServerSlots: true });
+                        if (settings?.voice_enabled !== false && weeklyReport.reportTe) {
+                          speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate);
+                        }
+                        Alert.alert(
+                          'Voice Reminders Updated',
+                          `Telugu voice reminders synced (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
+                        );
+                      } finally {
+                        setApplyingHabitSched(false);
                       }
-                      Alert.alert(
-                        'Voice Reminders Updated',
-                        `Telugu voice reminders synced (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
-                      );
-                    } finally {
-                      setApplyingHabitSched(false);
-                    }
-                  }}
-                >
-                  <Icon name="bell" size={14} color={colors.white} />
-                  <Text style={styles.bmiPlanBtnText}>
-                    {applyingHabitSched
-                      ? 'Saving Reminder Times...'
-                      : `Set Smart Times (${weeklyReport.suggestedSchedule.morningTime}${weeklyReport.suggestedSchedule.afternoonEnabled ? ` / ${weeklyReport.suggestedSchedule.afternoonTime}` : ''} / ${weeklyReport.suggestedSchedule.eveningTime})`}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
+                    }}
+                  >
+                    <Icon name="bell" size={14} color="#FFFFFF" />
+                    <Text style={styles.bmiPlanBtnText}>
+                      {applyingHabitSched
+                        ? 'Saving...'
+                        : `Apply Smart Times (${weeklyReport.suggestedSchedule.morningTime}${weeklyReport.suggestedSchedule.afternoonEnabled ? ` / ${weeklyReport.suggestedSchedule.afternoonTime}` : ''} / ${weeklyReport.suggestedSchedule.eveningTime})`}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </>
           )}
 
+          {/* 7. AI Day-by-Day Monitor */}
+          {!!perfMonitor && (
+            <>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionHeading}>Day {perfMonitor.dayNumber} Progress</Text>
+                <Text style={styles.sectionBlueLink}>Score {perfMonitor.score}/100</Text>
+              </View>
+              <View style={styles.whiteCard}>
+                <Text style={styles.mutedSmall}>{perfMonitor.reason}</Text>
+                <View style={styles.aiBarsRow}>
+                  {perfMonitor.dailyLog.map((d, idx) => {
+                    const active = Number(d.sessions || 0) > 0;
+                    const h = active ? Math.min(40, Math.max(16, Math.round(Number(d.minutes || 10) * 1.4))) : 7;
+                    return (
+                      <View key={d.date} style={styles.aiBarCol}>
+                        <View style={[styles.aiBar, { height: h }, active && { backgroundColor: '#7EA6FF' }, idx === perfMonitor.dailyLog.length - 1 && active && { backgroundColor: '#0057FF' }]} />
+                        <Text style={styles.aiBarLabel}>{d.label}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                {muscleBalance.length > 0 && (() => {
+                  const maxM = Math.max(1, ...muscleBalance.map((m) => m.count));
+                  return (
+                    <View style={styles.muscleWrap}>
+                      {muscleBalance.map((m) => {
+                        const pct = m.count > 0 ? Math.max(12, Math.round((m.count / maxM) * 100)) : 0;
+                        return (
+                          <View key={m.label} style={styles.muscleRow}>
+                            <Text style={styles.muscleLbl}>{m.label}</Text>
+                            <View style={styles.habitTrack}>
+                              {pct > 0 && <View style={[styles.habitFill, { width: `${pct}%` }]} />}
+                            </View>
+                            <Text style={styles.muscleCount}>{m.count}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  );
+                })()}
+              </View>
+            </>
+          )}
+
+          {/* 8. Achievements */}
           {!!badges.length && (
-            <View style={styles.badgeSection}>
-              <Text style={styles.badgeSectionTitle}>Achievements</Text>
+            <>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionHeading}>Achievements</Text>
+              </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.badgeList}>
                 {badges.map((b: any) => (
-                  <View key={b.id} style={styles.badge}>
-                    <Icon name="award" size={19} color={b.unlocked_at ? colors.primary : colors.textMuted} />
+                  <View key={b.id} style={styles.badgeCard}>
+                    <Icon name="award" size={18} color={b.unlocked_at ? '#0057FF' : '#9CA3AF'} />
                     <Text style={styles.badgeTitle} numberOfLines={2}>{b.title}</Text>
-                    <Text style={styles.badgeSub}>{b.unlocked_at ? 'Unlocked' : `${b.progress || 0} / ${b.threshold}`}</Text>
+                    <Text style={styles.badgeSub}>{b.unlocked_at ? 'Unlocked' : `${b.progress || 0}/${b.threshold}`}</Text>
                   </View>
                 ))}
               </ScrollView>
-            </View>
+            </>
           )}
 
-          <View style={styles.sectionHead}>
-            <Text style={styles.sectionTitle}>{label(lang, 'recentWorkouts')}</Text>
-            <Text style={styles.sectionHint}>{sessions.length} total</Text>
+          {/* 9. Recent Records List */}
+          <View ref={recordsRef} style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionHeading}>{label(lang, 'recentWorkouts')}</Text>
+            <Text style={styles.mutedSmall}>{sessions.length} total</Text>
+          </View>
+          <View style={styles.recordsBox}>
+            {sessions.map((s) => (
+              <TouchableOpacity
+                key={s.id}
+                style={styles.recordRow}
+                onPress={() => {
+                  if (s.plan_id) nav.navigate('WorkoutDetail', { planId: s.plan_id });
+                  else nav.navigate('Workouts');
+                }}
+              >
+                <View style={styles.recordArt}><ExerciseArt actionId={15} size={42} glyph="◆" /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.recordTitle} numberOfLines={1}>{s.title}</Text>
+                  <Text style={styles.mutedSmall}>
+                    {new Date(s.started_at).toLocaleDateString()} · {Math.round(s.duration_sec / 60)} min · {Math.round(Number(s.total_calories))} kcal
+                  </Text>
+                </View>
+                <Icon name="chevron" size={15} color="#9CA3AF" />
+              </TouchableOpacity>
+            ))}
+            {!sessions.length && (
+              <View style={styles.emptyRecords}>
+                <Text style={styles.mutedSmall}>No completed workouts recorded yet.</Text>
+              </View>
+            )}
           </View>
 
-          {sessions.map((s) => (
-            <TouchableOpacity
-              key={s.id}
-              style={styles.row}
-              onPress={() => {
-                if (s.plan_id) nav.navigate('WorkoutDetail', { planId: s.plan_id });
-                else nav.navigate('Workouts');
-              }}
-            >
-              <View style={styles.rowArt}><ExerciseArt actionId={15} size={46} glyph="◆" /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.rowTitle} numberOfLines={1}>{s.title}</Text>
-                <Text style={styles.rowSub}>
-                  {new Date(s.started_at).toLocaleDateString()} · {Math.round(s.duration_sec / 60)} min · {Math.round(Number(s.total_calories))} kcal
-                </Text>
-              </View>
-              <Icon name="chevron" size={16} color={colors.textMuted} />
-            </TouchableOpacity>
-          ))}
-          {!sessions.length && (
-            <View style={styles.empty}>
-              <ExerciseArt actionId={0} size={110} glyph="◇" />
-              <Text style={styles.emptyText}>No workouts yet — start your first one!</Text>
-            </View>
-          )}
-          <View style={{ height: 24 }} />
+          <View style={{ height: 32 }} />
         </ScreenEnter>
       </ScrollView>
 
       <Modal visible={metricModal} transparent animationType="slide" onRequestClose={() => setMetricModal(false)}>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Body metrics</Text>
+            <Text style={styles.modalTitle}>Log Weight &amp; Height</Text>
             <Text style={styles.modalLabel}>Weight (kg)</Text>
             <TextInput style={styles.modalInput} keyboardType="numeric" value={weightInput}
-              onChangeText={setWeightInput} placeholder="e.g. 68.5" />
+              onChangeText={setWeightInput} placeholder="e.g. 74.8" />
             <Text style={styles.modalLabel}>Height (cm)</Text>
             <TextInput style={styles.modalInput} keyboardType="numeric" value={heightInput}
-              onChangeText={setHeightInput} placeholder="e.g. 172" />
+              onChangeText={setHeightInput} placeholder="e.g. 175" />
             <TouchableOpacity style={styles.modalSave} onPress={addWeight}>
               <Text style={styles.modalSaveText}>Save</Text>
             </TouchableOpacity>
@@ -568,150 +721,136 @@ export default function HistoryScreen() {
   );
 }
 
-function Mini({ icon, value, label }: { icon: any; value: string; label: string }) {
-  return (
-    <View style={styles.mini}>
-      <Icon name={icon} size={16} color={colors.primary} />
-      <Text style={styles.miniValue}>{value}</Text>
-      <Text style={styles.miniLabel}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.canvas },
-  scroll: { paddingBottom: 90 },
-  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xs },
-  headerKicker: { ...typography.tiny, color: colors.primary, fontWeight: '900', letterSpacing: 1.4 },
-  headerTitle: { ...typography.h1, color: colors.text, marginTop: 4 },
+  root: { flex: 1, backgroundColor: '#F7F8FA' },
+  scroll: { paddingBottom: 32 },
 
-  hero: {
+  header: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14 },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#111827', letterSpacing: -0.3 },
+
+  summaryCard: {
+    marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18,
+    paddingVertical: 18, paddingHorizontal: 10, flexDirection: 'row',
+    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  summaryCol: { flex: 1, alignItems: 'center', gap: 5 },
+  summaryIconWrap: { width: 34, height: 30, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  summaryBlob: {
+    position: 'absolute', right: 3, bottom: 2, width: 15, height: 15, borderRadius: 8, backgroundColor: '#B8D0FF',
+  },
+  summaryValue: { fontSize: 24, fontWeight: '900', color: '#111827' },
+  summaryLbl: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
+
+  sectionHeaderRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    marginHorizontal: spacing.lg, marginTop: spacing.lg,
-    backgroundColor: colors.dark, borderRadius: radius.xl,
-    padding: spacing.lg, overflow: 'hidden',
+    paddingHorizontal: 18, marginTop: 22, marginBottom: 10,
   },
-  heroCopy: { flex: 1 },
-  heroKicker: { ...typography.tiny, color: 'rgba(255,255,255,0.6)', letterSpacing: 1.3 },
-  heroValue: { ...typography.h1, color: colors.white, marginTop: 6 },
-  heroUnit: { ...typography.body, color: 'rgba(255,255,255,0.8)' },
-  heroLabel: { ...typography.caption, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
-  heroArt: {
-    width: 120, height: 126, borderRadius: radius.lg,
-    backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center',
+  sectionHeading: { fontSize: 19, fontWeight: '900', color: '#111827' },
+  sectionBlueLink: { fontSize: 13, fontWeight: '700', color: '#0057FF' },
+  bluePillBtn: {
+    backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 20, paddingVertical: 7,
+  },
+  bluePillText: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
+
+  whiteCard: {
+    marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 18,
+    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
   },
 
-  stats: { flexDirection: 'row', gap: 6, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
-  statsNote: {
-    ...typography.tiny, color: colors.textMuted,
-    paddingHorizontal: spacing.lg, marginTop: 10, lineHeight: 16,
-  },
-  badgeSection: { marginTop: spacing.xl },
-  badgeList: { gap: spacing.sm, paddingHorizontal: spacing.lg },
-  badge: {
-    width: 104, backgroundColor: colors.white, borderRadius: radius.md,
-    padding: spacing.md, alignItems: 'center', gap: 4, ...shadows.card,
-  },
-  badgeTitle: { ...typography.tiny, color: colors.text, fontWeight: '800', textAlign: 'center' },
-  badgeSub: { ...typography.tiny, color: colors.textMuted },
-  mini: {
-    flex: 1, alignItems: 'center', gap: 3,
-    backgroundColor: colors.white, borderRadius: radius.lg,
-    paddingVertical: 12, paddingHorizontal: 2, ...shadows.card,
-  },
-  miniValue: { ...typography.h3, color: colors.text, marginTop: 2 },
-  miniLabel: { ...typography.tiny, color: colors.textSecondary, textTransform: 'uppercase' },
+  weekLettersRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
+  weekLetter: { width: 34, textAlign: 'center', fontSize: 12, fontWeight: '600', color: '#9CA3AF' },
+  weekNumbersRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  weekNumCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  weekNumToday: { borderWidth: 1.5, borderColor: '#A3C2FF' },
+  weekNumDone: { backgroundColor: '#0057FF' },
+  weekNumText: { fontSize: 15, fontWeight: '700', color: '#111827' },
+  weekNumTextToday: { color: '#0057FF', fontWeight: '900' },
+  weekNumTextDone: { color: '#FFFFFF', fontWeight: '900' },
+  cardDivider: { height: 1, backgroundColor: '#EEF1F6', marginVertical: 16 },
+  streakLbl: { fontSize: 13, color: '#6B7280', fontWeight: '600', marginBottom: 6 },
+  streakValRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  streakVal: { fontSize: 17, fontWeight: '900', color: '#111827' },
 
-  sectionHead: {
-    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg, marginTop: spacing.xxl, marginBottom: spacing.md,
-  },
-  sectionTitle: { ...typography.h3, color: colors.text },
-  badgeSectionTitle: { ...typography.h3, color: colors.text, paddingHorizontal: spacing.lg, marginBottom: spacing.sm },
-  sectionHint: { ...typography.caption, color: colors.textSecondary },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md,
-    marginHorizontal: spacing.lg, backgroundColor: colors.white,
-    borderRadius: radius.lg, padding: spacing.sm, marginBottom: spacing.sm, ...shadows.card,
-  },
-  rowArt: {
-    width: 56, height: 56, borderRadius: radius.md,
-    backgroundColor: '#EAF0FF', alignItems: 'center', justifyContent: 'center',
-  },
-  rowTitle: { ...typography.bodyBold, color: colors.text },
-  rowSub: { ...typography.caption, color: colors.textSecondary, marginTop: 4 },
-  empty: { alignItems: 'center', paddingVertical: 50, gap: spacing.md },
-  emptyText: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
+  weightTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  mutedSmall: { fontSize: 12, color: '#6B7280', fontWeight: '600' },
+  weightBig: { fontSize: 26, fontWeight: '900', color: '#111827', marginTop: 4 },
+  weightRightCols: { gap: 4, minWidth: 112 },
+  weightStatPair: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14 },
+  weightStatVal: { fontSize: 14, fontWeight: '800', color: '#111827' },
 
-  // Report-tab additions
-  card: {
-    marginHorizontal: spacing.lg, marginTop: spacing.lg,
-    backgroundColor: colors.white, borderRadius: radius.xl,
-    padding: spacing.lg, ...shadows.card,
-  },
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  cardTitle: { ...typography.h3, color: colors.text },
-  cardAction: { ...typography.caption, color: colors.primary, fontWeight: '800' },
-  weekRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  weekWrap: { flex: 1, alignItems: 'center' },
-  weekTile: {
-    width: 38, height: 50, borderRadius: 12,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border,
-  },
-  weekTileDone: { backgroundColor: '#EAF0FF', borderColor: '#EAF0FF' },
-  weekTileToday: { backgroundColor: colors.primary, borderColor: colors.primary },
-  weekDay: { ...typography.tiny, color: colors.textMuted, fontWeight: '800' },
-  weekDate: { color: colors.text, fontSize: 16, fontWeight: '800', marginTop: 2 },
-  weekDayOn: { color: colors.white },
-  weekDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary, marginTop: 5 },
-  streakRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    borderTopWidth: 1, borderTopColor: colors.divider, marginTop: 16, paddingTop: 14,
-  },
-  fireBadge: {
-    width: 34, height: 34, borderRadius: 11,
-    backgroundColor: '#FFF3E6', alignItems: 'center', justifyContent: 'center',
-  },
-  streakLabel: { ...typography.tiny, color: colors.textMuted },
-  streakValue: { ...typography.bodyBold, color: colors.text, marginTop: 2 },
-  editBtn: { backgroundColor: colors.primary, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 6 },
-  editBtnText: { ...typography.tiny, color: colors.white, fontWeight: '800' },
-  currentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
-  weightLabel: { ...typography.tiny, color: colors.textMuted, fontWeight: '800' },
-  currentWeight: { ...typography.h3, color: colors.text, marginTop: 2 },
-  weightStats: { flexDirection: 'row', gap: spacing.lg },
-  weightStat: { alignItems: 'flex-end' },
-  weightStatValue: { ...typography.caption, color: colors.text, fontWeight: '800', marginTop: 2 },
-  chart: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 96, gap: 6 },
-  chartCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: 96 },
-  chartBar: { width: '70%', maxWidth: 22, backgroundColor: colors.primary, borderTopLeftRadius: 5, borderTopRightRadius: 5 },
-  chartLabel: { ...typography.tiny, color: colors.textMuted, marginTop: 5 },
-  emptyChart: { ...typography.caption, color: colors.textMuted, textAlign: 'center', paddingVertical: 18 },
-  bmiRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    borderTopWidth: 1, borderTopColor: colors.divider, marginTop: 14, paddingTop: 14,
-  },
-  bmiValue: { ...typography.h2, color: colors.text },
-  bmiCaption: { ...typography.tiny, color: colors.textSecondary, marginTop: 2 },
-  heightBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7 },
-  heightText: { ...typography.tiny, color: colors.primary, fontWeight: '800' },
-  bmiCoachWrap: {
-    marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.divider, gap: 10,
-  },
-  bmiCoachHint: { ...typography.tiny, color: colors.textSecondary, fontWeight: '700' },
-  bmiCoachBtns: { flexDirection: 'row', gap: 8 },
+  bmiTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  bmiNum: { fontSize: 28, fontWeight: '900', color: '#111827' },
+  bmiStatusWrap: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  bmiStatusDot: { width: 12, height: 12, borderRadius: 6 },
+  bmiStatusText: { fontSize: 15, fontWeight: '600', color: '#1F2937' },
+  heightRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heightRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  heightVal: { fontSize: 16, fontWeight: '800', color: '#111827' },
+
+  bmiCoachBtns: { flexDirection: 'row', gap: 8, marginTop: 14 },
   bmiPlanBtn: {
     flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 38, borderRadius: radius.pill, backgroundColor: colors.primary,
+    height: 38, borderRadius: 999, backgroundColor: '#0057FF',
   },
-  bmiPlanBtnText: { color: colors.white, fontSize: 12, fontWeight: '800' },
+  bmiPlanBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   bmiVoiceBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    height: 38, borderRadius: radius.pill, backgroundColor: '#EAF0FF', borderWidth: 1, borderColor: '#C8D8FF',
+    height: 38, borderRadius: 999, backgroundColor: '#EAF0FF',
   },
-  bmiVoiceBtnOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  bmiVoiceBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  bmiVoiceBtnOn: { backgroundColor: '#0057FF' },
+  bmiVoiceBtnText: { color: '#0057FF', fontSize: 12, fontWeight: '800' },
+
+  habitCountPill: { backgroundColor: '#EAF0FF', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  habitCountText: { fontSize: 11, fontWeight: '800', color: '#0057FF' },
+  habitPatternHeading: { fontSize: 15, fontWeight: '800', color: '#111827', marginBottom: 10 },
+  habitWindows: { gap: 8 },
+  habitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  habitLblWrap: { width: 76, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  habitLbl: { fontSize: 12, fontWeight: '700', color: '#111827' },
+  habitTrack: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#EFF2F7', overflow: 'hidden' },
+  habitFill: { height: 7, borderRadius: 4, backgroundColor: '#0057FF' },
+  habitMeta: { width: 92, textAlign: 'right', fontSize: 11, fontWeight: '700', color: '#6B7280' },
+  habitTeBox: {
+    marginTop: 12, padding: 11, borderRadius: 12, backgroundColor: '#F4F7FF',
+    borderWidth: 1, borderColor: '#D6E2FF', gap: 6,
+  },
+  habitTeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  habitTeLabel: { fontSize: 11, fontWeight: '900', color: '#0057FF' },
+  habitSpeakBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#0057FF', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4,
+  },
+  habitSpeakText: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
+  habitTeBody: { fontSize: 12, lineHeight: 18, fontWeight: '600', color: '#111827' },
+
+  aiBarsRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 54, marginTop: 12, gap: 6 },
+  aiBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  aiBar: { width: '65%', borderRadius: 4, backgroundColor: '#E5E7EB' },
+  aiBarLabel: { fontSize: 10, color: '#9CA3AF', marginTop: 4 },
+  muscleWrap: { marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#EEF1F6', gap: 6 },
+  muscleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  muscleLbl: { width: 64, fontSize: 11, fontWeight: '700', color: '#6B7280' },
+  muscleCount: { width: 22, textAlign: 'right', fontSize: 11, fontWeight: '800', color: '#111827' },
+
+  badgeList: { paddingHorizontal: 18, gap: 10 },
+  badgeCard: {
+    width: 118, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, alignItems: 'center', gap: 5,
+    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1,
+  },
+  badgeTitle: { fontSize: 11, fontWeight: '800', color: '#111827', textAlign: 'center' },
+  badgeSub: { fontSize: 10, color: '#6B7280' },
+
+  recordsBox: {
+    marginHorizontal: 18, backgroundColor: '#FFFFFF', borderRadius: 18, overflow: 'hidden',
+    shadowColor: '#0F172A', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2,
+  },
+  recordRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14,
+    borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
+  },
+  recordArt: { width: 42, height: 42, borderRadius: 10, backgroundColor: '#F4F7FF', alignItems: 'center', justifyContent: 'center' },
+  recordTitle: { fontSize: 14, fontWeight: '800', color: '#111827' },
+  emptyRecords: { padding: 24, alignItems: 'center' },
 
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   modalCard: { backgroundColor: colors.white, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: spacing.lg, paddingBottom: spacing.xl },
@@ -721,55 +860,8 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
     paddingHorizontal: 14, height: 46, ...typography.body, color: colors.text,
   },
-  modalSave: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 13, alignItems: 'center', marginTop: 20 },
+  modalSave: { backgroundColor: '#0057FF', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 20 },
   modalSaveText: { ...typography.bodyBold, color: colors.white },
   modalCancel: { alignItems: 'center', paddingVertical: 12 },
   modalCancelText: { ...typography.caption, color: colors.textMuted },
-  aiBoostBadge: { backgroundColor: '#E7F8EF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
-  aiBoostBadgeText: { fontSize: 10, fontWeight: '900', color: '#117A45' },
-  aiBarsRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 56, marginTop: 12, gap: 6 },
-  aiBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  aiBar: { width: '65%', borderRadius: 4, backgroundColor: colors.border },
-  aiBarOn: { backgroundColor: '#7EA6FF' },
-  aiBarLabel: { fontSize: 10, color: colors.textMuted, marginTop: 4 },
-  aiMonitorBtn: {
-    marginTop: 12, height: 38, borderRadius: radius.pill, backgroundColor: '#EAF0FF',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  aiMonitorBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
-  goalPaceBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12,
-    backgroundColor: '#F3F7FF', borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 8,
-  },
-  goalPaceText: { flex: 1, fontSize: 11, fontWeight: '700', color: colors.textSecondary, lineHeight: 16 },
-  muscleWrap: {
-    marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.divider, gap: 6,
-  },
-  muscleHeading: { fontSize: 10, fontWeight: '900', color: colors.textMuted, letterSpacing: 0.9, marginBottom: 2 },
-  muscleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  muscleLbl: { width: 64, fontSize: 11, fontWeight: '700', color: colors.textSecondary },
-  muscleTrack: {
-    flex: 1, height: 7, borderRadius: 4, backgroundColor: colors.canvas, overflow: 'hidden',
-  },
-  muscleFill: { height: 7, borderRadius: 4, backgroundColor: colors.primary },
-  muscleCount: { width: 22, textAlign: 'right', fontSize: 11, fontWeight: '800', color: colors.text },
-  habitBadge: { backgroundColor: '#EAF0FF', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
-  habitBadgeText: { fontSize: 10, fontWeight: '800', color: colors.primary },
-  habitWindows: { marginTop: 10, marginBottom: 10, gap: 8 },
-  habitRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  habitLblWrap: { width: 78, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  habitLbl: { fontSize: 11, fontWeight: '800', color: colors.text },
-  habitMeta: { width: 114, textAlign: 'right', fontSize: 10, fontWeight: '700', color: colors.textSecondary },
-  habitTeBox: {
-    marginTop: 10, marginBottom: 12, padding: 11, borderRadius: radius.md,
-    backgroundColor: '#F4F7FF', borderWidth: 1, borderColor: '#D6E2FF', gap: 6,
-  },
-  habitTeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  habitTeLabel: { fontSize: 11, fontWeight: '900', color: colors.primary },
-  habitSpeakBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4,
-  },
-  habitSpeakText: { fontSize: 10, fontWeight: '800', color: colors.white },
-  habitTeBody: { fontSize: 12, lineHeight: 18, fontWeight: '600', color: colors.text },
 });
