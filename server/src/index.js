@@ -176,10 +176,13 @@ app.use((err, _req, res, _next) => {
 if (require.main === module) {
   (async () => {
     const bootstrap = require('./bootstrap');
-    await bootstrap().catch((e) => console.error('[bootstrap] failed:', e.message));
+    await bootstrap({ skipContentSync: true }).catch((e) => console.error('[bootstrap] failed:', e.message));
     await loadSettings().catch(() => {});
     app.listen(config.port, config.host, () => {
       console.log(`home-workout API listening on http://${config.host}:${config.port} (${config.env})`);
+      bootstrap.ensureMissingWorkoutsAndLists()
+        .then(() => app.get('clearReadCache')?.())
+        .catch((e) => console.error('[bootstrap] async content sync failed:', e.message));
     });
   })();
 }

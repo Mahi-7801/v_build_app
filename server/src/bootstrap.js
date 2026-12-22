@@ -157,7 +157,7 @@ async function ensureWalkSessionsTable() {
   }
 }
 
-async function bootstrap() {
+async function bootstrap(opts = {}) {
   await ensurePaymentsTable();
   await ensureFeatureSuggestionsTable();
   await ensureUserDailyAiPlansTable();
@@ -260,7 +260,9 @@ async function bootstrap() {
     } catch { /* ignore if table does not exist yet */ }
   }
 
-  await ensureMissingWorkoutsAndLists();
+  if (!opts.skipContentSync) {
+    await ensureMissingWorkoutsAndLists();
+  }
 }
 
 const MISSING_EXPLORE_PLANS = [
@@ -1033,14 +1035,18 @@ async function ensureMissingWorkoutsAndLists() {
       const nextSig = validActions.join(',');
       if (curSig !== nextSig) {
         await db.query('DELETE FROM workout_plan_items WHERE plan_id = ? AND day_id = ?', [plan.id, dayRow.id]);
+        const values = [];
+        const params = [];
         for (let idx = 0; idx < validActions.length; idx++) {
           const aid = validActions[idx];
-          await db.query(
-            `INSERT INTO workout_plan_items (plan_id, day_id, sequence, action_id, exercise_id, time_sec, rest_sec, rounds)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
-            [plan.id, dayRow.id, idx + 1, aid, byAction.get(aid), spec.timeSec, spec.restSec]
-          );
+          values.push('(?, ?, ?, ?, ?, ?, ?, 1)');
+          params.push(plan.id, dayRow.id, idx + 1, aid, byAction.get(aid), spec.timeSec, spec.restSec);
         }
+        await db.query(
+          `INSERT INTO workout_plan_items (plan_id, day_id, sequence, action_id, exercise_id, time_sec, rest_sec, rounds)
+           VALUES ${values.join(', ')}`,
+          params
+        );
       }
 
       if (spec.exploreId) {
@@ -1082,8 +1088,16 @@ async function ensureMissingWorkoutsAndLists() {
           `DELETE FROM workout_plan_items WHERE id IN (${dropIds.map(() => '?').join(',')})`,
           dropIds
         );
-        for (let idx = 0; idx < keepIds.length; idx++) {
-          await db.query('UPDATE workout_plan_items SET sequence = ? WHERE id = ?', [idx + 1, keepIds[idx]]);
+        if (keepIds.length) {
+          const caseSql = keepIds.map(() => 'WHEN ? THEN ?').join(' ');
+          const caseParams = [];
+          for (let idx = 0; idx < keepIds.length; idx++) {
+            caseParams.push(keepIds[idx], idx + 1);
+          }
+          await db.query(
+            `UPDATE workout_plan_items SET sequence = CASE id ${caseSql} END WHERE id IN (${keepIds.map(() => '?').join(',')})`,
+            [...caseParams, ...keepIds]
+          );
         }
         const dayCountRow = await db.one('SELECT COUNT(*) AS n FROM workout_plan_days WHERE plan_id = ?', [d.plan_id]);
         if (Number(dayCountRow?.n || 1) === 1) {
@@ -1123,4 +1137,5 @@ async function ensureMissingWorkoutsAndLists() {
   }
 }
 
+bootstrap.ensureMissingWorkoutsAndLists = ensureMissingWorkoutsAndLists;
 module.exports = bootstrap;
