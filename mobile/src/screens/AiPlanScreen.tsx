@@ -1125,13 +1125,13 @@ const styles = StyleSheet.create({
   bmiHint: { ...typography.tiny, color: colors.textSecondary, marginTop: 4 },
   metricMiniRow: { flexDirection: 'row', gap: 8 },
   miniInputBox: {
-    width: 68, backgroundColor: colors.canvas, borderRadius: radius.md,
-    borderWidth: 1, borderColor: colors.border, paddingVertical: 5, paddingHorizontal: 8, alignItems: 'center',
+    minWidth: 74, backgroundColor: colors.canvas, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.border, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center',
   },
   miniInputLabel: { fontSize: 9, fontWeight: '900', color: colors.textMuted },
   miniInput: {
     fontSize: 15, fontWeight: '800', color: colors.text, textAlign: 'center',
-    paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center', height: 28, width: '100%',
+    paddingVertical: 4, includeFontPadding: false, textAlignVertical: 'center', minHeight: 36, width: '100%',
   },
 
   painTitle: { ...typography.caption, color: colors.primaryLight, fontWeight: '800', marginTop: 14, marginBottom: 8 },

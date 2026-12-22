@@ -850,16 +850,23 @@ export default function WalkingTrackerScreen() {
                       <Text style={[styles.presetText, targetKmInput === d && styles.presetTextOn]}>{d} km</Text>
                     </TouchableOpacity>
                   ))}
-                  <TextInput
-                    style={styles.kmInput}
-                    value={targetKmInput}
-                    onChangeText={(v) => { setTargetKmInput(v); setPreWalkPlan(null); }}
-                    keyboardType="decimal-pad"
-                    placeholder="km"
-                    placeholderTextColor="#71717A"
-                    maxLength={5}
-                    multiline={false}
-                  />
+                </View>
+                <View style={styles.customKmRow}>
+                  <Text style={styles.customKmLabel}>Custom distance:</Text>
+                  <View style={styles.kmInputBox}>
+                    <TextInput
+                      style={styles.kmInput}
+                      value={targetKmInput}
+                      onChangeText={(v) => { setTargetKmInput(v); setPreWalkPlan(null); }}
+                      keyboardType="decimal-pad"
+                      placeholder="2.0"
+                      placeholderTextColor="#71717A"
+                      maxLength={5}
+                      maxFontSizeMultiplier={1.2}
+                      multiline={false}
+                    />
+                    <Text style={styles.kmInputUnit}>km</Text>
+                  </View>
                 </View>
 
                 <View style={[styles.presetRow, { marginTop: 8 }]}>
@@ -1192,11 +1199,20 @@ const styles = StyleSheet.create({
   presetChipOn: { backgroundColor: '#E50914', borderColor: '#FF4D5A' },
   presetText: { color: '#D4D4D8', fontSize: 11, fontWeight: '700' },
   presetTextOn: { color: '#FFFFFF', fontWeight: '900' },
-  kmInput: {
-    minWidth: 68, height: 38, backgroundColor: '#0E0E13', borderWidth: 1, borderColor: '#343440',
-    borderRadius: 10, paddingHorizontal: 10, paddingVertical: 0, includeFontPadding: false,
-    textAlignVertical: 'center', color: '#FFFFFF', fontSize: 13, fontWeight: '800', textAlign: 'center',
+  customKmRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10,
   },
+  customKmLabel: { color: '#A1A1AA', fontSize: 12, fontWeight: '700' },
+  kmInputBox: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#0E0E13',
+    borderWidth: 1, borderColor: '#52141A', borderRadius: 12,
+    paddingHorizontal: 12, minWidth: 104, minHeight: 44,
+  },
+  kmInput: {
+    flex: 1, minWidth: 46, paddingHorizontal: 2, paddingVertical: 6, includeFontPadding: false,
+    textAlignVertical: 'center', color: '#FFFFFF', fontSize: 15, fontWeight: '800', textAlign: 'center',
+  },
+  kmInputUnit: { color: '#EF4444', fontSize: 12, fontWeight: '800', marginLeft: 4 },
   askAiBtn: {
     marginTop: 10, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A',
     borderRadius: 999, paddingVertical: 8, alignItems: 'center',

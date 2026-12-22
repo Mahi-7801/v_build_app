@@ -959,8 +959,8 @@ const styles = StyleSheet.create({
   },
   metricLabel: { color: '#A1A1AA', fontSize: 11, fontWeight: '700', marginBottom: 4 },
   metricInput: {
-    color: '#FFFFFF', fontSize: 18, fontWeight: '900', minHeight: 36,
-    paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center',
+    color: '#FFFFFF', fontSize: 18, fontWeight: '900', minHeight: 42,
+    paddingVertical: 4, includeFontPadding: false, textAlignVertical: 'center',
   },
   noteInput: {
     backgroundColor: colors.surface,

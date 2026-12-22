@@ -3084,8 +3084,8 @@ const styles = StyleSheet.create({
   builderNum: { flex: 1, minWidth: 56 },
   builderNumLabel: { ...typography.tiny, color: colors.primary, fontWeight: '900' },
   builderNumInput: {
-    height: 38, borderRadius: radius.sm, backgroundColor: colors.white,
-    borderWidth: 1, borderColor: colors.border, paddingHorizontal: 6, paddingVertical: 0,
+    minHeight: 42, borderRadius: radius.sm, backgroundColor: colors.white,
+    borderWidth: 1, borderColor: colors.border, paddingHorizontal: 6, paddingVertical: 4,
     includeFontPadding: false, textAlignVertical: 'center', textAlign: 'center',
     color: colors.text, fontSize: 13, marginTop: 3,
   },
@@ -3590,9 +3590,9 @@ const styles = StyleSheet.create({
   exTimingField: { flex: 1, alignItems: 'center' },
   exTimingLabel: { color: colors.primary, fontSize: 9, fontWeight: '900', letterSpacing: 0.5, marginBottom: 4 },
   exTimingInput: {
-    width: '90%', height: 38, borderRadius: radius.sm,
+    width: '90%', minHeight: 42, borderRadius: radius.sm,
     backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
-    paddingHorizontal: 6, paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center',
+    paddingHorizontal: 6, paddingVertical: 4, includeFontPadding: false, textAlignVertical: 'center',
     color: colors.text, fontSize: 13, fontWeight: '800', textAlign: 'center',
   },
   exTimingDivider: { width: 1, height: 36, backgroundColor: '#C5D5FF' },
