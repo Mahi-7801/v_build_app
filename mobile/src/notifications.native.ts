@@ -201,7 +201,7 @@ export async function setupNotifications(
           const bundle = await loadDailyBriefBundle();
           const liveScript = data?.voiceScript || bundle?.[slot]?.voiceSummary;
           if (liveScript) {
-            speakCoachText(liveScript, data.lang || 'te', data.voiceRate || prefs.rate);
+            speakCoachText(liveScript, data.lang || prefs.lang || 'en', data.voiceRate || prefs.rate);
           }
           return;
         }
@@ -372,11 +372,18 @@ export async function triggerReliefVoiceNotification(opts: {
   body: string;
   voiceScript: string;
   slot?: 'morning' | 'evening';
+  lang?: string;
 }): Promise<boolean> {
   try {
     await checkNotifications();
-    const channelId = opts.slot === 'morning' ? CHANNEL_TE_MISSED_AM : CHANNEL_TE_MISSED_PM;
-    const soundFile = opts.slot === 'morning' ? 'telugu_missed_morning.mp3' : 'telugu_missed_evening.mp3';
+    const activeLang = opts.lang === 'te' ? 'te' : (opts.lang || 'en');
+    const isTe = activeLang === 'te';
+    const channelId = isTe
+      ? (opts.slot === 'morning' ? CHANNEL_TE_MISSED_AM : CHANNEL_TE_MISSED_PM)
+      : CHANNEL_VOICE;
+    const soundFile = isTe
+      ? (opts.slot === 'morning' ? 'telugu_missed_morning.mp3' : 'telugu_missed_evening.mp3')
+      : 'default';
     await Notifications.scheduleNotificationAsync({
       content: {
         title: opts.title,
@@ -387,7 +394,7 @@ export async function triggerReliefVoiceNotification(opts: {
           kind: 'ai_missed',
           slot: opts.slot || 'evening',
           voiceScript: opts.voiceScript,
-          lang: 'te',
+          lang: activeLang,
         },
       },
       trigger: {
@@ -425,15 +432,21 @@ export async function syncAiRoutineReminders(opts: {
     await Notifications.cancelScheduledNotificationAsync('ai-missed-morning').catch(() => {});
     await Notifications.cancelScheduledNotificationAsync('ai-missed-evening').catch(() => {});
 
+    const activeLang = opts.lang === 'te' ? 'te' : (opts.lang || 'en');
+    const isTe = activeLang === 'te';
     const bmiProfile = computeBmiProfile(opts.weightKg, opts.heightCm);
-    const friendName = String(opts.userName || '').trim() || 'మిత్రమా';
+    const friendName = String(opts.userName || '').trim() || (isTe ? 'మిత్రమా' : 'friend');
 
     const scheduleOne = async (slot: 'morning' | 'evening', enabled: boolean, rawTime: string, plan: any) => {
       if (!enabled) return;
       const parsed = parseTimeOfDay(rawTime);
       if (!parsed) return;
-      const coachChannel = slot === 'morning' ? CHANNEL_TE_COACH_AM : CHANNEL_TE_COACH_PM;
-      const soundFile = slot === 'morning' ? 'telugu_morning_coach.mp3' : 'telugu_evening_coach.mp3';
+      const coachChannel = isTe
+        ? (slot === 'morning' ? CHANNEL_TE_COACH_AM : CHANNEL_TE_COACH_PM)
+        : CHANNEL_VOICE;
+      const soundFile = isTe
+        ? (slot === 'morning' ? 'telugu_morning_coach.mp3' : 'telugu_evening_coach.mp3')
+        : 'default';
       const { title, body } = buildDailyReminderNotification({
         slot,
         plan,
@@ -454,7 +467,7 @@ export async function syncAiRoutineReminders(opts: {
             kind: 'ai_coach',
             slot,
             voiceScript: plan?.voiceSummary || body,
-            lang: opts.lang || 'te',
+            lang: activeLang,
             voiceRate: Number(opts.voiceRate || 100),
           },
         },
@@ -476,14 +489,22 @@ export async function syncAiRoutineReminders(opts: {
       const cappedMins = slot === 'morning' ? Math.min(12 * 60 + 30, rawTotalMins) : Math.min(22 * 60, rawTotalMins);
       const missHour = Math.floor(cappedMins / 60) % 24;
       const missMinute = cappedMins % 60;
-      const missChannel = slot === 'morning' ? CHANNEL_TE_MISSED_AM : CHANNEL_TE_MISSED_PM;
-      const missSound = slot === 'morning' ? 'telugu_missed_morning.mp3' : 'telugu_missed_evening.mp3';
-      const missTitle = slot === 'morning'
-        ? `హలో ${friendName}! ఉదయం వర్కౌట్ మిస్ అయ్యారు`
-        : `నమస్తే ${friendName}! సాయంత్రం వర్కౌట్ మిస్ అయ్యారు`;
-      const missBody = slot === 'morning'
-        ? 'పర్వాలేదు — మీ ఆరోగ్యానికి తగిన సులభమైన సెషన్ ఇప్పుడే ప్రారంభించండి.'
-        : 'మీ శరీర నొప్పులు తగ్గడానికి 10 నిమిషాల సేఫ్ రిలీఫ్ వర్కౌట్ చేయండి.';
+      const missChannel = isTe
+        ? (slot === 'morning' ? CHANNEL_TE_MISSED_AM : CHANNEL_TE_MISSED_PM)
+        : CHANNEL_VOICE;
+      const missSound = isTe
+        ? (slot === 'morning' ? 'telugu_missed_morning.mp3' : 'telugu_missed_evening.mp3')
+        : 'default';
+      const missTitle = isTe
+        ? (slot === 'morning' ? `హలో ${friendName}! ఉదయం వర్కౌట్ మిస్ అయ్యారు` : `నమస్తే ${friendName}! సాయంత్రం వర్కౌట్ మిస్ అయ్యారు`)
+        : (slot === 'morning' ? `Hi ${friendName}! Morning workout waiting` : `Hey ${friendName}! Evening session waiting`);
+      const missBody = isTe
+        ? (slot === 'morning'
+          ? 'పర్వాలేదు — మీ ఆరోగ్యానికి తగిన సులభమైన సెషన్ ఇప్పుడే ప్రారంభించండి.'
+          : 'మీ శరీర నొప్పులు తగ్గడానికి 10 నిమిషాల సేఫ్ రిలీఫ్ వర్కౌట్ చేయండి.')
+        : (slot === 'morning'
+          ? 'No worries — start a quick safe workout matched to your profile now.'
+          : 'Take 10 minutes for a gentle evening recovery session matched to your body.');
 
       await scheduleWithDelivery({
         identifier: `ai-missed-${slot}`,
@@ -497,7 +518,7 @@ export async function syncAiRoutineReminders(opts: {
             kind: 'ai_missed',
             slot,
             voiceScript: `${missTitle}. ${missBody}`,
-            lang: 'te',
+            lang: activeLang,
             voiceRate: Number(opts.voiceRate || 100),
           },
         },
@@ -514,25 +535,32 @@ export async function syncAiRoutineReminders(opts: {
     if (opts.schedule.afternoonEnabled && opts.schedule.afternoonTime) {
       const parsedAft = parseTimeOfDay(opts.schedule.afternoonTime);
       if (parsedAft) {
+        const aftTitle = isTe ? `మధ్యాహ్న రిమైండర్ · ${friendName}` : `Midday Reminder · ${friendName}`;
+        const aftBody = isTe
+          ? 'మీ మధ్యాహ్నం అలవాటు ప్రకారం 7 నిమిషాల లైట్ స్ట్రెచింగ్ చేయండి.'
+          : 'Take 7 minutes for a quick midday stretch matched to your habit pattern.';
+        const aftVoice = isTe
+          ? `హలో ${friendName} గారు! ఇది మీ మధ్యాహ్న చెక్-ఇన్ సమయం. చిన్న స్ట్రెచింగ్ చేయండి.`
+          : `Hi ${friendName}, this is your midday check-in. Take 7 minutes for light stretching.`;
         await scheduleWithDelivery({
           identifier: 'ai-coach-afternoon',
           content: {
-            title: `మధ్యాహ్న రిమైండర్ · ${friendName}`,
-            body: 'మీ మధ్యాహ్నం అలవాటు ప్రకారం 7 నిమిషాల లైట్ స్ట్రెచింగ్ చేయండి.',
-            sound: 'telugu_evening_coach.mp3' as any,
+            title: aftTitle,
+            body: aftBody,
+            sound: (isTe ? 'telugu_evening_coach.mp3' : 'default') as any,
             priority: Notifications.AndroidNotificationPriority.HIGH,
             sticky: false,
             data: {
               kind: 'ai_coach',
               slot: 'evening',
-              voiceScript: `హలో ${friendName} గారు! ఇది మీ మధ్యాహ్న చెక్-ఇన్ సమయం. చిన్న స్ట్రెచింగ్ చేయండి.`,
-              lang: 'te',
+              voiceScript: aftVoice,
+              lang: activeLang,
               voiceRate: Number(opts.voiceRate || 100),
             },
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DAILY,
-            channelId: CHANNEL_TE_COACH_PM,
+            channelId: isTe ? CHANNEL_TE_COACH_PM : CHANNEL_VOICE,
             hour: parsedAft.hour,
             minute: parsedAft.minute,
           },

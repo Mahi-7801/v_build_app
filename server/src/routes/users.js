@@ -39,7 +39,7 @@ function buildProfileFromSettings(user, settings) {
     activityLevel: settings.activity_level || undefined,
     weeklyDays: settings.weekly_days ? Number(settings.weekly_days) : undefined,
     firstDayOfWeek: settings.first_day_of_week || undefined,
-    preferredVoiceLang: settings.preferred_voice_lang || 'te',
+    preferredVoiceLang: settings.preferred_voice_lang || settings.language || 'en',
   };
 }
 
@@ -173,6 +173,8 @@ const SETTING_FIELDS = [
   'focus_areas_json', 'concerns_json', 'health_conditions_json',
   'main_goal', 'motivation', 'pushup_level', 'activity_level',
   'weekly_days', 'first_day_of_week', 'preferred_voice_lang',
+  'diet_type', 'eating_schedule_json', 'bedtime_time', 'wake_time',
+  'intake_qa_json', 'ai_filter_profile_json', 'intake_complete',
   'morning_time', 'afternoon_enabled', 'afternoon_time', 'evening_time', 'tz_offset_min',
 ];
 

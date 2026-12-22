@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Modal, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform, Alert, Image, ActivityIndicator } from 'react-native';
 import { Text } from './LocalizedText';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import { colors } from '../theme/colors';
 import { radius, spacing, typography } from '../theme/theme';
@@ -12,6 +13,44 @@ import { resetTo } from '../navigation/navigationRef';
 import type { User } from '../types';
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+async function readImageUriAsBase64(uri: string): Promise<string> {
+  if (!uri) return '';
+  try {
+    const ModernFile = (FileSystem as any)?.File;
+    if (ModernFile) {
+      const f = new ModernFile(uri);
+      if (typeof f.base64 === 'function') {
+        const res = await f.base64();
+        if (res) return String(res).replace(/\s+/g, '');
+      }
+    }
+  } catch { /* fall through */ }
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const LegacyFS = require('expo-file-system/legacy');
+    if (LegacyFS?.readAsStringAsync) {
+      const res = await LegacyFS.readAsStringAsync(uri, { encoding: 'base64' });
+      if (res) return String(res).replace(/\s+/g, '');
+    }
+  } catch { /* fall through */ }
+
+  try {
+    const response = await fetch(uri);
+    const blob = await response.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => reject(new Error('FileReader failed'));
+      reader.readAsDataURL(blob);
+    });
+    const idx = dataUrl.indexOf(',');
+    return idx >= 0 ? dataUrl.slice(idx + 1).replace(/\s+/g, '') : '';
+  } catch {
+    return '';
+  }
+}
 
 export function EditProfileModal({
   visible, onClose,
@@ -27,6 +66,7 @@ export function EditProfileModal({
   const [avatar, setAvatar] = React.useState('');
   const [previewError, setPreviewError] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = React.useState(false);
 
   React.useEffect(() => {
     if (visible) {
@@ -38,50 +78,78 @@ export function EditProfileModal({
     }
   }, [visible, u]);
 
+  const applySelectedAsset = async (uri: string, mimeType?: string | null, inlineBase64?: string | null) => {
+    let b64 = (inlineBase64 || '').replace(/\s+/g, '');
+    if (!b64 && uri) {
+      b64 = await readImageUriAsBase64(uri);
+    }
+    if (!b64) {
+      Alert.alert('Upload failed', 'Could not read that photo file. Please try another JPG or PNG image.');
+      return;
+    }
+    const approxBytes = Math.floor((b64.length * 3) / 4);
+    if (approxBytes > MAX_IMAGE_BYTES) {
+      Alert.alert('Image too large', 'Please pick a photo smaller than 3 MB.');
+      return;
+    }
+    const rawMime = String(mimeType || '').toLowerCase();
+    const mime = rawMime.includes('png') ? 'image/png'
+      : rawMime.includes('webp') ? 'image/webp'
+        : rawMime.includes('gif') ? 'image/gif'
+          : 'image/jpeg';
+    const dataUrl = `data:${mime};base64,${b64}`;
+    setPreviewError(false);
+    setAvatar(dataUrl);
+
+    if (u) {
+      setUploadingPhoto(true);
+      try {
+        const { data } = await usersApi.uploadAvatar({ mimeType: mime, base64: b64, dataUri: dataUrl });
+        if (data?.user) {
+          await setUser(data.user);
+          if (data.user.avatar_url) setAvatar(data.user.avatar_url);
+        }
+      } catch (e) {
+        Alert.alert('Photo selected locally', `Tap Save Changes to finish syncing (${apiMessage(e)}).`);
+      } finally {
+        setUploadingPhoto(false);
+      }
+    }
+  };
+
+  const pickPhotoFromFiles = async () => {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: 'image/*',
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      await applySelectedAsset(asset.uri, asset.mimeType, null);
+    } catch (e) {
+      Alert.alert('Could not pick file', apiMessage(e));
+    }
+  };
+
   const pickPhoto = async () => {
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('Permission needed', 'Allow photo access to pick a profile picture.');
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => null);
+      if (perm && !perm.granted && perm.accessPrivileges === 'none' && perm.canAskAgain === false) {
+        await pickPhotoFromFiles();
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.55,
+        allowsEditing: false,
+        quality: 0.6,
         base64: true,
       });
       if (result.canceled || !result.assets?.[0]) return;
       const asset = result.assets[0];
-      let b64 = (asset.base64 || '').replace(/\s+/g, '');
-      if (!b64 && asset.uri) {
-        try {
-          b64 = await FileSystem.readAsStringAsync(asset.uri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-        } catch {
-          b64 = '';
-        }
-      }
-      if (!b64) {
-        Alert.alert('Upload failed', 'Could not read image data from your gallery. Try a JPG or PNG photo.');
-        return;
-      }
-      const approxBytes = Math.floor((b64.length * 3) / 4);
-      if (approxBytes > MAX_IMAGE_BYTES) {
-        Alert.alert('Image too large', 'Please pick a photo smaller than 3 MB.');
-        return;
-      }
-      const rawMime = String(asset.mimeType || '').toLowerCase();
-      const mime = rawMime === 'image/png' ? 'image/png'
-        : rawMime === 'image/webp' ? 'image/webp'
-          : rawMime === 'image/gif' ? 'image/gif'
-            : 'image/jpeg';
-      setPreviewError(false);
-      setAvatar(`data:${mime};base64,${b64}`);
-    } catch (e) {
-      Alert.alert('Could not open gallery', apiMessage(e));
+      await applySelectedAsset(asset.uri, asset.mimeType, asset.base64);
+    } catch {
+      await pickPhotoFromFiles();
     }
   };
 
@@ -141,7 +209,7 @@ export function EditProfileModal({
                 </TouchableOpacity>
               )}
             </View>
-            <TouchableOpacity activeOpacity={0.85} onPress={pickPhoto} style={styles.photoRow}>
+            <TouchableOpacity activeOpacity={0.85} onPress={pickPhoto} disabled={uploadingPhoto} style={styles.photoRow}>
               {avatarPreviewUri ? (
                 <Image
                   source={{ uri: avatarPreviewUri }}
@@ -154,10 +222,21 @@ export function EditProfileModal({
                 </View>
               )}
               <View style={styles.photoCopy}>
-                <Text style={styles.photoTitle}>{avatar ? 'Change photo' : 'Add a photo'}</Text>
+                <Text style={styles.photoTitle}>
+                  {uploadingPhoto ? 'Uploading photo...' : avatar ? 'Change photo' : 'Add a photo'}
+                </Text>
                 <Text style={styles.photoSub}>Tap to upload from your gallery</Text>
               </View>
-              <View style={styles.photoArrow}><Icon name="chevron" size={16} color={colors.primary} /></View>
+              <View style={styles.photoArrow}>
+                {uploadingPhoto
+                  ? <ActivityIndicator size="small" color={colors.primary} />
+                  : <Icon name="chevron" size={16} color={colors.primary} />}
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={pickPhotoFromFiles} disabled={uploadingPhoto} style={{ marginTop: 8, alignSelf: 'flex-start' }}>
+              <Text style={{ color: colors.primaryLight, fontSize: 11, fontWeight: '700' }}>
+                Or browse image files directly
+              </Text>
             </TouchableOpacity>
           </View>
 

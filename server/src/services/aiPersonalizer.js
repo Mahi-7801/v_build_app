@@ -1,0 +1,792 @@
+/**
+ * Per-user Groq AI Intake Question Generator, Lifestyle Filter Profile Builder,
+ * and Strict Personalized Catalog / Home / Discover Filter Engine.
+ */
+
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const DEFAULT_GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+
+const JOINT_AVOID = {
+  knee: /squat|lunge|jump|burpee|hop|box|mountain climber|high knee|step[- ]?up|split squat|pistol|wall sit/i,
+  lower_back: /superman|back extension|deadlift|sit[- ]?up|leg raise|bicycle|burpee|russian twist|scissor/i,
+  shoulder: /push[- ]?up|dip|plank|pike|handstand|burpee|inchworm|shoulder tap|arm circle/i,
+  wrist: /push[- ]?up|plank|burpee|mountain climber|dip|inchworm|handstand/i,
+  ankle: /jump|hop|burpee|skipping|high knee|calf raise|lunge|mountain climber/i,
+  hip: /lunge|squat|leg raise|flutter|scissor|high knee|jump|mountain climber|hip thrust/i,
+  neck: /crunch|sit[- ]?up|bicycle|headstand|neck/i,
+};
+
+function norm(s) {
+  return String(s || '').trim().toLowerCase();
+}
+
+function normalizeGoal(raw) {
+  const g = norm(raw);
+  if (/muscle|bulk|mass|gain|strength|gym|hypertrophy/.test(g)) return 'build_muscle';
+  if (/lose|fat|weight|burn|slim|cardio|cut/.test(g)) return 'lose_weight';
+  return 'keep_fit';
+}
+
+function canonicalPainList(rawList = [], healthConditions = []) {
+  const out = [];
+  const seen = new Set();
+  const push = (key, label) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ key, label });
+  };
+
+  for (const item of rawList || []) {
+    const s = norm(item);
+    if (!s || /no pain|none|healthy/.test(s)) continue;
+    if (s.includes('knee')) push('knee', 'Knee');
+    else if (s.includes('back') || s.includes('spine')) push('lower_back', 'Lower Back');
+    else if (s.includes('shoulder')) push('shoulder', 'Shoulder');
+    else if (s.includes('wrist')) push('wrist', 'Wrist');
+    else if (s.includes('ankle') || s.includes('foot')) push('ankle', 'Ankle');
+    else if (s.includes('hip') || s.includes('pelvis')) push('hip', 'Hip');
+    else if (s.includes('neck')) push('neck', 'Neck');
+  }
+
+  for (const cond of healthConditions || []) {
+    const s = norm(cond);
+    if (!s || /healthy|none/.test(s)) continue;
+    if (/bp|heart|asthma|breath|fatigue|diabet/.test(s)) push('ankle', cond);
+    else if (/back|spine|posture/.test(s)) push('lower_back', cond);
+    else if (/knee|joint|injury/.test(s)) push('knee', cond);
+  }
+  return out;
+}
+
+function computeBmi(weightKg, heightCm) {
+  const w = Number(weightKg || 0);
+  const h = Number(heightCm || 0);
+  if (w <= 0 || h <= 0) return { bmi: 0, bmiCategory: 'Healthy Weight' };
+  const m = h / 100;
+  const bmi = Math.round((w / (m * m)) * 10) / 10;
+  const bmiCategory = bmi < 18.5
+    ? 'Underweight'
+    : bmi < 25
+      ? 'Healthy Weight'
+      : bmi < 30
+        ? 'Overweight'
+        : 'Obese';
+  return { bmi, bmiCategory };
+}
+
+function stripJsonFence(text) {
+  const raw = String(text || '').trim();
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  return fenced ? fenced[1].trim() : raw;
+}
+
+async function groqJsonRequest(systemPrompt, userPrompt, opts = {}) {
+  const apiKey = String(process.env.GROQ_API_KEY || '').trim();
+  if (!apiKey) {
+    return { ok: false, internetOk: false, groqStatus: 'missing_key', error: 'GROQ_API_KEY not configured', data: null };
+  }
+  const ac = new AbortController();
+  const timeoutMs = Number(opts.timeoutMs || 14000);
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: opts.model || DEFAULT_GROQ_MODEL,
+        temperature: opts.temperature ?? 0.45,
+        max_tokens: opts.maxTokens || 1400,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+      signal: ac.signal,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      return {
+        ok: false,
+        internetOk: true,
+        groqStatus: `http_${res.status}`,
+        error: errText.slice(0, 200) || `HTTP ${res.status}`,
+        data: null,
+      };
+    }
+    const payload = await res.json();
+    const content = payload?.choices?.[0]?.message?.content;
+    if (!content) {
+      return { ok: false, internetOk: true, groqStatus: 'empty_response', error: 'Empty Groq response', data: null };
+    }
+    const parsed = JSON.parse(stripJsonFence(content));
+    return { ok: true, internetOk: true, groqStatus: 'ok', error: null, data: parsed };
+  } catch (err) {
+    const msg = String(err?.message || err);
+    return {
+      ok: false,
+      internetOk: false,
+      groqStatus: err?.name === 'AbortError' ? 'timeout' : 'network_error',
+      error: msg,
+      data: null,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function summarizeEating(es = {}) {
+  if (!es || typeof es !== 'object') return 'Flexible meals';
+  const parts = [];
+  if (es.breakfastTime) parts.push(`Breakfast ${es.breakfastTime}`);
+  if (es.lunchTime) parts.push(`Lunch ${es.lunchTime}`);
+  if (es.dinnerTime) parts.push(`Dinner ${es.dinnerTime}`);
+  if (es.mealsPerDay) parts.push(`${es.mealsPerDay} meals/day`);
+  return parts.length ? parts.join(', ') : 'Standard daily meals';
+}
+
+function buildContextFallbackQuestions(profile = {}, userName = 'Member') {
+  const goal = normalizeGoal(profile.goal);
+  const pains = canonicalPainList(profile.concerns, profile.healthConditions);
+  const eating = profile.eatingSchedule || {};
+  const bedtime = profile.bedtimeTime || '23:00';
+  const dinnerTime = eating.dinnerTime || '20:30';
+  const breakfastTime = eating.breakfastTime || '08:00';
+  const focusStr = (profile.focusAreas || ['Full Body']).slice(0, 3).join(', ');
+  const isMuscle = goal === 'build_muscle';
+  const isWeightLoss = goal === 'lose_weight';
+
+  const questions = [];
+
+  if (isMuscle) {
+    questions.push({
+      id: 'equipment_style',
+      category: 'Training Gear',
+      question: `${userName}, to build size & definition in ${focusStr}, what gear do you have access to?`,
+      whyAsked: 'Filters bodyweight mass vs weighted dumbbell workouts across your entire app.',
+      options: [
+        { value: 'bodyweight_only', label: 'No equipment (Bodyweight only at home)', tag: 'No Equipment' },
+        { value: 'dumbbells_available', label: 'Have dumbbells / home gym weights', tag: 'Gym Weights' },
+        { value: 'mixed_resistance', label: 'Mix of bodyweight & gym sessions', tag: 'Hybrid' },
+      ],
+    });
+    questions.push({
+      id: 'meal_training_gap',
+      category: 'Nutrition & Pump',
+      question: `Around your eating times (Breakfast ${breakfastTime}, Dinner ${dinnerTime}), when can you fuel & train best?`,
+      whyAsked: 'Aligns high-protein workout intensity with your actual food digestion window.',
+      options: [
+        { value: 'pre_meal_fasted', label: `Morning before ${breakfastTime} (fasted light fuel)`, tag: 'Morning Peak' },
+        { value: 'post_meal_energy', label: '60-90 mins after a main meal for max pump', tag: 'Fed Hypertrophy' },
+        { value: 'evening_pre_dinner', label: `Evening before ${dinnerTime} dinner`, tag: 'Evening Strength' },
+      ],
+    });
+  } else if (isWeightLoss) {
+    questions.push({
+      id: 'cardio_style',
+      category: 'Fat Burn Style',
+      question: `${userName}, which fat-burn pace suits your joints & daily energy (${pains.length ? `protecting ${pains[0].label}` : 'full range'})?`,
+      whyAsked: 'Removes incompatible jumps or sprints so every screen matches your comfort.',
+      options: [
+        { value: 'low_impact_steady', label: 'Low-impact & joint-friendly fat burn (No jumping)', tag: 'Joint Safe' },
+        { value: 'brisk_circuits', label: 'Brisk intervals & core circuits', tag: 'HIIT Burn' },
+        { value: 'short_consistent', label: 'Short 10-15 min daily calorie burners', tag: 'Quick Burn' },
+      ],
+    });
+    questions.push({
+      id: 'dinner_digestion',
+      category: 'Meal & Sleep Rhythm',
+      question: `With dinner at ${dinnerTime} and bedtime at ${bedtime}, how does your stomach feel at night?`,
+      whyAsked: 'Schedules intense burn earlier and gentle digestion/recovery stretch near bedtime.',
+      options: [
+        { value: 'early_burn_late_stretch', label: 'Prefer morning burn & gentle night stretch', tag: 'AM Burn / PM Relax' },
+        { value: 'evening_before_dinner', label: `Train 45 min before ${dinnerTime} dinner`, tag: 'Pre-Dinner' },
+        { value: 'late_recovery_only', label: 'Busy day — keep evenings light & calming', tag: 'Stress Relief' },
+      ],
+    });
+  } else {
+    questions.push({
+      id: 'fitness_priority',
+      category: 'Daily Fitness Focus',
+      question: `${userName}, what outcome matters most for your ${focusStr} routine?`,
+      whyAsked: 'Tailors Home and Discover sections to match mobility, toning, or stamina.',
+      options: [
+        { value: 'toned_core_energy', label: 'Toned core & steady daily energy', tag: 'Toned Fit' },
+        { value: 'flexibility_posture', label: 'Flexibility, posture & pain relief', tag: 'Mobility' },
+        { value: 'balanced_stamina', label: 'Balanced strength & cardiovascular health', tag: 'All-Round' },
+      ],
+    });
+  }
+
+  questions.push({
+    id: 'sleep_recovery',
+    category: 'Sleep & Recovery',
+    question: `Going to bed around ${bedtime}, how many quality hours of sleep do you usually get?`,
+    whyAsked: 'Protects your recovery by capping session stress if sleep is under 6.5 hours.',
+    options: [
+      { value: '7_plus_hours', label: '7-8+ hours (Ready for higher intensity)', tag: 'Full Recovery' },
+      { value: '6_hours', label: '6-7 hours (Balanced moderate volume)', tag: 'Moderate' },
+      { value: 'under_6_hours', label: 'Under 6 hours (Keep stress & fatigue controlled)', tag: 'Recovery Guard' },
+    ],
+  });
+
+  questions.push({
+    id: 'daily_time_budget',
+    category: 'Session Length',
+    question: 'How long can you realistically train without skipping on busy days?',
+    whyAsked: 'Filters workout durations across Home and Discover so plans fit your schedule.',
+    options: [
+      { value: 'quick_10_15', label: '10 - 15 minutes focused session', tag: 'Express' },
+      { value: 'standard_15_25', label: '15 - 25 minutes solid session', tag: 'Standard' },
+      { value: 'extended_25_plus', label: '25 - 35+ minutes full training', tag: 'Deep Session' },
+    ],
+  });
+
+  return {
+    greeting: `Welcome ${userName}! Let's lock in your personalized workouts around your health, meals & ${bedtime} bedtime.`,
+    questions: questions.slice(0, 4),
+  };
+}
+
+/**
+ * Ask Groq AI to dynamically generate personalized intake follow-up questions
+ * from the user's goal, gender, body stats, health conditions, meal times & bedtime.
+ */
+async function generateDynamicIntakeQuestions(profile = {}, userName = 'Member') {
+  const goal = normalizeGoal(profile.goal);
+  const pains = canonicalPainList(profile.concerns, profile.healthConditions);
+  const { bmi, bmiCategory } = computeBmi(profile.weightKg, profile.heightCm);
+  const eatingStr = summarizeEating(profile.eatingSchedule);
+  const bedtime = profile.bedtimeTime || '23:00';
+  const wakeTime = profile.wakeTime || '06:30';
+  const focusList = Array.isArray(profile.focusAreas) && profile.focusAreas.length ? profile.focusAreas : ['Full Body'];
+  const healthList = Array.isArray(profile.healthConditions) ? profile.healthConditions : [];
+  const langLabel = profile.lang === 'te' ? 'English (simple natural terms)' : 'English';
+
+  const systemPrompt = `You are an elite personal trainer & sports nutritionist interviewing a newly registered app user to strictly filter every workout they will see in the app.
+Generate 4 highly relevant, concise multiple-choice follow-up questions specifically referencing their gender, goal, body stats, health issues, exact eating schedule, and bedtime.
+Return ONLY valid JSON:
+{
+  "greeting": "1 short motivating sentence greeting the user by name",
+  "questions": [
+    {
+      "id": "snake_case_id",
+      "category": "2-3 word badge",
+      "question": "Clear tailored question referencing their specific meal time, bedtime, goal, or health",
+      "whyAsked": "1 short sentence explaining how their answer filters workouts",
+      "options": [
+        { "value": "snake_value_1", "label": "Clear user-friendly choice", "tag": "Short Tag" },
+        { "value": "snake_value_2", "label": "Clear user-friendly choice", "tag": "Short Tag" },
+        { "value": "snake_value_3", "label": "Clear user-friendly choice", "tag": "Short Tag" }
+      ]
+    }
+  ]
+}`;
+
+  const userPrompt = `NEW MEMBER PROFILE:
+- Name: ${userName}
+- Gender: ${profile.gender || 'not specified'}, Age: ${profile.age || 'adult'}
+- Goal: ${goal} (${goal === 'build_muscle' ? 'muscle gain / physique building' : goal === 'lose_weight' ? 'fat loss / weight reduction' : 'fitness, mobility & daily vitality'})
+- Focus Body Areas: ${focusList.join(', ')}
+- Level: ${profile.pushupLevel || 'beginner'}
+- Body Metrics: Weight=${profile.weightKg || '?'} kg, Height=${profile.heightCm || '?'} cm${bmi ? ` (BMI ${bmi} - ${bmiCategory})` : ''}
+- Health Conditions: ${healthList.length ? healthList.join(', ') : 'None reported'}
+- Joint Pain Areas: ${pains.length ? pains.map((p) => p.label).join(', ') : 'None reported'}
+- Diet Type: ${profile.dietType || 'balanced'}
+- Eating / Meal Schedule: ${eatingStr}
+- Wake Time: ${wakeTime}, Bedtime: ${bedtime}
+- Preferred Workout Window: ${profile.preferredWorkoutSlot || 'flexible'}
+- Output Language: ${langLabel}
+
+Make each question hyper-specific to THIS person (e.g., if gym/muscle builder, probe weights vs calisthenics, pre/post-meal protein window around ${profile.eatingSchedule?.lunchTime || '13:30'} & ${profile.eatingSchedule?.dinnerTime || '20:30'}, hypertrophy split & sleep recovery before ${bedtime}; if weight loss or pain/health issue, probe joint impact, energy peaks, meal-to-bedtime gap & sustainable stamina). Every option array must have 3 distinct choices.`;
+
+  const res = await groqJsonRequest(systemPrompt, userPrompt, { temperature: 0.45, maxTokens: 1200 });
+  if (res.ok && Array.isArray(res.data?.questions) && res.data.questions.length >= 3) {
+    const cleanQuestions = res.data.questions
+      .slice(0, 5)
+      .map((q, idx) => ({
+        id: String(q.id || `q_${idx + 1}`).replace(/[^a-zA-Z0-9_]/g, '_'),
+        category: String(q.category || 'Personalization').slice(0, 32),
+        question: String(q.question || '').trim(),
+        whyAsked: String(q.whyAsked || 'Used to filter matching workouts across your app.').trim(),
+        options: Array.isArray(q.options) && q.options.length >= 2
+          ? q.options.slice(0, 4).map((o, oi) => ({
+            value: String(o.value || `opt_${oi + 1}`),
+            label: String(o.label || `Option ${oi + 1}`),
+            tag: String(o.tag || '').slice(0, 24),
+          }))
+          : [
+            { value: 'yes', label: 'Yes', tag: 'Yes' },
+            { value: 'moderate', label: 'Sometimes', tag: 'Balanced' },
+            { value: 'no', label: 'No', tag: 'Light' },
+          ],
+      }))
+      .filter((q) => q.question.length > 8);
+
+    if (cleanQuestions.length >= 3) {
+      return {
+        ok: true,
+        internetOk: true,
+        groqStatus: 'ok',
+        source: 'groq',
+        greeting: String(res.data?.greeting || `Hi ${userName}! Let's customize your entire workout plan.`).trim(),
+        questions: cleanQuestions,
+      };
+    }
+  }
+
+  const fb = buildContextFallbackQuestions(profile, userName);
+  return {
+    ok: true,
+    internetOk: res.internetOk,
+    groqStatus: res.groqStatus,
+    groqError: res.error || null,
+    source: 'smart_engine',
+    greeting: fb.greeting,
+    questions: fb.questions,
+  };
+}
+
+function parseClockMinutes(t) {
+  const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function formatClockMinutes(total) {
+  const mins = ((total % 1440) + 1440) % 1440;
+  const h = String(Math.floor(mins / 60)).padStart(2, '0');
+  const m = String(mins % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function buildDeterministicFilterSpec(profile = {}, qaPairs = [], userName = 'Member') {
+  const goal = normalizeGoal(profile.goal);
+  const pains = canonicalPainList(profile.concerns, profile.healthConditions);
+  const focusAreas = Array.isArray(profile.focusAreas) && profile.focusAreas.length
+    ? profile.focusAreas.map((f) => String(f).trim())
+    : ['Full Body'];
+  const levelStr = norm(profile.pushupLevel || profile.level || 'beginner');
+  const baseLevelNum = levelStr === 'advanced' ? 3 : levelStr === 'intermediate' ? 2 : 1;
+
+  const qaMap = {};
+  const qaText = [];
+  for (const item of qaPairs || []) {
+    if (!item) continue;
+    const k = norm(item.id || item.category);
+    const v = norm(item.selectedValue || item.value);
+    const lbl = norm(item.selectedLabel || item.label);
+    if (k) qaMap[k] = { v, lbl };
+    qaText.push(`${v} ${lbl}`);
+  }
+  const combinedQa = qaText.join(' ');
+
+  const bodyweightOnly = /bodyweight|no equipment|without equipment/.test(combinedQa)
+    || qaMap.equipment_style?.v === 'bodyweight_only';
+  const lowImpactOnly = pains.length > 0
+    || /low[- ]?impact|no jumping|joint[- ]?friendly|recovery guard|under_6|asthma|heart|bp/.test(combinedQa)
+    || (profile.healthConditions || []).some((c) => /bp|heart|asthma|breath|fatigue|diabet|joint|injury/i.test(c));
+  const quickDurationOnly = /quick_10_15|10\s*-\s*15|express|under 6|under_6/.test(combinedQa);
+  const preferExtended = /extended_25|25\s*-\s*35/.test(combinedQa);
+
+  let maxLevelNum = baseLevelNum;
+  if (lowImpactOnly && pains.length >= 2) maxLevelNum = Math.min(maxLevelNum, 2);
+  if (/under 6|under_6|fatigue|heart|bp/.test(combinedQa) || (profile.healthConditions || []).some((c) => /heart|bp|asthma/i.test(c))) {
+    maxLevelNum = Math.min(maxLevelNum, 2);
+  }
+  if (goal === 'build_muscle' && !lowImpactOnly && baseLevelNum >= 2) {
+    maxLevelNum = 3;
+  }
+
+  const preferKeywords = new Set();
+  const excludeKeywords = new Set(['postpartum', 'pregnancy']);
+
+  for (const f of focusAreas) {
+    const lf = norm(f);
+    if (lf.includes('arm')) ['arm', 'bicep', 'tricep', 'upper', 'push'].forEach((k) => preferKeywords.add(k));
+    if (lf.includes('chest')) ['chest', 'pec', 'push', 'upper'].forEach((k) => preferKeywords.add(k));
+    if (lf.includes('abs') || lf.includes('core')) ['abs', 'core', 'six pack', 'crunch', 'plank'].forEach((k) => preferKeywords.add(k));
+    if (lf.includes('leg')) ['leg', 'lower', 'thigh', 'calf', 'glute', 'squat'].forEach((k) => preferKeywords.add(k));
+    if (lf.includes('shoulder') || lf.includes('back')) ['shoulder', 'back', 'upper', 'posture'].forEach((k) => preferKeywords.add(k));
+    if (lf.includes('full')) ['full body', 'total', 'challenge'].forEach((k) => preferKeywords.add(k));
+  }
+
+  if (goal === 'build_muscle') {
+    ['muscle', 'strength', 'mass', 'chest', 'arm', 'bigger', 'upper', 'abs', 'power', 'hypertrophy', 'toning']
+      .forEach((k) => preferKeywords.add(k));
+    if (!focusAreas.some((f) => /belly|fat/i.test(f))) {
+      ['lose belly', 'fat burn only', 'man boobs', 'weight loss', 'slimming', 'height increase']
+        .forEach((k) => excludeKeywords.add(k));
+    }
+  } else if (goal === 'lose_weight') {
+    ['fat', 'burn', 'lose', 'belly', 'cardio', 'hiit', 'full body', 'slim', 'low impact', 'stretch']
+      .forEach((k) => preferKeywords.add(k));
+    ['bigger arms', 'mass gain', 'bulk', 'chest mass', 'bodybuilder']
+      .forEach((k) => excludeKeywords.add(k));
+  } else {
+    ['keep fit', 'fit', 'stretch', 'mobility', 'posture', 'morning', 'core', 'full body', 'recovery', 'balance']
+      .forEach((k) => preferKeywords.add(k));
+    ['mass gain', 'bulk', 'man boobs', 'extreme']
+      .forEach((k) => excludeKeywords.add(k));
+  }
+
+  if (bodyweightOnly) {
+    ['dumbbell', 'barbell', 'kettlebell', 'with equipment', 'gym'].forEach((k) => excludeKeywords.add(k));
+  }
+  if (lowImpactOnly) {
+    ['hiit', 'jump', 'burpee', 'tabata', 'explosive'].forEach((k) => excludeKeywords.add(k));
+    preferKeywords.add('stretch');
+    preferKeywords.add('low impact');
+  }
+
+  const eating = profile.eatingSchedule || {};
+  const wakeMin = parseClockMinutes(profile.wakeTime || '06:30') ?? 390;
+  const bedMin = parseClockMinutes(profile.bedtimeTime || '23:00') ?? 1380;
+  const breakfastMin = parseClockMinutes(eating.breakfastTime || '08:00') ?? 480;
+  const dinnerMin = parseClockMinutes(eating.dinnerTime || '20:30') ?? 1230;
+
+  // Smart workout times anchored around wake, meals & bedtime (never too close to sleep!)
+  const morningMin = Math.max(wakeMin + 20, Math.min(breakfastMin - 30, 420));
+  const safeEveningLatest = (bedMin >= 1080 ? bedMin : bedMin + 1440) - 90;
+  const preDinnerMin = dinnerMin - 60;
+  const eveningMin = Math.min(preDinnerMin, safeEveningLatest);
+  const suggestedMorningTime = formatClockMinutes(morningMin);
+  const suggestedEveningTime = formatClockMinutes(Math.max(1020, Math.min(1260, eveningMin)));
+
+  const nutritionAdvice = goal === 'build_muscle'
+    ? `Target 25-30g protein after workouts aligned with your ${eating.breakfastTime || '08:00'} breakfast & ${eating.dinnerTime || '20:30'} dinner.`
+    : goal === 'lose_weight'
+      ? `Keep dinner light around ${eating.dinnerTime || '20:00'} with a 2-3 hour digestion gap before ${profile.bedtimeTime || '23:00'} sleep.`
+      : `Stay hydrated before ${eating.breakfastTime || '08:00'} and finish dinner by ${eating.dinnerTime || '20:30'} for clean energy.`;
+
+  const sleepAdvice = `Finish active workouts at least 90 mins before your ${profile.bedtimeTime || '23:00'} bedtime; only gentle stretching fits right before sleep.`;
+
+  return {
+    userName,
+    goal,
+    focusAreas,
+    targetLevel: levelStr || 'beginner',
+    maxLevelNum,
+    maxDurationMin: quickDurationOnly ? 16 : preferExtended ? 45 : 30,
+    equipmentMode: bodyweightOnly ? 'bodyweight_only' : 'flexible',
+    lowImpactOnly,
+    pains: pains.map((p) => p.label),
+    painKeys: pains.map((p) => p.key),
+    preferKeywords: [...preferKeywords],
+    excludeKeywords: [...excludeKeywords],
+    nutritionAdvice,
+    sleepAdvice,
+    suggestedMorningTime,
+    suggestedEveningTime,
+    filterTag: `${goal.toUpperCase()}_${focusAreas[0]?.toUpperCase().replace(/\s+/g, '_') || 'FULL'}`,
+    headline: `${goal === 'build_muscle' ? 'Muscle & Strength' : goal === 'lose_weight' ? 'Fat Burn & Slimming' : 'Fit & Mobility'} · Tailored for ${userName}`,
+    coachingSummary: `Curated strictly for ${userName}'s ${focusAreas.join(' + ')} focus, ${summarizeEating(eating)}, bedtime ${profile.bedtimeTime || '23:00'}${pains.length ? `, and joint safety (${pains.map((p) => p.label).join(', ')})` : ''}.`,
+  };
+}
+
+/**
+ * Use Groq AI + deterministic guardrails to derive the user's strict filter profile
+ * from all onboarding answers + follow-up Q&A.
+ */
+async function deriveUserFilterProfile(profile = {}, qaPairs = [], userName = 'Member') {
+  const base = buildDeterministicFilterSpec(profile, qaPairs, userName);
+  const qaLines = (qaPairs || []).map((q, i) => `${i + 1}. ${q.question} -> "${q.selectedLabel || q.selectedValue}"`).join('\n');
+
+  const systemPrompt = `You synthesize a user's fitness intake + follow-up Q&A into strict workout filtering rules and personalized advice.
+Return ONLY valid JSON:
+{
+  "headline": "Short 4-7 word personalized badge headline",
+  "coachingSummary": "2 crisp sentences explaining what workouts ARE shown and what IS excluded for this user",
+  "nutritionAdvice": "1 actionable sentence tied to their exact eating schedule and goal",
+  "sleepAdvice": "1 actionable sentence tied to their exact bedtime & recovery",
+  "extraPreferKeywords": ["2-5 short lowercase workout title keywords to prioritize"],
+  "extraExcludeKeywords": ["2-5 short lowercase workout title keywords to hide as off-goal"]
+}`;
+
+  const userPrompt = `User: ${userName}
+Goal: ${base.goal}, Focus: ${base.focusAreas.join(', ')}, Level: ${base.targetLevel}
+Pains/Conditions: ${base.pains.length ? base.pains.join(', ') : 'None'}; Health: ${(profile.healthConditions || []).join(', ') || 'None'}
+Diet: ${profile.dietType || 'balanced'}, Meals: ${summarizeEating(profile.eatingSchedule)}, Bedtime: ${profile.bedtimeTime || '23:00'}, Wake: ${profile.wakeTime || '06:30'}
+Q&A Answers:
+${qaLines || 'None'}`;
+
+  const res = await groqJsonRequest(systemPrompt, userPrompt, { temperature: 0.3, maxTokens: 500 });
+  if (res.ok && res.data) {
+    const extraPref = Array.isArray(res.data.extraPreferKeywords)
+      ? res.data.extraPreferKeywords.map((k) => norm(k)).filter((k) => k.length >= 3 && k.length <= 24)
+      : [];
+    const extraExcl = Array.isArray(res.data.extraExcludeKeywords)
+      ? res.data.extraExcludeKeywords.map((k) => norm(k)).filter((k) => k.length >= 3 && k.length <= 24)
+      : [];
+    return {
+      ...base,
+      headline: String(res.data.headline || base.headline).trim().slice(0, 72),
+      coachingSummary: String(res.data.coachingSummary || base.coachingSummary).trim().slice(0, 260),
+      nutritionAdvice: String(res.data.nutritionAdvice || base.nutritionAdvice).trim().slice(0, 220),
+      sleepAdvice: String(res.data.sleepAdvice || base.sleepAdvice).trim().slice(0, 220),
+      preferKeywords: [...new Set([...base.preferKeywords, ...extraPref])],
+      excludeKeywords: [...new Set([...base.excludeKeywords, ...extraExcl])],
+      filterSource: 'groq',
+    };
+  }
+  return { ...base, filterSource: 'smart_engine' };
+}
+
+function buildEffectiveFilterSpec(snap = {}) {
+  const saved = snap.aiFilterProfile && typeof snap.aiFilterProfile === 'object'
+    ? snap.aiFilterProfile
+    : null;
+  const fresh = buildDeterministicFilterSpec(
+    {
+      goal: snap.goal,
+      focusAreas: snap.focusAreas,
+      pushupLevel: snap.pushupLevel || snap.level,
+      concerns: snap.concerns,
+      healthConditions: snap.healthConditions,
+      dietType: snap.dietType,
+      eatingSchedule: snap.eatingSchedule,
+      bedtimeTime: snap.bedtimeTime,
+      wakeTime: snap.wakeTime,
+    },
+    Array.isArray(snap.intakeQa) ? snap.intakeQa : [],
+    snap.userName || 'Member',
+  );
+  if (!saved) return fresh;
+  return {
+    ...fresh,
+    ...saved,
+    // Always enforce current pain safety + latest goal constraints deterministically
+    painKeys: fresh.painKeys,
+    pains: fresh.pains,
+    lowImpactOnly: fresh.lowImpactOnly || saved.lowImpactOnly,
+    preferKeywords: [...new Set([...(fresh.preferKeywords || []), ...(saved.preferKeywords || [])])],
+    excludeKeywords: [...new Set([...(fresh.excludeKeywords || []), ...(saved.excludeKeywords || [])])],
+  };
+}
+
+function getPlanLevelNum(plan) {
+  const l = norm(plan.level);
+  if (l === '3' || l === 'advanced') return 3;
+  if (l === '2' || l === 'intermediate') return 2;
+  return 1;
+}
+
+function scorePlanForUser(plan, planExercises, spec) {
+  const nameText = norm(`${plan.name || ''} ${plan.category || ''} ${plan.code || ''} ${plan.description || ''} ${plan.focus_area || ''}`);
+  const exText = (planExercises || []).map((e) => norm(`${e.name || ''} ${e.slug || ''}`)).join(' ');
+  const fullText = `${nameText} ${exText}`;
+  const isStretch = /stretch|mobility|relief|posture|cool down|recovery/.test(nameText);
+
+  // 1. Strict Pain & Health Safety Gate
+  for (const pk of spec.painKeys || []) {
+    const rx = JOINT_AVOID[pk];
+    if (rx && (rx.test(nameText) || (planExercises || []).some((e) => rx.test(`${e.name || ''} ${e.slug || ''}`)))) {
+      if (!isStretch) {
+        return { allowed: false, hardBlocked: true, reason: `unsafe_${pk}`, score: -999 };
+      }
+    }
+  }
+  if (spec.lowImpactOnly && /hiit|tabata|jump|burpee|explosive/i.test(nameText) && !isStretch) {
+    return { allowed: false, hardBlocked: true, reason: 'high_impact_blocked', score: -500 };
+  }
+
+  // 2. Strict Opposite-Goal & Equipment Exclusion Gate
+  if (spec.goal === 'build_muscle' && !isStretch) {
+    if (/lose belly|weight loss|man boobs|slimming|fat burn|height increase/i.test(nameText)) {
+      return { allowed: false, hardBlocked: false, reason: 'off_goal_fat_loss', score: -120 };
+    }
+  } else if (spec.goal === 'lose_weight' && !isStretch) {
+    if (/bigger arms|chest mass|chest muscle|muscle builder|bulk|mass gain|muscle gain|bodybuilder/i.test(nameText)) {
+      return { allowed: false, hardBlocked: false, reason: 'off_goal_bulk', score: -120 };
+    }
+  }
+
+  if (spec.equipmentMode === 'bodyweight_only' && /dumbbell|barbell|kettlebell|equipment|gym/i.test(nameText)) {
+    return { allowed: false, hardBlocked: false, reason: 'requires_equipment', score: -200 };
+  }
+
+  // Additional AI exclude keywords (soft/hard exclusion)
+  for (const kw of spec.excludeKeywords || []) {
+    if (kw && nameText.includes(norm(kw)) && !isStretch) {
+      return { allowed: false, hardBlocked: false, reason: `exclude_${kw}`, score: -100 };
+    }
+  }
+
+  // Level check
+  const pLevel = getPlanLevelNum(plan);
+  if (pLevel > (spec.maxLevelNum || 3) && !isStretch) {
+    return { allowed: false, hardBlocked: false, reason: 'above_level', score: -80 };
+  }
+
+  // Duration check
+  const mins = Math.round(Number(plan.duration_sec || 600) / 60);
+  if (spec.maxDurationMin && mins > spec.maxDurationMin + 8 && !isStretch) {
+    return { allowed: false, hardBlocked: false, reason: 'too_long', score: -50 };
+  }
+
+  // Positive Relevance Scoring
+  let score = 10;
+  for (const f of spec.focusAreas || []) {
+    const lf = norm(f);
+    if (lf === 'full body' && /full body|total/.test(nameText)) score += 22;
+    else if (lf && nameText.includes(lf)) score += 28;
+    else if (lf === 'arm' && /arm|bicep|tricep/.test(nameText)) score += 26;
+    else if (lf === 'leg' && /leg|lower|thigh|glute/.test(nameText)) score += 26;
+  }
+
+  for (const kw of spec.preferKeywords || []) {
+    if (kw && nameText.includes(norm(kw))) score += 11;
+  }
+
+  const targetNum = spec.targetLevel === 'advanced' ? 3 : spec.targetLevel === 'intermediate' ? 2 : 1;
+  if (pLevel === targetNum) score += 10;
+  else if (Math.abs(pLevel - targetNum) === 1) score += 4;
+
+  if (isStretch) score += 8;
+
+  return { allowed: true, hardBlocked: false, reason: 'matched', score };
+}
+
+function formatPlanCard(p) {
+  const lvl = getPlanLevelNum(p);
+  return {
+    id: p.id,
+    code: p.code,
+    name: p.name,
+    description: p.description || '',
+    category: p.category || 'workout',
+    level: lvl === 3 ? 'Advanced' : lvl === 2 ? 'Intermediate' : 'Beginner',
+    levelNum: lvl,
+    durationSec: Number(p.duration_sec || 600),
+    minutes: Math.max(5, Math.round(Number(p.duration_sec || 600) / 60)),
+    totalExercises: Number(p.total_exercises || p.exercises_count || 8),
+    isPro: !!p.is_pro,
+    coverImage: p.cover_image || null,
+    matchReason: p._matchReason || 'Matched to your AI profile',
+    matchScore: p._matchScore || 10,
+  };
+}
+
+/**
+ * Filter real database workout_plans & exercises strictly for the active user's profile,
+ * goal, health conditions, eating schedule, bedtime, and Groq Q&A.
+ */
+function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exRows = []) {
+  const spec = buildEffectiveFilterSpec(snap);
+  const scored = (plans || []).map((p) => {
+    const pItems = itemsByPlan.get(p.id) || [];
+    const evalRes = scorePlanForUser(p, pItems, spec);
+    return { plan: p, items: pItems, ...evalRes };
+  });
+
+  let matched = scored
+    .filter((s) => s.allowed)
+    .sort((a, b) => b.score - a.score);
+
+  // If DB has fewer than 6 strictly matched plans (e.g. rare combination), softly lift duration/keyword limit
+  // while NEVER lifting pain/health safety or opposite-goal blocking!
+  if (matched.length < 6) {
+    const fallbackAllowed = scored
+      .filter((s) => !s.allowed && !s.hardBlocked && !String(s.reason || '').startsWith('off_goal_') && s.reason !== 'requires_equipment')
+      .sort((a, b) => b.score - a.score);
+    matched = [...matched, ...fallbackAllowed.slice(0, 6 - matched.length)];
+  }
+
+  const cards = matched.map((m) => formatPlanCard({
+    ...m.plan,
+    _matchReason: `Matched for ${spec.goal.replace('_', ' ')} (${spec.focusAreas.slice(0, 2).join(', ')})`,
+    _matchScore: m.score,
+  }));
+
+  const heroChallenge = cards.find((c) => /challenge|full body|chest|arm|burn|sculpt/i.test(c.name)) || cards[0] || null;
+  const challenges = cards.filter((c) => /challenge|28|days|chest|arm|fat|sculpt/i.test(`${c.name} ${c.category}`)).slice(0, 4);
+  const picksForYou = cards.filter((c) => !c.isPro || c.matchScore >= 25).slice(0, 4);
+  const forBeginners = cards.filter((c) => c.levelNum === 1).slice(0, 4);
+  const fastWorkouts = cards.filter((c) => c.minutes <= 16).slice(0, 4);
+  const stretchPlans = cards.filter((c) => /stretch|mobility|relief|posture|cool/i.test(`${c.name} ${c.category}`)).slice(0, 6);
+
+  // Order Body Focus tabs starting with the user's chosen focusAreas (never static order for everyone!)
+  const canonicalTabs = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'];
+  const userTabs = [];
+  for (const fa of spec.focusAreas || []) {
+    const match = canonicalTabs.find((t) => norm(t) === norm(fa) || norm(fa).includes(norm(t)));
+    if (match && !userTabs.includes(match)) userTabs.push(match);
+  }
+  const orderedTabs = [...userTabs, ...canonicalTabs.filter((t) => !userTabs.includes(t))];
+
+  const tabRegex = {
+    'Full Body': /full body|total|burn|cardio|challenge/i,
+    Abs: /abs|core|belly|plank|six pack/i,
+    Arm: /arm|bicep|tricep|shoulder|upper|push/i,
+    Chest: /chest|pec|upper|push/i,
+    Leg: /leg|lower|thigh|glute|calf|squat/i,
+    Stretch: /stretch|mobility|relief|posture|cool/i,
+  };
+
+  const bodyFocusWorkouts = {};
+  for (const tab of orderedTabs) {
+    const rx = tabRegex[tab] || new RegExp(tab, 'i');
+    const hit = cards.filter((c) => rx.test(`${c.name} ${c.category}`));
+    bodyFocusWorkouts[tab] = (hit.length ? hit : cards).slice(0, 4);
+  }
+
+  const popularGoals = cards
+    .filter((c) => /fat|muscle|abs|arm|chest|leg|fit|hiit|posture|stretch/i.test(c.name))
+    .slice(0, 6);
+
+  // Safe & goal-aligned individual exercises for "Just For You"
+  const safeExercises = (exRows || []).filter((ex) => {
+    const label = `${ex.name || ''} ${ex.slug || ''}`;
+    for (const pk of spec.painKeys || []) {
+      const rx = JOINT_AVOID[pk];
+      if (rx && rx.test(label)) return false;
+    }
+    if (spec.lowImpactOnly && /jump|burpee|hop|high knee/i.test(label)) return false;
+    return Number(ex.level || 1) <= Math.min(3, (spec.maxLevelNum || 2) + 1);
+  }).map((ex) => {
+    const text = norm(`${ex.name || ''} ${ex.primary_muscle || ''}`);
+    let exScore = 10;
+    for (const fa of spec.focusAreas || []) {
+      if (norm(fa) === 'arm' && /arm|tricep|bicep|push|dip/.test(text)) exScore += 15;
+      else if (norm(fa) === 'chest' && /chest|push|dip/.test(text)) exScore += 15;
+      else if (norm(fa) === 'abs' && /abs|crunch|plank|core/.test(text)) exScore += 15;
+      else if (norm(fa) === 'leg' && /leg|squat|bridge|calf|lunge/.test(text)) exScore += 15;
+    }
+    if (spec.goal === 'build_muscle' && /push|dip|plank|squat|bridge|tricep/.test(text)) exScore += 10;
+    if (spec.goal === 'lose_weight' && /jack|plank|mountain|crunch|step|bridge/.test(text)) exScore += 10;
+    return { ...ex, _score: exScore };
+  }).sort((a, b) => b._score - a._score);
+
+  return {
+    filterProfile: spec,
+    filteredPlans: cards,
+    sections: {
+      heroChallenge,
+      challenges: challenges.length ? challenges : cards.slice(0, 3),
+      picksForYou: picksForYou.length ? picksForYou : cards.slice(0, 4),
+      forBeginners: forBeginners.length ? forBeginners : cards.slice(0, 4),
+      fastWorkouts: fastWorkouts.length ? fastWorkouts : cards.slice(0, 4),
+      stretchPlans: stretchPlans.length ? stretchPlans : cards.slice(-3),
+      popularGoals: popularGoals.length ? popularGoals : cards.slice(0, 4),
+      bodyFocusTabs: orderedTabs,
+      bodyFocusWorkouts,
+      justForYouExercises: safeExercises.slice(0, 12),
+    },
+  };
+}
+
+module.exports = {
+  normalizeGoal,
+  canonicalPainList,
+  generateDynamicIntakeQuestions,
+  deriveUserFilterProfile,
+  buildEffectiveFilterSpec,
+  buildPersonalizedCatalog,
+  scorePlanForUser,
+};

@@ -10,18 +10,45 @@ import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from '../components/Icon';
 import { WorkoutCard } from '../components/WorkoutCard';
 import { exploreApi } from '../api/client';
+import { useAppStore } from '../store/useAppStore';
+import { filterWorkoutsForHealth } from '../utils/healthFilter';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ExploreList'>;
 
 export default function ExploreListScreen({ route }: Props) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { listId, title } = route.params;
+  const { profile, settings, user } = useAppStore();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     exploreApi.list(listId).then((r) => setData(r.data)).catch(() => {}).finally(() => setLoading(false));
-  }, [listId]);
+  }, [listId, user?.id]);
+
+  const rawWorkouts: any[] = data?.workouts || [];
+  const pains = (profile.concerns?.length ? profile.concerns : (() => {
+    try { return JSON.parse(String(settings?.concerns_json || '[]')); } catch { return []; }
+  })()) || [];
+  const healthConds = (profile.healthConditions?.length ? profile.healthConditions : (() => {
+    try { return JSON.parse(String(settings?.health_conditions_json || '[]')); } catch { return []; }
+  })()) || [];
+  const aiSpec = (() => {
+    try {
+      const raw = settings?.ai_filter_profile_json;
+      return typeof raw === 'string' ? JSON.parse(raw) : (raw || null);
+    } catch { return null; }
+  })();
+  const excludeKws: string[] = Array.isArray(aiSpec?.excludeKeywords) ? aiSpec.excludeKeywords : [];
+  const healthFiltered = filterWorkoutsForHealth(rawWorkouts, {
+    concerns: pains,
+    goal: profile.goal || settings?.main_goal || settings?.goal_type,
+  }).filter((w: any) => {
+    const t = `${w.name || ''} ${w.description || ''}`.toLowerCase();
+    return !excludeKws.some((k) => k && t.includes(String(k).toLowerCase()));
+  });
+  const displayWorkouts = healthFiltered.length ? healthFiltered : rawWorkouts;
 
   return (
     <SafeAreaView style={styles.root}>
@@ -38,7 +65,7 @@ export default function ExploreListScreen({ route }: Props) {
           <Text style={styles.listName}>{data?.list?.name || title}</Text>
           {!!data?.list?.description && <Text style={styles.desc}>{data.list.description}</Text>}
           <View style={styles.grid}>
-            {(data?.workouts || []).map((w: any, i: number) => (
+            {displayWorkouts.map((w: any, i: number) => (
               <WorkoutCard
                 key={w.id}
                 workout={{ ...w, name: w.name, description: w.description, minutes: w.minutes, minutesLabel: undefined } as any}
@@ -47,7 +74,7 @@ export default function ExploreListScreen({ route }: Props) {
               />
             ))}
           </View>
-          {!data?.workouts?.length && <Text style={styles.empty}>Workouts coming soon.</Text>}
+          {!displayWorkouts.length && <Text style={styles.empty}>Workouts coming soon.</Text>}
         </ScrollView>
       )}
     </SafeAreaView>

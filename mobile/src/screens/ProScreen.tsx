@@ -20,7 +20,7 @@ import { subscriptionsApi } from '../api/client';
 import { formatMoney, formatPoints } from '../points';
 
 const FEATURES: Array<{ icon: IconName; title: string; body: string }> = [
-  { icon: 'volume', title: 'Voice TTS & Telugu Coach', body: 'Unlock natural Voice Options, Telugu coach reminders & Health Connect.' },
+  { icon: 'volume', title: 'Voice TTS & AI Coach', body: 'Unlock natural Voice Options & multi-language voice coaching (English / Telugu).' },
   { icon: 'dumbbell', title: 'All premium workouts', body: 'Unlock every V_BUILD_PRO plan, including Broad Shoulders and advanced HIIT.' },
   { icon: 'star', title: 'Personalized plans', body: 'Adaptive difficulty based on your level and goals.' },
   { icon: 'clock', title: 'Advanced analytics', body: 'Track calories, streaks and exercise history in detail.' },
@@ -261,7 +261,7 @@ export default function ProScreen() {
           </View>
           <Text style={styles.heroTitle}>Unlock every V_BUILD_PRO feature</Text>
           <Text style={styles.heroSub}>
-            Unlock all locked workouts, Voice Options (TTS), Telugu coach alerts, Languages, Health Connect &amp; Custom Builder.
+            Unlock all locked workouts, Voice Options (TTS), AI coach alerts, Languages &amp; Custom Builder.
           </Text>
         </View>
 
@@ -316,7 +316,7 @@ export default function ProScreen() {
               <Text style={styles.membershipTitle}>V_BUILD_PRO ACTIVE</Text>
             </View>
             <Text style={styles.membershipSub}>
-              All V_BUILD_PRO routines, Voice TTS, Telugu coach alerts, Languages, Health Connect &amp; statistics are unlocked.
+              All V_BUILD_PRO routines, Voice TTS, AI coach alerts, Languages &amp; statistics are unlocked.
             </Text>
           </View>
         )}

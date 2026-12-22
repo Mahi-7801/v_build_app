@@ -4,6 +4,11 @@ const config = require('../config');
 const { optionalAuth, requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
+const {
+  generateDynamicIntakeQuestions,
+  deriveUserFilterProfile,
+  buildPersonalizedCatalog,
+} = require('../services/aiPersonalizer');
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -680,7 +685,7 @@ async function loadUserSnapshot(req, body = {}) {
     weeklyDays: body.weeklyDays || null,
     firstDayOfWeek: body.firstDayOfWeek || null,
     userName: req.user?.display_name || body.userName || '',
-    preferredVoiceLang: body.preferredVoiceLang || 'te',
+    preferredVoiceLang: body.preferredVoiceLang || 'en',
     morningTime: '07:30',
     eveningTime: '18:30',
     tzOffsetMin: Number.isFinite(Number(body.tzOffsetMin)) ? Number(body.tzOffsetMin) : -330,
@@ -700,7 +705,9 @@ async function loadUserSnapshot(req, body = {}) {
         `SELECT weight_kg, height_cm, goal_type, difficulty, language,
                 focus_areas_json, concerns_json, health_conditions_json,
                 main_goal, pushup_level, weekly_days, first_day_of_week,
-                preferred_voice_lang, morning_time, evening_time, tz_offset_min
+                preferred_voice_lang, morning_time, evening_time, tz_offset_min,
+        diet_type, eating_schedule_json, bedtime_time, wake_time,
+        intake_qa_json, ai_filter_profile_json, intake_complete
          FROM user_settings WHERE user_id = ?`,
         [req.user.id]
       ),
@@ -738,6 +745,14 @@ async function loadUserSnapshot(req, body = {}) {
     if (!body.goal && (settings?.main_goal || settings?.goal_type)) out.goal = settings.main_goal || settings.goal_type;
     if (!body.lang && settings?.language) out.lang = settings.language;
     if (settings?.preferred_voice_lang) out.preferredVoiceLang = settings.preferred_voice_lang;
+    out.language = settings?.language || 'en';
+    out.dietType = body.dietType || settings?.diet_type || null;
+    out.eatingSchedule = body.eatingSchedule || db.parseJson(settings?.eating_schedule_json, null);
+    out.bedtimeTime = body.bedtimeTime || settings?.bedtime_time || null;
+    out.wakeTime = body.wakeTime || settings?.wake_time || null;
+    out.intakeQa = Array.isArray(body.intakeQa) ? body.intakeQa : db.parseJson(settings?.intake_qa_json, null);
+    out.aiFilterProfile = body.aiFilterProfile || db.parseJson(settings?.ai_filter_profile_json, null);
+    out.intakeComplete = !!settings?.intake_complete;
     if (settings?.morning_time) out.morningTime = settings.morning_time;
     if (settings?.evening_time) out.eveningTime = settings.evening_time;
     if (settings?.tz_offset_min !== null && settings?.tz_offset_min !== undefined) out.tzOffsetMin = Number(settings.tz_offset_min);
@@ -1220,6 +1235,21 @@ router.all('/home-plan', optionalAuth, async (req, res, next) => {
       ).catch(() => {});
     }
 
+    const [plans, planItems] = await Promise.all([
+      db.query('SELECT * FROM workout_plans ORDER BY id').catch(() => []),
+      db.query(
+        `SELECT i.plan_id, e.name, e.slug, e.primary_muscle
+         FROM workout_plan_items i
+         JOIN exercises e ON e.id = i.exercise_id`
+      ).catch(() => []),
+    ]);
+    const itemsByPlan = new Map();
+    for (const it of planItems) {
+      if (!itemsByPlan.has(it.plan_id)) itemsByPlan.set(it.plan_id, []);
+      itemsByPlan.get(it.plan_id).push(it);
+    }
+    const personalized = buildPersonalizedCatalog(snap, plans, itemsByPlan, exRows);
+
     return res.json({
       userId: req.user?.id || null,
       userName: snap.userName || 'Member',
@@ -1230,6 +1260,13 @@ router.all('/home-plan', optionalAuth, async (req, res, next) => {
       reliefAlert: parseJsonSafe(row?.relief_alert_json),
       checkin: parseJsonSafe(row?.morning_checkin_json),
       dayFeedback: parseJsonSafe(row?.day_feedback_json),
+      filterProfile: personalized.filterProfile,
+      personalizedSections: personalized.sections,
+      filteredPlans: personalized.filteredPlans,
+      intakeComplete: !!snap.intakeComplete,
+      eatingSchedule: snap.eatingSchedule || null,
+      bedtimeTime: snap.bedtimeTime || null,
+      intakeQa: snap.intakeQa || null,
       ...feed,
     });
   } catch (e) { next(e); }
@@ -1317,7 +1354,7 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
       reliefAlert,
       friendlyMessageEn: en,
       friendlyMessageTe: te,
-      preferredVoiceLang: snap.preferredVoiceLang || 'te',
+      preferredVoiceLang: snap.language === 'te' ? 'te' : (snap.language || 'en'),
       morningTime: snap.morningTime || '07:30',
       afternoonEnabled: !!settingsRow?.afternoon_enabled,
       afternoonTime: settingsRow?.afternoon_time || '14:00',
@@ -1637,6 +1674,227 @@ router.get('/weekly-report', requireAuth, async (req, res, next) => {
       },
       reportEn,
       reportTe,
+    });
+  } catch (e) { next(e); }
+});
+
+/**
+ * POST /api/ai/intake-questions
+ * Checks internet + calls Groq AI to generate tailored follow-up questions
+ * from the user's health, meal schedule, bedtime & fitness goal.
+ */
+router.post('/intake-questions', requireAuth, async (req, res, next) => {
+  try {
+    const snap = await loadUserSnapshot(req, req.body || {});
+    const body = req.body || {};
+    const profile = {
+      gender: body.gender || 'other',
+      age: body.age || null,
+      goal: body.goal || snap.goal || 'keep_fit',
+      focusAreas: Array.isArray(body.focusAreas) && body.focusAreas.length ? body.focusAreas : snap.focusAreas,
+      pushupLevel: body.pushupLevel || body.level || snap.pushupLevel || 'beginner',
+      weightKg: body.weightKg ?? snap.weightKg,
+      heightCm: body.heightCm ?? snap.heightCm,
+      healthConditions: Array.isArray(body.healthConditions) ? body.healthConditions : snap.healthConditions,
+      concerns: Array.isArray(body.concerns) ? body.concerns : snap.concerns,
+      dietType: body.dietType || snap.dietType || 'balanced',
+      eatingSchedule: body.eatingSchedule || snap.eatingSchedule || {},
+      bedtimeTime: body.bedtimeTime || snap.bedtimeTime || '23:00',
+      wakeTime: body.wakeTime || snap.wakeTime || '06:30',
+      preferredWorkoutSlot: body.preferredWorkoutSlot || 'flexible',
+      lang: body.lang || snap.language || 'en',
+    };
+    const out = await generateDynamicIntakeQuestions(profile, snap.userName || req.user.display_name || 'Member');
+    res.json(out);
+  } catch (e) { next(e); }
+});
+
+/**
+ * POST /api/ai/intake-complete
+ * Persists user's full health + eating schedule + bedtime + Groq Q&A in MySQL
+ * strictly for req.user.id, derives ai_filter_profile_json, and returns their
+ * filtered Day-1 homeFeed + personalized catalog sections.
+ */
+router.post('/intake-complete', requireAuth, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const uid = req.user.id;
+    const rawGoal = String(b.goal || 'keep_fit').toLowerCase();
+    const goal = rawGoal.includes('muscle')
+      ? 'build_muscle'
+      : (rawGoal.includes('lose') || rawGoal.includes('fat') || rawGoal.includes('weight'))
+        ? 'lose_weight'
+        : 'keep_fit';
+    const storedGoalType = goal === 'keep_fit' ? 'stay_fit' : goal;
+    const pushupLevel = b.pushupLevel || (Number(b.difficulty) === 3 ? 'advanced' : Number(b.difficulty) === 2 ? 'intermediate' : 'beginner');
+    const diff = Number(b.difficulty) || (pushupLevel === 'advanced' ? 3 : pushupLevel === 'intermediate' ? 2 : 1);
+    const focusAreas = Array.isArray(b.focusAreas) && b.focusAreas.length ? b.focusAreas : ['Full Body'];
+    const concerns = Array.isArray(b.concerns) ? b.concerns : [];
+    const healthConditions = Array.isArray(b.healthConditions) && b.healthConditions.length
+      ? b.healthConditions
+      : ['Healthy / No conditions'];
+    const eatingSchedule = b.eatingSchedule && typeof b.eatingSchedule === 'object' ? b.eatingSchedule : null;
+    const qaPairs = Array.isArray(b.qaPairs) ? b.qaPairs : [];
+    const activeLang = b.lang === 'te' ? 'te' : (b.lang || 'en');
+
+    const userRow = await db.one('SELECT display_name FROM users WHERE id = ?', [uid]);
+    const userName = (userRow?.display_name || 'Member').trim();
+
+    const filterProfile = await deriveUserFilterProfile({
+      gender: b.gender || 'other',
+      goal,
+      focusAreas,
+      pushupLevel,
+      weightKg: b.weightKg,
+      heightCm: b.heightCm,
+      concerns,
+      healthConditions,
+      dietType: b.dietType || 'balanced',
+      eatingSchedule,
+      bedtimeTime: b.bedtimeTime || '23:00',
+      wakeTime: b.wakeTime || '06:30',
+      lang: activeLang,
+    }, qaPairs, userName);
+
+    const morningTime = b.morningTime || filterProfile.suggestedMorningTime || '07:00';
+    const eveningTime = b.eveningTime || filterProfile.suggestedEveningTime || '18:30';
+
+    await db.query(
+      `INSERT INTO user_settings (
+         user_id, gender, age, goal_type, main_goal, pushup_level, difficulty,
+         weight_kg, height_cm, focus_areas_json, concerns_json, health_conditions_json,
+         activity_level, weekly_days, first_day_of_week,
+         diet_type, eating_schedule_json, bedtime_time, wake_time,
+         intake_qa_json, ai_filter_profile_json,
+         language, preferred_voice_lang, morning_time, evening_time,
+         onboarding_complete, intake_complete
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
+       ON DUPLICATE KEY UPDATE
+         gender = VALUES(gender),
+         age = VALUES(age),
+         goal_type = VALUES(goal_type),
+         main_goal = VALUES(main_goal),
+         pushup_level = VALUES(pushup_level),
+         difficulty = VALUES(difficulty),
+         weight_kg = VALUES(weight_kg),
+         height_cm = VALUES(height_cm),
+         focus_areas_json = VALUES(focus_areas_json),
+         concerns_json = VALUES(concerns_json),
+         health_conditions_json = VALUES(health_conditions_json),
+         activity_level = VALUES(activity_level),
+         weekly_days = VALUES(weekly_days),
+         first_day_of_week = VALUES(first_day_of_week),
+         diet_type = VALUES(diet_type),
+         eating_schedule_json = VALUES(eating_schedule_json),
+         bedtime_time = VALUES(bedtime_time),
+         wake_time = VALUES(wake_time),
+         intake_qa_json = VALUES(intake_qa_json),
+         ai_filter_profile_json = VALUES(ai_filter_profile_json),
+         language = VALUES(language),
+         preferred_voice_lang = VALUES(preferred_voice_lang),
+         morning_time = VALUES(morning_time),
+         evening_time = VALUES(evening_time),
+         onboarding_complete = 1,
+         intake_complete = 1`,
+      [
+        uid,
+        b.gender || 'other',
+        b.age ? Number(b.age) : null,
+        storedGoalType,
+        goal,
+        pushupLevel,
+        diff,
+        b.weightKg ? Number(b.weightKg) : null,
+        b.heightCm ? Number(b.heightCm) : null,
+        JSON.stringify(focusAreas),
+        JSON.stringify(concerns),
+        JSON.stringify(healthConditions),
+        b.activityLevel || 'moderate',
+        Number(b.weeklyDays || 4),
+        b.firstDayOfWeek || 'Monday',
+        b.dietType || 'balanced',
+        eatingSchedule ? JSON.stringify(eatingSchedule) : null,
+        b.bedtimeTime || '23:00',
+        b.wakeTime || '06:30',
+        JSON.stringify(qaPairs),
+        JSON.stringify(filterProfile),
+        activeLang,
+        activeLang,
+        morningTime,
+        eveningTime,
+      ],
+    );
+
+    const todayDate = new Date().toISOString().slice(0, 10);
+    if (b.weightKg && Number(b.weightKg) > 0) {
+      await db.query(
+        'INSERT INTO health_records (user_id, weight_kg, record_date) VALUES (?, ?, ?)',
+        [uid, Number(b.weightKg), todayDate],
+      ).catch(() => {});
+    }
+
+    await db.query('DELETE FROM user_daily_ai_plans WHERE user_id = ? AND plan_date = ?', [uid, todayDate]).catch(() => {});
+
+    const [snap, plans, planItems, exRows] = await Promise.all([
+      loadUserSnapshot(req, {}),
+      db.query('SELECT * FROM workout_plans ORDER BY id'),
+      db.query(
+        `SELECT i.plan_id, e.name, e.slug, e.primary_muscle
+         FROM workout_plan_items i
+         JOIN exercises e ON e.id = i.exercise_id`
+      ).catch(() => []),
+      loadDbExercises(),
+    ]);
+
+    const itemsByPlan = new Map();
+    for (const it of planItems) {
+      if (!itemsByPlan.has(it.plan_id)) itemsByPlan.set(it.plan_id, []);
+      itemsByPlan.get(it.plan_id).push(it);
+    }
+
+    const personalized = buildPersonalizedCatalog(snap, plans, itemsByPlan, exRows);
+    const homeFeed = await generateHomeFeedForUser(snap, exRows, { refresh: true });
+    const savedSettings = await db.one('SELECT * FROM user_settings WHERE user_id = ?', [uid]);
+
+    res.json({
+      ok: true,
+      filterProfile: personalized.filterProfile,
+      personalizedSections: personalized.sections,
+      filteredPlans: personalized.filteredPlans,
+      homeFeed,
+      settings: savedSettings,
+    });
+  } catch (e) { next(e); }
+});
+
+/**
+ * GET /api/ai/personalized-catalog
+ * Strict per-user filtered workouts & sections computed from req.user's saved DB profile.
+ */
+router.get('/personalized-catalog', requireAuth, async (req, res, next) => {
+  try {
+    const [snap, plans, planItems, exRows] = await Promise.all([
+      loadUserSnapshot(req, {}),
+      db.query('SELECT * FROM workout_plans ORDER BY id'),
+      db.query(
+        `SELECT i.plan_id, e.name, e.slug, e.primary_muscle
+         FROM workout_plan_items i
+         JOIN exercises e ON e.id = i.exercise_id`
+      ).catch(() => []),
+      loadDbExercises(),
+    ]);
+    const itemsByPlan = new Map();
+    for (const it of planItems) {
+      if (!itemsByPlan.has(it.plan_id)) itemsByPlan.set(it.plan_id, []);
+      itemsByPlan.get(it.plan_id).push(it);
+    }
+    const result = buildPersonalizedCatalog(snap, plans, itemsByPlan, exRows);
+    res.json({
+      ok: true,
+      userId: req.user.id,
+      userName: snap.userName || 'Member',
+      intakeComplete: !!snap.intakeComplete,
+      ...result,
     });
   } catch (e) { next(e); }
 });

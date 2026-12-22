@@ -72,8 +72,10 @@ export default function App() {
   const updateAvailable = !updateDismissed && !!appUpdateUrl && isNewerVersion(latestAppVersion, installedVersion);
 
   const openAiSlotScreen = useCallback((slot: 'morning' | 'evening', voiceScript?: string) => {
-    if (voiceScript && useAppStore.getState().settings?.voice_enabled !== false) {
-      speakCoachText(voiceScript, 'te', useAppStore.getState().settings?.voice_rate);
+    const state = useAppStore.getState();
+    const activeLang = state.lang === 'te' ? 'te' : (state.lang || 'en');
+    if (voiceScript && state.settings?.voice_enabled !== false) {
+      speakCoachText(voiceScript, activeLang, state.settings?.voice_rate);
     }
     if (navigationRef.isReady()) {
       navigationRef.navigate('AiPlan', { initialMode: 'ai', initialSlot: slot, autoSpeak: !voiceScript });
@@ -105,19 +107,31 @@ export default function App() {
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  // If the user resolves after initial mount (e.g. slow network restore), move straight to Home/Admin.
+  // Keep route synced cleanly with Account-First Auth + per-user DB AI intake state.
   useEffect(() => {
-    if (!ready || !user || showSplash) return;
+    if (!ready || showSplash) return;
     if (!navigationRef.isReady()) return;
     const curr = navigationRef.getCurrentRoute()?.name;
-    if (curr === 'Auth' || curr === 'Onboarding') {
-      resetTo(user.is_admin ? 'Admin' : 'Main');
+    const isIntakeDone = !!(settings?.intake_complete || settings?.onboarding_complete);
+    if (!user) {
+      if (curr && curr !== 'Auth') resetTo('Auth');
+      return;
     }
-  }, [ready, user, showSplash]);
+    const target: keyof RootStackParamList = user.is_admin
+      ? 'Admin'
+      : isIntakeDone
+        ? 'Main'
+        : 'Onboarding';
+    if (curr === 'Auth' || (curr === 'Onboarding' && isIntakeDone)) {
+      resetTo(target);
+    }
+  }, [ready, user?.id, user?.is_admin, settings?.intake_complete, settings?.onboarding_complete, showSplash]);
 
   // Rebuild device alarms + live AM/PM AI briefs after startup/login.
   const refreshReminders = useCallback(async () => {
-    if (!useAppStore.getState().user?.is_admin && useAppStore.getState().onboarded) {
+    const st = useAppStore.getState();
+    const isDone = !!(st.settings?.intake_complete || st.settings?.onboarding_complete);
+    if (!st.user?.is_admin && isDone) {
       syncDailyAiCoach().catch(() => { });
     }
     if (!getToken()) return;
@@ -282,14 +296,15 @@ export default function App() {
     };
   }, [watchConfig, user?.id]);
 
-  // Logged-in admins/users go straight to Admin/Main on refresh without being forced back to Onboarding/Splash.
+  // New/signed-out users start at Account Auth; newly registered users go to Groq AI Intake.
+  const isIntakeDone = !!(settings?.intake_complete || settings?.onboarding_complete);
   const route: keyof RootStackParamList = user?.is_admin
     ? 'Admin'
-    : user
-      ? 'Main'
-      : !onboarded
+    : !user
+      ? 'Auth'
+      : !isIntakeDone
         ? 'Onboarding'
-        : 'Auth';
+        : 'Main';
   const onSplash = !ready || (showSplash && !user);
 
   const openAlertWorkout = () => {

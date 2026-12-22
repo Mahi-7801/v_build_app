@@ -15,7 +15,7 @@ import { Icon } from '../components/Icon';
 import { BodyFocusGraphic, PhotoScrim, WORKOUT_COVERS, coverForTitle } from '../components/WorkoutVisuals';
 import { openWorkoutOrCatalog } from '../components/FitnessExtras';
 import { ScreenEnter } from '../components/ScreenEnter';
-import { exploreApi, plansApi } from '../api/client';
+import { aiApi, exploreApi, plansApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { normalizeCategory, type LevelKey } from '../data/workoutFilters';
 import type { WorkoutPlan } from '../types';
@@ -107,7 +107,7 @@ const BODY_FOCUS_GRID: Array<{ label: string; area: 'chest' | 'arm' | 'leg' | 'a
 const WORKOUT_CACHE_TTL = 5 * 60 * 1000;
 let wlCache: {
   at: number; lang: string; catalogVer: number; userId: string | number | null;
-  allPlans: WorkoutPlan[]; explore: any;
+  allPlans: WorkoutPlan[]; explore: any; personalizedData: any;
 } | null = null;
 
 export default function WorkoutListScreen() {
@@ -127,10 +127,11 @@ export default function WorkoutListScreen() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [healthSafeOnly, setHealthSafeOnly] = useState(false);
+  const [healthSafeOnly, setHealthSafeOnly] = useState(true);
   const cacheHit = wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion && wlCache.userId === (user?.id ?? null);
   const [allPlans, setAllPlans] = useState<WorkoutPlan[]>(() => (cacheHit ? wlCache!.allPlans : []));
   const [explore, setExplore] = useState<any>(() => (cacheHit ? wlCache!.explore : null));
+  const [personalizedData, setPersonalizedData] = useState<any>(() => (cacheHit ? wlCache!.personalizedData : null));
   const [showAllPlans, setShowAllPlans] = useState(false);
   const scrollRef = useRef<any>(null);
 
@@ -140,20 +141,40 @@ export default function WorkoutListScreen() {
       && wlCache.userId === uid && Date.now() - wlCache.at < WORKOUT_CACHE_TTL) {
       setAllPlans(wlCache.allPlans);
       setExplore(wlCache.explore);
+      setPersonalizedData(wlCache.personalizedData);
       return;
     }
     try {
-      const [{ data }, exp] = await Promise.all([
+      const [{ data }, persRes, exp] = await Promise.all([
         plansApi.list({ limit: 200 }),
+        aiApi.personalizedCatalog().catch(() => ({ data: null })),
         exploreApi.all(lang).catch(() => ({ data: null })),
       ]);
-      const nextPlans = data.items || [];
+      const nextPers = persRes?.data || null;
+      const persPlans: WorkoutPlan[] = Array.isArray(nextPers?.filteredPlans) && nextPers.filteredPlans.length
+        ? nextPers.filteredPlans.map((p: any) => ({
+          id: Number(p.id),
+          code: p.code,
+          name: p.name,
+          description: p.description || '',
+          category: p.category || 'workout',
+          level: Number(p.levelNum || 1),
+          duration_sec: Number(p.durationSec || 600),
+          total_exercises: Number(p.totalExercises || 8),
+          rounds: 1,
+          cover_image: p.coverImage || null,
+          is_pro: p.isPro ? 1 : 0,
+        }))
+        : (data.items || []);
       const nextExp = exp.data || null;
-      setAllPlans(nextPlans);
+      setAllPlans(persPlans);
+      setPersonalizedData(nextPers);
       if (nextExp) setExplore(nextExp);
       wlCache = {
         at: Date.now(), lang, catalogVer: catalogVersion, userId: uid,
-        allPlans: nextPlans, explore: nextExp || wlCache?.explore || null,
+        allPlans: persPlans,
+        explore: nextExp || wlCache?.explore || null,
+        personalizedData: nextPers,
       };
     } catch { /* ignore */ }
   }, [lang, catalogVersion, user?.id]);
@@ -166,6 +187,7 @@ export default function WorkoutListScreen() {
     () => computeBmiProfile(profile.weightKg || settings.weight_kg, profile.heightCm || settings.height_cm),
     [profile.weightKg, settings.weight_kg, profile.heightCm, settings.height_cm],
   );
+  const displayNameUpper = String(user?.display_name || profile.name || 'YOU').trim().split(/\s+/)[0].toUpperCase();
 
   const matches = useCallback((p: WorkoutPlan, lvl: typeof level) => {
     const q = search.trim().toLowerCase();
@@ -177,18 +199,23 @@ export default function WorkoutListScreen() {
         t.trigger.test(q) && t.match.test(hay) && (!t.safeJoint || isExerciseSafeForHealth(hay, [t.safeJoint], bmiProfile.category))
       )
     );
+    const excludeKws: string[] = Array.isArray(personalizedData?.filterProfile?.excludeKeywords)
+      ? personalizedData.filterProfile.excludeKeywords
+      : [];
+    const keywordOk = !excludeKws.some((k) => k && hay.includes(String(k).toLowerCase()));
     const healthOk = !healthSafeOnly || (
       isExerciseSafeForHealth(hay, activePains, bmiProfile.category)
+      && keywordOk
       && !(bmiProfile.category === 'Obese' && Number(p.level) >= 3)
     );
     return (!category || normalizeCategory(p.category) === normalizeCategory(category))
       && tagHit
       && healthOk
       && (lvl === 'all' || (lvl === 'pro' ? !!p.is_pro : Number(p.level) === Number(lvl)));
-  }, [search, healthSafeOnly, activePains, bmiProfile.category, category]);
+  }, [search, healthSafeOnly, activePains, bmiProfile.category, category, personalizedData?.filterProfile?.excludeKeywords]);
 
   const filteredPlans = useMemo(() => allPlans.filter((p) => matches(p, level)), [allPlans, matches, level]);
-  const isFiltering = !!category || level !== 'all' || !!search.trim() || healthSafeOnly;
+  const isFiltering = !!category || level !== 'all' || !!search.trim();
 
   const workouts: any[] = useMemo(
     () => (explore?.workouts || []).filter((w: any) => !!w.name),
@@ -196,61 +223,155 @@ export default function WorkoutListScreen() {
   );
 
   const featuredTop = useMemo(() => {
-    const match = workouts.find((w) => /chest|boob|hiit|burn/i.test(String(w.name)));
+    const hero = personalizedData?.sections?.heroChallenge;
+    if (hero) {
+      return {
+        title: hero.name,
+        desc: hero.description || personalizedData?.filterProfile?.coachingSummary || 'Tailored directly from your health, eating & sleep answers.',
+        planId: hero.id,
+        planCode: hero.code,
+        workoutId: undefined,
+      };
+    }
+    const goalKey = String(personalizedData?.filterProfile?.goal || profile.goal || 'keep_fit').toLowerCase();
+    const match = workouts.find((w) => {
+      const n = String(w.name).toLowerCase();
+      if (goalKey.includes('muscle')) return /arm|chest|strength|upper|abs/.test(n) && !/man boobs|fat/.test(n);
+      if (goalKey.includes('lose')) return /burn|fat|belly|cardio|full/.test(n);
+      return true;
+    }) || workouts[0];
     return {
-      title: match?.name || 'Get Rid of Man Boobs HIIT',
-      desc: match?.description || 'Target your chest and upper body with high intensity fat-burning workouts at home.',
+      title: match?.name || 'Personalized Strength & Conditioning',
+      desc: match?.description || 'Tailored to your body goals and health answers.',
       workoutId: match?.id,
       planCode: match?.planCode,
     };
-  }, [workouts]);
+  }, [personalizedData, profile.goal, workouts]);
 
   const pickColumns = useMemo(() => {
-    const list = workouts.length >= 4
-      ? workouts.slice(0, 4).map((w) => ({
-        title: w.name,
-        meta: `${w.minutes || Math.round((w.durationSec || 900) / 60)} min · ${w.levelLabel || 'Beginner'}`,
-        locked: w.lock === '1_1' && !isPro,
-        onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+    const dbPicks: any[] = Array.isArray(personalizedData?.sections?.picksForYou)
+      ? personalizedData.sections.picksForYou
+      : [];
+    const list = dbPicks.length >= 2
+      ? dbPicks.slice(0, 4).map((p: any) => ({
+        title: p.name,
+        meta: `${p.minutes || 12} min · ${p.level || 'Matched'}`,
+        locked: !!p.isPro && !isPro,
+        onPress: () => (!!p.isPro && !isPro) ? nav.navigate('Pro') : nav.navigate('WorkoutDetail', { planId: p.id, planCode: p.code }),
       }))
-      : PICKS_DEFAULT.map((it) => ({
-        title: it.title,
-        meta: it.meta,
-        locked: false,
-        onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
-      }));
+      : workouts.length >= 4
+        ? workouts.slice(0, 4).map((w) => ({
+          title: w.name,
+          meta: `${w.minutes || Math.round((w.durationSec || 900) / 60)} min · ${w.levelLabel || 'Beginner'}`,
+          locked: w.lock === '1_1' && !isPro,
+          onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+        }))
+        : PICKS_DEFAULT.map((it) => ({
+          title: it.title,
+          meta: it.meta,
+          locked: false,
+          onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
+        }));
     const cols: Array<typeof list> = [];
     for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
     return cols;
-  }, [workouts, isPro, nav]);
+  }, [personalizedData?.sections?.picksForYou, workouts, isPro, nav]);
 
   const fastColumns = useMemo(() => {
-    const fast = workouts.filter((w) => Number(w.minutes || 99) <= 12 || /tabata|min|fast|quick/i.test(String(w.name)));
-    const list = fast.length >= 4
-      ? fast.slice(0, 4).map((w) => ({
-        title: w.name,
-        meta: `${w.minutes || 7} min · ${w.levelLabel || 'Intermediate'}`,
-        locked: w.lock === '1_1' && !isPro,
-        onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+    const dbFast: any[] = Array.isArray(personalizedData?.sections?.fastWorkouts)
+      ? personalizedData.sections.fastWorkouts
+      : [];
+    const fast = workouts.filter((w) => Number(w.minutes || 99) <= 14);
+    const list = dbFast.length >= 2
+      ? dbFast.slice(0, 4).map((p: any) => ({
+        title: p.name,
+        meta: `${p.minutes || 10} min · ${p.level || 'Matched'}`,
+        locked: !!p.isPro && !isPro,
+        onPress: () => (!!p.isPro && !isPro) ? nav.navigate('Pro') : nav.navigate('WorkoutDetail', { planId: p.id, planCode: p.code }),
       }))
-      : FAST_DEFAULT.map((it) => ({
-        title: it.title,
-        meta: it.meta,
-        locked: false,
-        onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
-      }));
+      : fast.length >= 4
+        ? fast.slice(0, 4).map((w) => ({
+          title: w.name,
+          meta: `${w.minutes || 7} min · ${w.levelLabel || 'Intermediate'}`,
+          locked: w.lock === '1_1' && !isPro,
+          onPress: () => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode || undefined }),
+        }))
+        : FAST_DEFAULT.map((it) => ({
+          title: it.title,
+          meta: it.meta,
+          locked: false,
+          onPress: () => openWorkoutOrCatalog(nav, it.title, it.category),
+        }));
     const cols: Array<typeof list> = [];
     for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
     return cols;
-  }, [workouts, isPro, nav]);
+  }, [personalizedData?.sections?.fastWorkouts, workouts, isPro, nav]);
+
+  const starterCards = useMemo(() => {
+    const dbBeg: any[] = Array.isArray(personalizedData?.sections?.forBeginners)
+      ? personalizedData.sections.forBeginners
+      : [];
+    if (dbBeg.length) {
+      return dbBeg.slice(0, 4).map((p: any, idx: number) => ({
+        title: p.name,
+        category: p.category || '',
+        planId: p.id,
+        planCode: p.code,
+        image: coverForTitle(p.name, idx),
+      }));
+    }
+    return BEGINNERS_CARDS;
+  }, [personalizedData?.sections?.forBeginners]);
+
+  const challengeCards = useMemo(() => {
+    const dbCh: any[] = Array.isArray(personalizedData?.sections?.challenges)
+      ? personalizedData.sections.challenges
+      : [];
+    if (dbCh.length) {
+      return dbCh.slice(0, 4).map((p: any, idx: number) => ({
+        title: p.name,
+        category: p.category || 'challenge',
+        planId: p.id,
+        planCode: p.code,
+        proOnly: !!p.isPro,
+        image: coverForTitle(p.name, idx),
+      }));
+    }
+    return CHALLENGE_CARDS;
+  }, [personalizedData?.sections?.challenges]);
 
   const stretchColumns = useMemo(() => {
-    const cols: Array<typeof STRETCH_ITEMS> = [];
-    for (let i = 0; i < STRETCH_ITEMS.length; i += 2) {
-      cols.push(STRETCH_ITEMS.slice(i, i + 2));
-    }
+    const dbStretch: any[] = Array.isArray(personalizedData?.sections?.stretchPlans)
+      ? personalizedData.sections.stretchPlans
+      : [];
+    const source = dbStretch.length
+      ? dbStretch.map((p: any, idx: number) => ({
+        title: p.name,
+        category: 'stretch',
+        planId: p.id,
+        planCode: p.code,
+        image: coverForTitle(p.name, idx),
+      }))
+      : STRETCH_ITEMS.filter((it) => isExerciseSafeForHealth(it.title, activePains, bmiProfile.category));
+    const list = source.length ? source : STRETCH_ITEMS;
+    const cols: Array<any[]> = [];
+    for (let i = 0; i < list.length; i += 2) cols.push(list.slice(i, i + 2));
     return cols;
-  }, []);
+  }, [personalizedData?.sections?.stretchPlans, activePains, bmiProfile.category]);
+
+  const visibleFocusTiles = useMemo(() => {
+    const userFocus: string[] = Array.isArray(personalizedData?.filterProfile?.focusAreas) && personalizedData.filterProfile.focusAreas.length
+      ? personalizedData.filterProfile.focusAreas
+      : (profile.focusAreas || []);
+    if (!userFocus.length) return BODY_FOCUS_GRID;
+    const normList = userFocus.map((f) => String(f).toLowerCase());
+    const scored = [...BODY_FOCUS_GRID].sort((a, b) => {
+      const aHit = normList.some((f) => f.includes(a.area) || a.label.toLowerCase().includes(f)) ? 1 : 0;
+      const bHit = normList.some((f) => f.includes(b.area) || b.label.toLowerCase().includes(f)) ? 1 : 0;
+      return bHit - aHit;
+    });
+    return scored;
+  }, [personalizedData?.filterProfile?.focusAreas, profile.focusAreas]);
 
   const clearFilters = () => {
     setCategory('');
@@ -406,13 +527,29 @@ export default function WorkoutListScreen() {
             </View>
           ) : (
             <>
-              {/* 1. Featured Wide Hero Photo Card */}
+              const lockedCard = false;
+              {/* 1. User-Personalized AI Filter Hero Banner & Discover Summary */}
+              {!!personalizedData?.filterProfile && (
+                <View style={styles.aiFilterBanner}>
+                  <View style={styles.aiFilterTop}>
+                    <Icon name="flame" size={14} color="#EF4444" />
+                    <Text style={styles.aiFilterKicker}>FILTERED FOR {displayNameUpper}</Text>
+                  </View>
+                  <Text style={styles.aiFilterHeadline}>{personalizedData.filterProfile.headline}</Text>
+                  <Text style={styles.aiFilterSub} numberOfLines={2}>
+                    {personalizedData.filterProfile.coachingSummary}
+                  </Text>
+                </View>
+              )}
+
               <TouchableOpacity
                 activeOpacity={0.92}
                 style={styles.heroCard}
                 onPress={() => {
                   if (featuredTop.workoutId) {
                     nav.navigate('WorkoutDetail', { workoutId: featuredTop.workoutId, planCode: featuredTop.planCode || undefined });
+                  } else if ((featuredTop as any).planId) {
+                    nav.navigate('WorkoutDetail', { planId: (featuredTop as any).planId, planCode: featuredTop.planCode || undefined });
                   } else {
                     openWorkoutOrCatalog(nav, featuredTop.title, 'hiit');
                   }
@@ -464,15 +601,17 @@ export default function WorkoutListScreen() {
                 </View>
               </TouchableOpacity>
 
-              {/* 4. For beginners */}
+              {/* 4. Matched Starter Plans (Per-User Filtered) */}
               <Text style={styles.sectionTitle}>For beginners</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.squareCarousel}>
-                {BEGINNERS_CARDS.map((card) => (
+                {starterCards.map((card: any) => (
                   <TouchableOpacity
                     key={card.title}
                     activeOpacity={0.92}
                     style={styles.squareCard}
-                    onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
+                    onPress={() => card.planId
+                      ? nav.navigate('WorkoutDetail', { planId: card.planId, planCode: card.planCode })
+                      : openWorkoutOrCatalog(nav, card.title, card.category)}
                   >
                     <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
                     <PhotoScrim direction="bottom" maxOpacity={0.8} />
@@ -505,17 +644,21 @@ export default function WorkoutListScreen() {
                 ))}
               </ScrollView>
 
-              {/* 6. Challenge */}
+              {/* 6. Challenge (Filtered for User's Goal) */}
               <Text style={styles.sectionTitle}>Challenge</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.squareCarousel}>
-                {CHALLENGE_CARDS.map((card) => {
-                  const lockedCard = card.proOnly && !isPro;
+                {challengeCards.map((card: any) => {
+                  const lockedCard = !!card.proOnly && !isPro;
                   return (
                     <TouchableOpacity
                       key={card.title}
                       activeOpacity={0.92}
                       style={styles.squareCard}
-                      onPress={() => lockedCard ? nav.navigate('Pro') : openWorkoutOrCatalog(nav, card.title, card.category)}
+                      onPress={() => lockedCard
+                        ? nav.navigate('Pro')
+                        : card.planId
+                          ? nav.navigate('WorkoutDetail', { planId: card.planId, planCode: card.planCode })
+                          : openWorkoutOrCatalog(nav, card.title, card.category)}
                     >
                       <Image source={card.image} resizeMode="cover" style={styles.fullImg} />
                       <PhotoScrim direction="bottom" maxOpacity={0.8} />
@@ -562,12 +705,14 @@ export default function WorkoutListScreen() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stretchCols}>
                 {stretchColumns.map((col, ci) => (
                   <View key={ci} style={styles.stretchCol}>
-                    {col.map((it) => (
+                    {col.map((it: any) => (
                       <TouchableOpacity
                         key={it.title}
                         activeOpacity={0.9}
                         style={styles.stretchItem}
-                        onPress={() => openWorkoutOrCatalog(nav, it.title, it.category)}
+                        onPress={() => it.planId
+                          ? nav.navigate('WorkoutDetail', { planId: it.planId, planCode: it.planCode })
+                          : openWorkoutOrCatalog(nav, it.title, it.category)}
                       >
                         <Image source={it.image} resizeMode="cover" style={styles.stretchImg} />
                         <Text style={styles.stretchCaption} numberOfLines={1}>{it.title}</Text>
@@ -577,10 +722,10 @@ export default function WorkoutListScreen() {
                 ))}
               </ScrollView>
 
-              {/* 9. Body focus 2x2 Dark Anatomy Grid */}
+              {/* 9. Body focus Grid (Prioritized for User's Focus) */}
               <Text style={styles.sectionTitle}>Body focus</Text>
               <View style={styles.bodyFocusGrid}>
-                {BODY_FOCUS_GRID.map((tile) => (
+                {visibleFocusTiles.map((tile) => (
                   <TouchableOpacity
                     key={tile.label}
                     activeOpacity={0.9}
@@ -735,4 +880,17 @@ const styles = StyleSheet.create({
   },
   bodyFocusGraphicWrap: { position: 'absolute', top: 14, right: 12 },
   bodyFocusLabel: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  aiFilterBanner: {
+    marginHorizontal: 18,
+    marginBottom: 14,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: '#190A0C',
+    borderWidth: 1,
+    borderColor: '#52141A',
+  },
+  aiFilterTop: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  aiFilterKicker: { color: '#EF4444', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  aiFilterHeadline: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  aiFilterSub: { color: '#FCA5A5', fontSize: 12, marginTop: 4, lineHeight: 17 },
 });

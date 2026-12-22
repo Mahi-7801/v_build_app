@@ -144,6 +144,12 @@ function localClockParams() {
 }
 
 export const aiApi = {
+  intakeQuestions: (payload: Record<string, any>) =>
+    client.post('/ai/intake-questions', payload, { timeout: 25000, __noRetry: true } as any),
+  intakeComplete: (payload: Record<string, any>) =>
+    client.post('/ai/intake-complete', payload, { timeout: 30000, __noRetry: true } as any),
+  personalizedCatalog: () =>
+    client.get('/ai/personalized-catalog', { timeout: 25000 }),
   // The AI call can take longer than the global 15s timeout, and retrying it
   // would fire the same generation several times. Keep one request, longer wait.
   generate: (answers: Record<string, any>) =>

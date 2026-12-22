@@ -14,23 +14,19 @@ export default function AuthScreen() {
   const register = useAppStore((s) => s.register);
   const profile = useAppStore((s) => s.profile);
   const signedOut = useAppStore((s) => s.signedOut);
-  const [mode, setMode] = useState<'login' | 'register'>(signedOut || !profile.name ? 'login' : 'register');
+  const [mode, setMode] = useState<'login' | 'register'>(signedOut ? 'login' : 'register');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState(profile.name || '');
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // After a manual sign-out the login screen is the root, so back does nothing.
-  // During first-run onboarding it still returns to the questions.
+  // Auth is the entry screen when logged out; consume Android hardware back.
   useEffect(() => {
-    const onBack = () => {
-      if (!signedOut) resetTo('Onboarding');
-      return true;
-    };
+    const onBack = () => true;
     const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
     return () => sub.remove();
-  }, [signedOut]);
+  }, []);
 
   const submit = async () => {
     setError('');
@@ -50,9 +46,9 @@ export default function AuthScreen() {
     try {
       if (mode === 'login') await login(email, password);
       else await register(email, password, name.trim());
-      // The configured admin account opens the control panel; everyone else
-      // lands on the normal user dashboard.
-      resetTo(useAppStore.getState().user?.is_admin ? 'Admin' : 'Main');
+      const st = useAppStore.getState();
+      const intakeDone = !!(st.settings?.intake_complete || st.settings?.onboarding_complete);
+      resetTo(st.user?.is_admin ? 'Admin' : intakeDone ? 'Main' : 'Onboarding');
     } catch (e) {
       setError(apiMessage(e));
     } finally {
@@ -64,11 +60,6 @@ export default function AuthScreen() {
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {!signedOut && (
-            <TouchableOpacity onPress={() => resetTo('Onboarding')} style={styles.back} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Icon name="back" size={22} color={C.heading} />
-            </TouchableOpacity>
-          )}
           <View style={styles.hero}>
             <GradientBox radius={22} style={styles.mark}><Icon name="dumbbell" size={34} color={C.white} /></GradientBox>
             <Brand size={26} centered />

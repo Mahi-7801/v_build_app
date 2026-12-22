@@ -33,7 +33,7 @@ import {
   speakCoachText, stopCoachSpeech, togglePainSelection, type PerformanceSummary,
 } from '../utils/bmiPlan';
 import { loadTodayWorkoutActivity, syncDailyAiCoach } from '../utils/dailyCoachSync';
-import { addHydrationGlass, loadTodayHydration } from '../utils/healthFilter';
+import { addHydrationGlass, isExerciseSafeForHealth, loadTodayHydration } from '../utils/healthFilter';
 
 type Nav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Home'>,
@@ -155,11 +155,18 @@ export default function HomeScreen() {
   const [todayAct, setTodayAct] = useState<{ count: number; calories: number; completedNames: string[] }>({ count: 0, calories: 0, completedNames: [] });
   const [water, setWater] = useState<{ glasses: number; ml: number; targetMl: number }>({ glasses: 0, ml: 0, targetMl: 2450 });
   const [speakingTelugu, setSpeakingTelugu] = useState(false);
+  const [personalizedCat, setPersonalizedCat] = useState<any>(null);
 
-  // Reference UI states
+  // Personalized UI states synced with user's AI goal & focus
   const [searchQuery, setSearchQuery] = useState('');
-  const [focusArea, setFocusArea] = useState<string>('Abs');
-  const [goalTab, setGoalTab] = useState<string>('Burn Fat');
+  const [focusArea, setFocusArea] = useState<string>(profile.focusAreas?.[0] || 'Chest');
+  const [goalTab, setGoalTab] = useState<string>(
+    String(profile.goal || '').includes('muscle')
+      ? 'Build Muscle'
+      : String(profile.goal || '').includes('lose')
+        ? 'Burn Fat'
+        : 'Keep Fit'
+  );
 
   // Interactive modals preserved cleanly
   const [coachPopup, setCoachPopup] = useState<CoachPopup | null>(null);
@@ -275,7 +282,7 @@ export default function HomeScreen() {
 
     try {
       const tasks: Promise<any>[] = [];
-      let latestHomeFeed: any = homePlanCache?.data || null;
+      let latestHomeFeed: any = homePlanCache?.userId === currentUid ? homePlanCache.data : null;
       if (forceRefresh || !homePlanCache || homePlanCache.userId !== currentUid || now - homePlanCache.at > CACHE_TTL) {
         tasks.push(
           aiApi.homePlan({ refresh: forceRefresh })
@@ -285,9 +292,16 @@ export default function HomeScreen() {
                 latestHomeFeed = res.data;
                 setHomeFeed(res.data);
               }
+              if (res.data?.personalizedSections) {
+                setPersonalizedCat({
+                  filterProfile: res.data.filterProfile,
+                  sections: res.data.personalizedSections,
+                  filteredPlans: res.data.filteredPlans || [],
+                });
+              }
             })
             .catch(() => {
-              if (!homePlanCache?.data) {
+              if (!homePlanCache?.data || homePlanCache.userId !== currentUid) {
                 const fb = buildOfflinePersonalizedFallback();
                 latestHomeFeed = fb;
                 setHomeFeed(fb);
@@ -297,6 +311,21 @@ export default function HomeScreen() {
       }
 
       if (currentUid) {
+        tasks.push(
+          aiApi.personalizedCatalog()
+            .then((res) => {
+              if (res.data?.sections) {
+                setPersonalizedCat(res.data);
+                const firstTab = res.data.sections.bodyFocusTabs?.[0];
+                if (firstTab) setFocusArea((prev) => res.data.sections.bodyFocusTabs.includes(prev) ? prev : firstTab);
+                const g = String(res.data.filterProfile?.goal || '');
+                if (g === 'build_muscle') setGoalTab('Build Muscle');
+                else if (g === 'lose_weight') setGoalTab('Burn Fat');
+                else if (g === 'keep_fit') setGoalTab('Keep Fit');
+              }
+            })
+            .catch(() => {})
+        );
         tasks.push(
           aiApi.coachState()
             .then(async (res) => {
@@ -314,8 +343,10 @@ export default function HomeScreen() {
                 return;
               }
 
+              const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
+              const isTe = activeLang === 'te';
               const alertKey = `${currentUid}-${today}-${cs.missedSlot || (cs.reliefAlert?.showAlert ? 'relief' : 'none')}`;
-              // Daily Check-In, Day Feedback & Telugu Voice Alert popups require V_BUILD_PRO
+              // Daily Check-In, Day Feedback & Voice Alert popups require V_BUILD_PRO
               if (user?.is_pro) {
                 if ((cs.missedSlot || cs.reliefAlert?.showAlert) && handledSessionAlertKey !== alertKey) {
                   handledSessionAlertKey = alertKey;
@@ -325,6 +356,7 @@ export default function HomeScreen() {
                     : `Friendly ${cs.missedSlot === 'morning' ? 'Morning' : 'Evening'} Reminder`;
                   const bodyEn = isRelief ? cs.reliefAlert.message : cs.friendlyMessageEn;
                   const bodyTe = isRelief ? (cs.reliefAlert.messageTe || cs.friendlyMessageTe) : cs.friendlyMessageTe;
+                  const activeVoiceText = isTe ? (bodyTe || bodyEn) : bodyEn;
                   const slot = cs.missedSlot === 'morning' ? 'morning' : 'evening';
 
                   const notiKey = `@homeworkout/notified-${alertKey}`;
@@ -332,21 +364,22 @@ export default function HomeScreen() {
                     await AsyncStorage.setItem(notiKey, '1');
                     triggerReliefVoiceNotification({
                       title: popupTitle,
-                      body: bodyTe || bodyEn,
-                      voiceScript: bodyTe || bodyEn,
+                      body: activeVoiceText,
+                      voiceScript: activeVoiceText,
                       slot,
+                      lang: activeLang,
                     }).catch(() => { });
                   }
-                  if (settings?.voice_enabled !== false && bodyTe) {
+                  if (settings?.voice_enabled !== false && activeVoiceText) {
                     setSpeakingTelugu(true);
-                    speakCoachText(bodyTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+                    speakCoachText(activeVoiceText, activeLang, settings?.voice_rate, () => setSpeakingTelugu(false));
                   }
                   setCoachPopup({
                     kind: isRelief ? 'relief' : 'missed',
                     slot,
                     title: popupTitle,
                     bodyEn,
-                    bodyTe,
+                    bodyTe: isTe ? bodyTe : undefined,
                     actionPlan: latestHomeFeed?.eveningPlan || latestHomeFeed?.heroPlan,
                     actionLabel: isRelief ? 'Start Relief Workout' : 'Quick Session Now',
                   });
@@ -490,22 +523,26 @@ export default function HomeScreen() {
       const alertInfo = res.data?.reliefAlert;
       if (alertInfo?.showAlert) {
         const msgTe = alertInfo.messageTe || alertInfo.message;
+        const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
+        const isTe = activeLang === 'te';
+        const voiceMsg = isTe ? (msgTe || alertInfo.message) : alertInfo.message;
         triggerReliefVoiceNotification({
           title: alertInfo.title || 'Pain-Relief Workout Ready',
-          body: msgTe,
-          voiceScript: msgTe,
+          body: voiceMsg,
+          voiceScript: voiceMsg,
           slot: 'evening',
+          lang: activeLang,
         }).catch(() => { });
-        if (settings?.voice_enabled !== false && msgTe) {
+        if (settings?.voice_enabled !== false && voiceMsg) {
           setSpeakingTelugu(true);
-          speakCoachText(msgTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
+          speakCoachText(voiceMsg, activeLang, settings?.voice_rate, () => setSpeakingTelugu(false));
         }
         setCoachPopup({
           kind: 'relief',
           slot: 'evening',
           title: alertInfo.title || 'Pain-Relief Suggestion',
           bodyEn: alertInfo.message,
-          bodyTe: msgTe,
+          bodyTe: isTe ? msgTe : undefined,
           actionPlan: res.data?.eveningPlan,
           actionLabel: 'Start Relief Workout',
         });
@@ -553,20 +590,23 @@ export default function HomeScreen() {
         eveningEnabled: true,
         eveningTime: sug.eveningTime || cur.eveningTime,
       });
+      const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
+      const isTe = activeLang === 'te';
+      const reportScript = isTe ? weeklyReport?.reportTe : weeklyReport?.reportEn;
       await updateSettings({
         morning_time: nextSched.morningTime,
         afternoon_enabled: nextSched.afternoonEnabled ? 1 : 0,
         afternoon_time: nextSched.afternoonTime,
         evening_time: nextSched.eveningTime,
-        preferred_voice_lang: 'te',
+        preferred_voice_lang: activeLang,
       } as any);
       await syncDailyAiCoach({ scheduleOverride: nextSched, syncServerSlots: true });
-      if (settings?.voice_enabled !== false && weeklyReport?.reportTe) {
-        speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate);
+      if (settings?.voice_enabled !== false && reportScript) {
+        speakCoachText(reportScript, activeLang, settings?.voice_rate);
       }
       Alert.alert(
         'Voice Reminders Updated',
-        `Synced Telugu voice reminders (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
+        `Synced ${isTe ? 'Telugu' : 'Smart'} voice reminders (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
       );
       setWeeklyModalOpen(false);
     } finally {
@@ -614,37 +654,92 @@ export default function HomeScreen() {
 
   // Body Focus 3-row columns: selected tab first, followed by adjacent tabs so horizontal scroll feels seamless
   const focusColumns = useMemo(() => {
-    const ordered = [focusArea, ...BODY_FOCUS_TABS.filter((a) => a !== focusArea)].slice(0, 3);
-    return ordered.map((area) => ({
-      area,
-      items: (BODY_FOCUS_WORKOUTS[area] || []).slice(0, 3),
-    }));
-  }, [focusArea]);
+    const catSections = personalizedCat?.sections;
+    const catBodyMap = catSections?.bodyFocusWorkouts || {};
+    const availableTabs: string[] = Array.isArray(catSections?.bodyFocusTabs) && catSections.bodyFocusTabs.length
+      ? catSections.bodyFocusTabs
+      : [...BODY_FOCUS_TABS];
+    const ordered = [focusArea, ...availableTabs.filter((a) => a !== focusArea)].slice(0, 3);
+    const goalKey = String(personalizedCat?.filterProfile?.goal || profile.goal || settings?.main_goal || 'keep_fit').toLowerCase();
+    const excludeKws: string[] = Array.isArray(personalizedCat?.filterProfile?.excludeKeywords)
+      ? personalizedCat.filterProfile.excludeKeywords
+      : [];
+    const safeMatch = (itemName: string) => {
+      const t = itemName.toLowerCase();
+      if (excludeKws.some((kw) => kw && t.includes(kw.toLowerCase()))) return false;
+      if (goalKey.includes('muscle') && /lose belly|fat burn|man boobs|weight loss/i.test(t)) return false;
+      if ((goalKey.includes('lose') || goalKey.includes('fat')) && /bigger arms|chest mass|bulk|mass gain/i.test(t)) return false;
+      return true;
+    };
+    return ordered.map((area) => {
+      const dbAreaPlans = Array.isArray(catBodyMap[area]) ? catBodyMap[area] : [];
+      if (dbAreaPlans.length) {
+        return {
+          area,
+          items: dbAreaPlans.slice(0, 3).map((p: any) => ({
+            name: p.name,
+            meta: `${p.minutes || 12} mins · ${p.totalExercises || 8} Exercises`,
+            level: Number(p.levelNum || 1),
+            planId: p.id,
+            planCode: p.code,
+          })),
+        };
+      }
+      const raw = BODY_FOCUS_WORKOUTS[area] || [];
+      const healthFiltered = raw.filter((it: any) => safeMatch(it.name || ''));
+      return {
+        area,
+        items: (healthFiltered.length ? healthFiltered : raw).slice(0, 3),
+      };
+    });
+  }, [focusArea, personalizedCat, profile.goal, settings?.main_goal]);
 
-  // Popular Goals 3-row cards ordered cleanly by active goal tab
+  // Popular Goals 3-row cards ordered cleanly by active goal tab & user's AI filter profile
   const orderedGoalCards = useMemo(() => {
+    const rawGoalPlans = Array.isArray(personalizedCat?.sections?.popularGoals) && personalizedCat.sections.popularGoals.length
+      ? personalizedCat.sections.popularGoals
+      : null;
+    if (rawGoalPlans) {
+      return [{
+        goal: goalTab,
+        category: goalTab === 'Build Muscle' ? 'build_muscle' : goalTab === 'Burn Fat' ? 'fat_burn' : 'keep_fit',
+        items: rawGoalPlans.slice(0, 4).map((p: any) => ({
+          title: p.name,
+          meta: `${p.minutes || 14} min · ${p.level || 'Matched'}`,
+        })),
+      }];
+    }
     const first = POPULAR_GOAL_CARDS.find((g) => g.goal === goalTab);
     return first ? [first, ...POPULAR_GOAL_CARDS.filter((g) => g.goal !== goalTab)] : POPULAR_GOAL_CARDS;
-  }, [goalTab]);
+  }, [goalTab, personalizedCat?.sections?.popularGoals]);
 
-  // Just For You 2-row horizontal columns (blend user's personalized exercises or catalog)
+  // Just For You 2-row horizontal columns (strictly filtered for signed-in user)
   const justForYouColumns = useMemo(() => {
     const pool: Array<{ title: string; meta: string; onPress: () => void }> = [];
     const customList: any[] = Array.isArray(homeFeed?.personalizedExercises) ? homeFeed.personalizedExercises : [];
-    if (customList.length) {
-      pool.push(...customList.slice(0, 4).map((ex) => ({
+    const catalogExList: any[] = Array.isArray(personalizedCat?.sections?.justForYouExercises)
+      ? personalizedCat.sections.justForYouExercises
+      : [];
+    const combined = customList.length ? customList : catalogExList;
+    if (combined.length) {
+      pool.push(...combined.slice(0, 6).map((ex) => ({
         title: String(ex.name || 'Custom Move'),
-        meta: `${Math.max(1, Math.round((Number(ex.time_sec || 30)) / 60 * 8))} min · ${String(profile.pushupLevel || 'Beginner').replace(/^./, (c) => c.toUpperCase())}`,
+        meta: `${Math.max(1, Math.round((Number(ex.time_sec || 30)) / 60 * 8))} min · ${String(profile.pushupLevel || 'Matched').replace(/^./, (c) => c.toUpperCase())}`,
         onPress: () => nav.navigate('ExerciseDetail', {
-          exerciseId: ex.exercise_id ? Number(ex.exercise_id) : undefined,
+          exerciseId: ex.exercise_id ? Number(ex.exercise_id) : ex.id ? Number(ex.id) : undefined,
           actionId: Number(ex.action_id ?? 15),
           name: ex.name,
           lottiePath: ex.lottie_path || null,
         }),
       })));
     }
+    const goalKey = String(personalizedCat?.filterProfile?.goal || profile.goal || 'keep_fit').toLowerCase();
     for (const j of JUST_FOR_YOU) {
       if (pool.length >= 6) break;
+      const t = j.name.toLowerCase();
+      if (goalKey.includes('muscle') && /belly|fat|slimming|man boobs/i.test(t)) continue;
+      if (goalKey.includes('lose') && /bigger arms|mass|bulk/i.test(t)) continue;
+      if (!isExerciseSafeForHealth(t, activePains, bmiProfile.category)) continue;
       pool.push({
         title: j.name,
         meta: `${j.meta.split('·')[0].trim()} · ${j.tag || 'Beginner'}`,
@@ -802,33 +897,38 @@ export default function HomeScreen() {
               <Icon name="user" size={12} color="#EF4444" />
               <Text style={styles.coachQuickText}>{activePains.length ? activePains[0] : 'Health'}</Text>
             </TouchableOpacity>
-            {!!coachState?.friendlyMessageTe && (
-              <TouchableOpacity
-                style={[styles.coachQuickPill, styles.coachQuickVoice]}
-                onPress={() => {
-                  if (!isPro) {
-                    nav.navigate('Pro');
-                    return;
-                  }
-                  setCoachPopup({
-                    kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
-                    slot: coachState?.missedSlot || 'evening',
-                    title: coachState?.missedSlot ? 'Voice Reminder Alert' : `${displayName}'s Daily Coach`,
-                    bodyEn: coachState.friendlyMessageEn,
-                    bodyTe: coachState.friendlyMessageTe,
-                    actionPlan: heroPlan,
-                    actionLabel: isReliefHero ? 'Start Relief' : 'Start Session',
-                  });
-                  if (!speakingTelugu) {
-                    setSpeakingTelugu(true);
-                    speakCoachText(coachState.friendlyMessageTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
-                  }
-                }}
-              >
-                <Icon name={isPro ? 'volume' : 'lock'} size={12} color="#FFFFFF" />
-                <Text style={styles.coachQuickVoiceText}>తెలుగు</Text>
-              </TouchableOpacity>
-            )}
+            {!!(coachState?.friendlyMessageEn || coachState?.friendlyMessageTe) && (() => {
+              const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
+              const isTe = activeLang === 'te';
+              const voiceMsg = isTe ? (coachState.friendlyMessageTe || coachState.friendlyMessageEn) : (coachState.friendlyMessageEn || coachState.friendlyMessageTe);
+              return (
+                <TouchableOpacity
+                  style={[styles.coachQuickPill, styles.coachQuickVoice]}
+                  onPress={() => {
+                    if (!isPro) {
+                      nav.navigate('Pro');
+                      return;
+                    }
+                    setCoachPopup({
+                      kind: coachState?.missedSlot ? 'missed' : isReliefHero ? 'relief' : 'missed',
+                      slot: coachState?.missedSlot || 'evening',
+                      title: coachState?.missedSlot ? 'Voice Reminder Alert' : `${displayName}'s Daily Coach`,
+                      bodyEn: coachState.friendlyMessageEn,
+                      bodyTe: isTe ? coachState.friendlyMessageTe : undefined,
+                      actionPlan: heroPlan,
+                      actionLabel: isReliefHero ? 'Start Relief' : 'Start Session',
+                    });
+                    if (!speakingTelugu && voiceMsg) {
+                      setSpeakingTelugu(true);
+                      speakCoachText(voiceMsg, activeLang, settings?.voice_rate, () => setSpeakingTelugu(false));
+                    }
+                  }}
+                >
+                  <Icon name={isPro ? 'volume' : 'lock'} size={12} color="#FFFFFF" />
+                  <Text style={styles.coachQuickVoiceText}>{isTe ? 'తెలుగు' : 'Voice'}</Text>
+                </TouchableOpacity>
+              );
+            })()}
           </View>
 
           {/* 4. Challenge Section + Personalized Blue Hero Card */}
@@ -920,48 +1020,58 @@ export default function HomeScreen() {
                 </GradientBox>
               </View>
 
-              {/* Card 2: Peeking 28-Day / Evening Challenge (V_BUILD_PRO gated) */}
-              <View style={[styles.challengeOuter, { paddingTop: 12 }]}>
-                <GradientBox colors={['#B91C1C', '#68050C']} radius={20} style={styles.challengeCard}>
-                  <TouchableOpacity
-                    activeOpacity={0.95}
-                    onPress={() => {
-                      if (!isPro) { nav.navigate('Pro'); return; }
-                      eveningCardPlan ? playWorkoutPlan(eveningCardPlan) : openDiscoverWith({ category: 'challenge' });
-                    }}
-                    style={styles.challengeContent}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Text style={styles.secondCardKicker}>28 DAYS FULL BODY</Text>
-                      {!isPro && (
-                        <View style={styles.proCardLockPill}>
-                          <Icon name="lock" size={10} color="#F59E0B" />
-                          <Text style={styles.proCardLockText}>V_BUILD_PRO</Text>
+              {/* Card 2: User's Filtered Evening / Progression Challenge (V_BUILD_PRO gated) */}
+              {(() => {
+                const secondDb = personalizedCat?.sections?.challenges?.[1] || personalizedCat?.sections?.heroChallenge;
+                const secondTitle = eveningCardPlan?.title || secondDb?.name || 'PERSONALIZED PROGRESSION';
+                const secondSub = eveningCardPlan?.summary || secondDb?.description || personalizedCat?.filterProfile?.coachingSummary || 'Tailored progression matched to your saved health & lifestyle Q&A.';
+                const secondKicker = secondDb?.level ? `${String(secondDb.level).toUpperCase()} · ${displayName.toUpperCase()}` : 'AI SECOND SESSION';
+                return (
+                  <View style={[styles.challengeOuter, { paddingTop: 12 }]}>
+                    <GradientBox colors={['#B91C1C', '#68050C']} radius={20} style={styles.challengeCard}>
+                      <TouchableOpacity
+                        activeOpacity={0.95}
+                        onPress={() => {
+                          if (!isPro) { nav.navigate('Pro'); return; }
+                          if (eveningCardPlan) playWorkoutPlan(eveningCardPlan);
+                          else if (secondDb?.id) nav.navigate('WorkoutDetail', { planId: secondDb.id, planCode: secondDb.code });
+                          else openDiscoverWith({ category: 'challenge' });
+                        }}
+                        style={styles.challengeContent}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Text style={styles.secondCardKicker}>{secondKicker}</Text>
+                          {!isPro && (
+                            <View style={styles.proCardLockPill}>
+                              <Icon name="lock" size={10} color="#F59E0B" />
+                              <Text style={styles.proCardLockText}>V_BUILD_PRO</Text>
+                            </View>
+                          )}
                         </View>
-                      )}
-                    </View>
-                    <Text style={styles.challengeTitle} numberOfLines={2}>
-                      {String(eveningCardPlan?.title || 'FULL BODY CHALLENGE').toUpperCase()}
-                    </Text>
-                    <Text style={styles.secondCardSub} numberOfLines={3}>
-                      {eveningCardPlan?.summary || 'Start your steady muscle toning & evening flexibility progression week by week.'}
-                    </Text>
-                    <View style={[styles.challengeCtaPill, !isPro && styles.challengeCtaPro, { marginTop: 22 }]}>
-                      <Text style={[styles.challengeCtaText, !isPro && styles.challengeCtaProText]}>{isPro ? 'START' : 'UNLOCK V_BUILD_PRO'}</Text>
-                      <View style={[styles.ctaArrowCircle, !isPro && styles.ctaArrowCirclePro]}>
-                        <Icon name={isPro ? 'arrowRight' : 'lock'} size={13} color="#FFFFFF" />
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                </GradientBox>
-              </View>
+                        <Text style={styles.challengeTitle} numberOfLines={2}>
+                          {String(secondTitle).toUpperCase()}
+                        </Text>
+                        <Text style={styles.secondCardSub} numberOfLines={3}>
+                          {secondSub}
+                        </Text>
+                        <View style={[styles.challengeCtaPill, !isPro && styles.challengeCtaPro, { marginTop: 22 }]}>
+                          <Text style={[styles.challengeCtaText, !isPro && styles.challengeCtaProText]}>{isPro ? 'START' : 'UNLOCK V_BUILD_PRO'}</Text>
+                          <View style={[styles.ctaArrowCircle, !isPro && styles.ctaArrowCirclePro]}>
+                            <Icon name={isPro ? 'arrowRight' : 'lock'} size={13} color="#FFFFFF" />
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    </GradientBox>
+                  </View>
+                );
+              })()}
             </ScrollView>
           )}
 
-          {/* 5. Body Focus Section */}
+          {/* 5. Body Focus Section (Tabs Ordered by User's AI Profile) */}
           <Text style={[styles.sectionHeading, styles.padH, { marginTop: 22, marginBottom: 12 }]}>Body Focus</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipTabsRow}>
-            {BODY_FOCUS_TABS.map((area) => {
+            {(personalizedCat?.sections?.bodyFocusTabs?.length ? personalizedCat.sections.bodyFocusTabs : BODY_FOCUS_TABS).map((area: string) => {
               const active = focusArea === area;
               return (
                 <TouchableOpacity
@@ -978,17 +1088,19 @@ export default function HomeScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.peekColsWrap}>
             {focusColumns.map((col) => (
               <View key={col.area} style={styles.peekCol}>
-                {col.items.map((item, idx) => (
+                {col.items.map((item: any, idx: number) => (
                   <TouchableOpacity
-                    key={`${col.area}-${item.name}`}
+                    key={`${col.area}-${item.name}-${idx}`}
                     style={styles.workoutListRow}
-                    onPress={() => openWorkoutOrCatalog(nav, item.name, col.area)}
+                    onPress={() => item.planId
+                      ? nav.navigate('WorkoutDetail', { planId: item.planId, planCode: item.planCode })
+                      : openWorkoutOrCatalog(nav, item.name, col.area)}
                   >
                     <Image source={coverForTitle(`${col.area} ${item.name}`, idx)} style={styles.listThumb} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.listTitle} numberOfLines={1}>{item.name}</Text>
                       <Text style={styles.listMeta}>{item.meta}</Text>
-                      <IntensityBolts level={idx + 1} />
+                      <IntensityBolts level={item.level || idx + 1} />
                     </View>
                   </TouchableOpacity>
                 ))}
@@ -1056,23 +1168,38 @@ export default function HomeScreen() {
             </GradientBox>
           </TouchableOpacity>
 
-          {/* 8. Recommended Banner (Height Increase / Focus) */}
-          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 24, marginBottom: 12 }]}>Recommended</Text>
-          <TouchableOpacity
-            activeOpacity={0.92}
-            style={styles.recommendedBanner}
-            onPress={() => openDiscoverWith({ category: '' })}
-          >
-            <Image source={WORKOUT_COVERS.discover1} resizeMode="cover" style={styles.recFullImg} />
-            <PhotoScrim direction="left" color="#8B0710" maxOpacity={0.95} />
-            <View style={styles.recCopy}>
-              <Text style={styles.recTitle}>HEIGHT{'\n'}INCREASE</Text>
-              <Text style={styles.recSub}>Unlock your maximum height potential</Text>
-              <View style={styles.recPill}>
-                <Text style={styles.recPillText}>7 Workouts</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
+          {/* 8. Personalized Recommended Banner */}
+          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 24, marginBottom: 12 }]}>Recommended For {displayName}</Text>
+          {(() => {
+            const fp = personalizedCat?.filterProfile;
+            const recPlan = personalizedCat?.sections?.heroChallenge || personalizedCat?.sections?.picksForYou?.[0];
+            const filteredCount = personalizedCat?.filteredPlans?.length;
+            return (
+              <TouchableOpacity
+                activeOpacity={0.92}
+                style={styles.recommendedBanner}
+                onPress={() => recPlan?.id
+                  ? nav.navigate('WorkoutDetail', { planId: recPlan.id, planCode: recPlan.code })
+                  : openDiscoverWith({ category: '' })}
+              >
+                <Image source={WORKOUT_COVERS.discover1} resizeMode="cover" style={styles.recFullImg} />
+                <PhotoScrim direction="left" color="#8B0710" maxOpacity={0.95} />
+                <View style={styles.recCopy}>
+                  <Text style={styles.recTitle} numberOfLines={2}>
+                    {String(fp?.goal === 'build_muscle' ? 'MUSCLE &\nSTRENGTH' : fp?.goal === 'lose_weight' ? 'FAT BURN &\nCARDIO' : 'PERSONALIZED\nFITNESS').toUpperCase()}
+                  </Text>
+                  <Text style={styles.recSub} numberOfLines={2}>
+                    {fp?.nutritionAdvice || fp?.coachingSummary || 'Tailored directly from your health, eating & sleep answers'}
+                  </Text>
+                  <View style={styles.recPill}>
+                    <Text style={styles.recPillText}>
+                      {filteredCount ? `${filteredCount} Matched Workouts` : 'View Matched'}
+                    </Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })()}
 
           {/* 9. Just For You (2-Row Peeking Columns) */}
           <View style={styles.sectionHeaderRow}>
@@ -1098,7 +1225,7 @@ export default function HomeScreen() {
             ))}
           </ScrollView>
 
-          {/* 10. Stretch & Warm Up */}
+          {/* 10. Stretch & Warm Up (User-Filtered) */}
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionHeading}>Stretch &amp; Warm Up</Text>
             <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: 'stretch' })}>
@@ -1107,12 +1234,23 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stretchScroll}>
-            {STRETCH_CARDS.map((card) => (
+            {(personalizedCat?.sections?.stretchPlans?.length
+              ? personalizedCat.sections.stretchPlans.map((p: any, idx: number) => ({
+                title: p.name,
+                category: 'stretch',
+                planId: p.id,
+                planCode: p.code,
+                image: coverForTitle(p.name, idx),
+              }))
+              : STRETCH_CARDS
+            ).map((card: any) => (
               <TouchableOpacity
                 key={card.title}
                 activeOpacity={0.9}
                 style={styles.stretchCard}
-                onPress={() => openWorkoutOrCatalog(nav, card.title, card.category)}
+                onPress={() => card.planId
+                  ? nav.navigate('WorkoutDetail', { planId: card.planId, planCode: card.planCode })
+                  : openWorkoutOrCatalog(nav, card.title, card.category)}
               >
                 <Image source={card.image} resizeMode="cover" style={styles.stretchImg} />
                 <PhotoScrim direction="bottom" maxOpacity={0.8} />
@@ -1121,10 +1259,15 @@ export default function HomeScreen() {
             ))}
           </ScrollView>
 
-          {/* 11. Popular Goals */}
-          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 22, marginBottom: 12 }]}>Popular Goals</Text>
+          {/* 11. Popular Goals (Filtered to User's Active Goal) */}
+          <Text style={[styles.sectionHeading, styles.padH, { marginTop: 22, marginBottom: 12 }]}>Goal Match</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipTabsRow}>
-            {POPULAR_GOAL_TABS.map((g) => {
+            {(personalizedCat?.filterProfile?.goal === 'build_muscle'
+              ? ['Build Muscle', 'Keep Fit']
+              : personalizedCat?.filterProfile?.goal === 'lose_weight'
+                ? ['Burn Fat', 'Keep Fit']
+                : POPULAR_GOAL_TABS
+            ).map((g) => {
               const active = goalTab === g;
               return (
                 <TouchableOpacity
@@ -1140,7 +1283,7 @@ export default function HomeScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.goalCardsWrap}>
             {orderedGoalCards.map((gc) => (
               <View key={gc.goal} style={styles.goalWhiteCard}>
-                {gc.items.map((item, idx) => (
+                {gc.items.map((item: any, idx: number) => (
                   <TouchableOpacity
                     key={item.title}
                     style={styles.goalRowItem}
@@ -1237,27 +1380,35 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
             <Text style={styles.popupBodyEn}>{coachPopup?.bodyEn}</Text>
-            {!!coachPopup?.bodyTe && (
+            {useAppStore.getState().lang === 'te' && !!coachPopup?.bodyTe && (
               <View style={styles.popupTeBox}>
                 <Text style={styles.popupTeText}>{coachPopup.bodyTe}</Text>
               </View>
             )}
             <View style={styles.popupBtns}>
-              {!!coachPopup?.bodyTe && (
-                <TouchableOpacity
-                  onPress={() => {
-                    if (speakingTelugu) { stopCoachSpeech(); setSpeakingTelugu(false); }
-                    else {
-                      setSpeakingTelugu(true);
-                      speakCoachText(coachPopup.bodyTe, 'te', settings?.voice_rate, () => setSpeakingTelugu(false));
-                    }
-                  }}
-                  style={styles.popupVoiceBtn}
-                >
-                  <Icon name="volume" size={14} color="#EF4444" />
-                  <Text style={styles.popupVoiceText}>{speakingTelugu ? 'Stop Voice' : 'Speak Telugu'}</Text>
-                </TouchableOpacity>
-              )}
+              {!!(coachPopup?.bodyEn || coachPopup?.bodyTe) && (() => {
+                const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
+                const isTe = activeLang === 'te';
+                const speakText = isTe ? (coachPopup?.bodyTe || coachPopup?.bodyEn) : (coachPopup?.bodyEn || '');
+                if (!speakText) return null;
+                return (
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (speakingTelugu) { stopCoachSpeech(); setSpeakingTelugu(false); }
+                      else {
+                        setSpeakingTelugu(true);
+                        speakCoachText(speakText, activeLang, settings?.voice_rate, () => setSpeakingTelugu(false));
+                      }
+                    }}
+                    style={styles.popupVoiceBtn}
+                  >
+                    <Icon name="volume" size={14} color="#EF4444" />
+                    <Text style={styles.popupVoiceText}>
+                      {speakingTelugu ? 'Stop Voice' : (isTe ? 'Speak Telugu' : 'Speak Advice')}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })()}
               <TouchableOpacity
                 onPress={() => {
                   const target = coachPopup?.actionPlan;
@@ -1291,7 +1442,7 @@ export default function HomeScreen() {
                 </Text>
               </View>
               <Text style={styles.modalHint}>{weeklyReport?.reportEn || 'Open and complete workouts across the week so we can learn your best training times.'}</Text>
-              {!!weeklyReport?.reportTe && (
+              {useAppStore.getState().lang === 'te' && !!weeklyReport?.reportTe && (
                 <View style={styles.popupTeBox}>
                   <Text style={styles.popupTeText}>{weeklyReport.reportTe}</Text>
                 </View>
@@ -1323,14 +1474,20 @@ export default function HomeScreen() {
               )}
             </ScrollView>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-              {!!weeklyReport?.reportTe && (
-                <TouchableOpacity
-                  onPress={() => speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate)}
-                  style={styles.secondarySheetBtn}
-                >
-                  <Text style={styles.secondarySheetText}>Speak Telugu</Text>
-                </TouchableOpacity>
-              )}
+              {(() => {
+                const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
+                const isTe = activeLang === 'te';
+                const reportText = isTe ? weeklyReport?.reportTe : weeklyReport?.reportEn;
+                if (!reportText) return null;
+                return (
+                  <TouchableOpacity
+                    onPress={() => speakCoachText(reportText, activeLang, settings?.voice_rate)}
+                    style={styles.secondarySheetBtn}
+                  >
+                    <Text style={styles.secondarySheetText}>{isTe ? 'Speak Telugu' : 'Speak Report'}</Text>
+                  </TouchableOpacity>
+                );
+              })()}
               <TouchableOpacity
                 onPress={applySuggestedReminderTimes}
                 disabled={applyingSchedule || !weeklyReport?.suggestedSchedule}

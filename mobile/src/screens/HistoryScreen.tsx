@@ -536,7 +536,7 @@ export default function HistoryScreen() {
                     );
                   })}
                 </View>
-                {!!weeklyReport.reportTe && (
+                {false && !!weeklyReport.reportTe && (
                   <View style={styles.habitTeBox}>
                     <View style={styles.habitTeHead}>
                       <Text style={styles.habitTeLabel}>తెలుగు అలవాటు నివేదిక</Text>
@@ -571,20 +571,22 @@ export default function HistoryScreen() {
                           eveningEnabled: true,
                           eveningTime: sug.eveningTime || cur.eveningTime,
                         });
+                        const activeLang = lang === 'te' ? 'te' : (lang || 'en');
+                        const voiceMsg = activeLang === 'te' ? weeklyReport.reportTe : weeklyReport.reportEn;
                         await updateSettings({
                           morning_time: nextSched.morningTime,
                           afternoon_enabled: nextSched.afternoonEnabled ? 1 : 0,
                           afternoon_time: nextSched.afternoonTime,
                           evening_time: nextSched.eveningTime,
-                          preferred_voice_lang: 'te',
+                          preferred_voice_lang: activeLang,
                         } as any);
                         await syncDailyAiCoach({ scheduleOverride: nextSched, syncServerSlots: true });
-                        if (settings?.voice_enabled !== false && weeklyReport.reportTe) {
-                          speakCoachText(weeklyReport.reportTe, 'te', settings?.voice_rate);
+                        if (settings?.voice_enabled !== false && voiceMsg) {
+                          speakCoachText(voiceMsg, activeLang, settings?.voice_rate);
                         }
                         Alert.alert(
                           'Voice Reminders Updated',
-                          `Telugu voice reminders synced (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
+                          `${activeLang === 'te' ? 'Telugu' : 'Smart'} voice reminders synced (${nextSched.morningTime}${nextSched.afternoonEnabled ? `, ${nextSched.afternoonTime}` : ''}, ${nextSched.eveningTime}).`
                         );
                       } finally {
                         setApplyingHabitSched(false);

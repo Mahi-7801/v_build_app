@@ -100,7 +100,9 @@ export const DEFAULT_SETTINGS: Settings = {
   keep_screen_on: true,
   rest_multiplier: 1,
   auto_start_next: true,
+  preferred_voice_lang: 'en',
   onboarding_complete: false,
+  intake_complete: false,
 };
 
 interface AppState {
@@ -143,6 +145,7 @@ interface AppState {
   refreshConfig: () => Promise<void>;
   addPoints: (points: number) => void;
   finishOnboarding: (profile: Profile) => Promise<void>;
+  completeAiIntake: (payload: Record<string, any>) => Promise<any>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
   changeLanguage: (lang: string) => Promise<void>;
   setQuote: (q: string) => void;
@@ -262,6 +265,8 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   login: async (email, password) => {
     await clearUserCoachCaches();
+    await AsyncStorage.removeItem('@homeworkout/wl_cache').catch(() => {});
+    clearApiCache();
     const { data } = await authApi.login(email, password);
     await setToken(data.token);
     const authedUser = await applyProStatus(data.user);
@@ -272,55 +277,90 @@ export const useAppStore = create<AppState>((set, get) => ({
       const nextSettings = me.data.settings
         ? { ...DEFAULT_SETTINGS, ...me.data.settings }
         : DEFAULT_SETTINGS;
+      const intakeDone = !!(nextSettings.intake_complete || nextSettings.onboarding_complete);
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(nextSettings));
+      if (intakeDone) await AsyncStorage.setItem(ONBOARD_KEY, '1');
+      else await AsyncStorage.removeItem(ONBOARD_KEY);
       const serverProfile: Profile = (me.data as any).profile
         ? { ...(me.data as any).profile, name: authedUser?.display_name }
         : { name: authedUser?.display_name };
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(serverProfile));
-      set({ settings: nextSettings, profile: serverProfile });
+      set({
+        settings: nextSettings,
+        profile: serverProfile,
+        onboarded: intakeDone,
+        lang: nextSettings.language || 'en',
+        catalogVersion: get().catalogVersion + 1,
+      });
     } catch {
       const fallbackProfile: Profile = { name: authedUser?.display_name };
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(fallbackProfile));
-      set({ profile: fallbackProfile });
+      set({ profile: fallbackProfile, onboarded: false, catalogVersion: get().catalogVersion + 1 });
     }
   },
 
   register: async (email, password, name) => {
     await clearUserCoachCaches();
+    await AsyncStorage.removeItem('@homeworkout/wl_cache').catch(() => {});
+    await AsyncStorage.removeItem(ONBOARD_KEY).catch(() => {});
+    clearApiCache();
     const { data } = await authApi.register(email, password, name);
     await setToken(data.token);
-    if (data.user) await AsyncStorage.setItem(USER_KEY, JSON.stringify(data.user));
-    const curProfile = { ...get().profile, name: data.user?.display_name || name };
-    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(curProfile));
-    set({ user: data.user, profile: curProfile, signedOut: false });
-    if (curProfile.focusAreas?.length || curProfile.concerns?.length || curProfile.healthConditions?.length) {
-      await get().updateSettings({ ...profileToSettingsPatch(curProfile), onboarding_complete: true } as any);
-    }
+    const freshUser = await applyProStatus(data.user);
+    if (freshUser) await AsyncStorage.setItem(USER_KEY, JSON.stringify(freshUser));
+    const freshProfile: Profile = { name: freshUser?.display_name || name };
+    const freshSettings: Settings = {
+      ...DEFAULT_SETTINGS,
+      user_id: freshUser?.id || 0,
+      onboarding_complete: false,
+      intake_complete: false,
+    };
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(freshProfile));
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(freshSettings));
+    set({
+      user: freshUser,
+      profile: freshProfile,
+      settings: freshSettings,
+      onboarded: false,
+      signedOut: false,
+      catalogVersion: get().catalogVersion + 1,
+    });
   },
 
   logout: async () => {
     await setToken(null);
     await AsyncStorage.removeItem(USER_KEY);
+    await AsyncStorage.removeItem('@homeworkout/wl_cache').catch(() => {});
     await clearUserCoachCaches();
     clearApiCache();
-    set({ user: null });
+    set({ user: null, settings: DEFAULT_SETTINGS, profile: {}, onboarded: false });
   },
 
   signOut: async () => {
     await setToken(null);
     await AsyncStorage.removeItem(USER_KEY);
     await AsyncStorage.removeItem(PROFILE_KEY);
+    await AsyncStorage.removeItem(SETTINGS_KEY);
+    await AsyncStorage.removeItem(ONBOARD_KEY);
+    await AsyncStorage.removeItem('@homeworkout/wl_cache').catch(() => {});
     await clearUserCoachCaches();
     clearApiCache();
-    // Isolate each user account's health profile while skipping redundant 10-step onboarding.
-    set({ user: null, profile: {}, settings: DEFAULT_SETTINGS, signedOut: true });
+    set({
+      user: null,
+      profile: {},
+      settings: DEFAULT_SETTINGS,
+      onboarded: false,
+      signedOut: true,
+      catalogVersion: get().catalogVersion + 1,
+    });
   },
 
-  /** Sign-out returns the user to the 10-step onboarding, not to login. */
   restartOnboarding: async () => {
     await AsyncStorage.removeItem(ONBOARD_KEY);
-    await AsyncStorage.removeItem(PROFILE_KEY);
-    set({ onboarded: false, profile: {} });
+    set({
+      onboarded: false,
+      settings: { ...get().settings, onboarding_complete: false, intake_complete: false },
+    });
   },
 
   refreshUser: async () => {
@@ -405,7 +445,45 @@ export const useAppStore = create<AppState>((set, get) => ({
     await get().updateSettings({
       ...profileToSettingsPatch(merged),
       onboarding_complete: true,
+      intake_complete: true,
     } as any);
+  },
+
+  completeAiIntake: async (payload) => {
+    const { aiApi } = require('../api/client');
+    const res = await aiApi.intakeComplete(payload);
+    const data = res?.data || {};
+    await AsyncStorage.setItem(ONBOARD_KEY, '1');
+    await AsyncStorage.removeItem('@homeworkout/wl_cache').catch(() => {});
+    clearApiCache();
+    const curUser = get().user;
+    const nextProfile: Profile = {
+      ...get().profile,
+      name: curUser?.display_name || get().profile.name,
+      gender: payload.gender,
+      goal: payload.goal,
+      focusAreas: payload.focusAreas,
+      pushupLevel: payload.pushupLevel,
+      concerns: payload.concerns,
+      healthConditions: payload.healthConditions,
+      weightKg: payload.weightKg,
+      heightCm: payload.heightCm,
+    };
+    const nextSettings: Settings = {
+      ...get().settings,
+      ...(data.settings || {}),
+      onboarding_complete: true,
+      intake_complete: true,
+    };
+    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(nextSettings));
+    set({
+      onboarded: true,
+      profile: nextProfile,
+      settings: nextSettings,
+      catalogVersion: get().catalogVersion + 1,
+    });
+    return data;
   },
 
   /** Persists locally ALWAYS, and to MySQL as well when signed in. */
@@ -433,8 +511,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       strings = (await stringsApi.get(lang)).data.strings || {};
     } catch { /* keep previous strings */ }
-    await get().updateSettings({ language: lang } as any);
-    set({ lang, strings });
+    const voiceLang = lang === 'te' ? 'te' : (lang || 'en');
+    await get().updateSettings({ language: lang, preferred_voice_lang: voiceLang } as any);
+    set({ lang, strings, catalogVersion: get().catalogVersion + 1 });
   },
 
   /** Translate a key using the APK's own localization table. */

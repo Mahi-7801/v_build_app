@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { optionalAuth } = require('../middleware/auth');
+const { buildEffectiveFilterSpec, scorePlanForUser } = require('../services/aiPersonalizer');
 
 const router = express.Router();
 
@@ -39,7 +40,49 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const S = Object.fromEntries(strings.map((r) => [r.str_key, r.value]));
     const t = (key) => (key && S[key] !== undefined ? S[key] : key || '');
 
-    const workoutById = new Map(workouts.map((w) => [w.id, w]));
+    let userSpec = null;
+    if (req.user?.id) {
+      const us = await db.one(
+        'SELECT goal, difficulty, focus_areas_json, concerns_json, health_conditions_json, diet_type, eating_schedule_json, bedtime_time, wake_time, intake_qa_json, ai_filter_profile_json FROM user_settings WHERE user_id = ?',
+        [req.user.id],
+      ).catch(() => null);
+      if (us) {
+        const diffNum = Number(us.difficulty || 1);
+        userSpec = buildEffectiveFilterSpec({
+          userName: req.user.display_name || 'Member',
+          goal: us.goal || 'keep_fit',
+          pushupLevel: diffNum >= 3 ? 'advanced' : diffNum === 2 ? 'intermediate' : 'beginner',
+          focusAreas: db.parseJson(us.focus_areas_json, ['Full Body']),
+          concerns: db.parseJson(us.concerns_json, []),
+          healthConditions: db.parseJson(us.health_conditions_json, []),
+          dietType: us.diet_type,
+          eatingSchedule: db.parseJson(us.eating_schedule_json, null),
+          bedtimeTime: us.bedtime_time,
+          wakeTime: us.wake_time,
+          intakeQa: db.parseJson(us.intake_qa_json, null),
+          aiFilterProfile: db.parseJson(us.ai_filter_profile_json, null),
+        });
+      }
+    }
+
+    const filterExploreWorkout = (w, decodedName, decodedDesc) => {
+      if (!userSpec) return true;
+      const lvl = String(w.level || '1');
+      const res = scorePlanForUser({
+        name: decodedName,
+        description: decodedDesc,
+        category: '',
+        code: w.plan_code || '',
+        level: lvl,
+        duration_sec: w.duration_sec || 600,
+      }, [], userSpec);
+      return res.allowed || (!res.hardBlocked && !String(res.reason || '').startsWith('off_goal_') && res.reason !== 'requires_equipment');
+    };
+
+    const filteredWorkouts = workouts.filter((w) => filterExploreWorkout(w, t(w.name_key), t(w.description_key)));
+    const activeWorkouts = filteredWorkouts.length >= 4 ? filteredWorkouts : workouts;
+
+    const workoutById = new Map(activeWorkouts.map((w) => [w.id, w]));
     const listById = new Map(lists.map((l) => [l.id, l]));
 
     const decorateWorkout = (w) => ({
@@ -100,7 +143,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
           return { type: 'unknown', id: it.workout_id, name: '', icon: it.icon };
         }),
       })),
-      workouts: workouts.map(decorateWorkout),
+      workouts: activeWorkouts.map(decorateWorkout),
       lists: lists.map(decorateList),
     });
   } catch (e) { next(e); }

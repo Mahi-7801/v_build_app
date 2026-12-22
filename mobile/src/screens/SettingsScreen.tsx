@@ -150,29 +150,18 @@ export default function SettingsScreen() {
             <TouchableOpacity
               style={[styles.row, styles.rowLast]}
               activeOpacity={0.75}
-              onPress={() => { if (!isPro) openPro(); }}
-              disabled={isPro}
+              onPress={() => Alert.alert('Coming Soon', 'Sync to Health Connect is coming soon in a future update.')}
             >
               <View style={[styles.iconSquare, { backgroundColor: '#260B0E' }]}>
                 <Icon name="heartPulse" size={20} color="#EF4444" />
               </View>
               <View style={styles.rowBody}>
                 <Text style={styles.rowTitle}>Sync to Health Connect</Text>
-                {!isPro && <Text style={styles.rowSub}>Locked · Unlock V_BUILD_PRO</Text>}
+                <Text style={styles.rowSub}>Coming soon in a future update</Text>
               </View>
-              {isPro ? (
-                <Switch
-                  value={!!settings?.health_connect_on}
-                  onValueChange={(v) => updateSettings({ health_connect_on: v } as any)}
-                  trackColor={{ false: '#2A2A35', true: '#E50914' }}
-                  thumbColor="#FFFFFF"
-                />
-              ) : (
-                <View style={styles.lockBadge}>
-                  <Icon name="lock" size={12} color="#F59E0B" />
-                  <Text style={styles.lockBadgeText}>PRO</Text>
-                </View>
-              )}
+              <View style={styles.lockBadge}>
+                <Text style={styles.lockBadgeText}>SOON</Text>
+              </View>
             </TouchableOpacity>
           </View>
 
@@ -247,6 +236,17 @@ export default function SettingsScreen() {
               subtitle={isPro ? 'Customize workout plan & voice times' : 'Locked · Unlock V_BUILD_PRO'}
               locked={!isPro}
               onPress={() => isPro ? nav.navigate('AiPlan', { initialMode: 'ai' }) : openPro()}
+            />
+
+            <SettingsTileRow
+              icon="flame"
+              iconBg="#260B0E"
+              title="AI Intake Q&A & Diet Profile"
+              subtitle="Re-ask Groq AI questions & update meal/bedtime filter"
+              onPress={async () => {
+                await useAppStore.getState().restartOnboarding();
+                resetTo('Onboarding');
+              }}
             />
 
             {isNewer && !!appUpdateUrl && (

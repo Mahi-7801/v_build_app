@@ -423,7 +423,7 @@ const SETTINGS_GROUP_1: Array<{ label: string; icon: IconName; route?: string; p
   { label: 'Voice options (TTS)', icon: 'bell', route: 'VoiceOptions', proOnly: true },
   { label: 'Suggest other features', icon: 'star', route: 'SuggestFeatures' },
   { label: 'Language options (Default)', icon: 'info', route: 'GeneralSettings', proOnly: true },
-  { label: 'Sync to Health Connect', icon: 'heartPulse', route: 'GeneralSettings', proOnly: true },
+  { label: 'Sync to Health Connect (Soon)', icon: 'heartPulse', route: 'ComingSoon', proOnly: false },
 ];
 const SETTINGS_GROUP_2: Array<{ label: string; icon: IconName; route?: string; proOnly?: boolean }> = [
   { label: 'Share with friends', icon: 'share' },
@@ -477,11 +477,20 @@ export function SettingsExtras() {
         <View style={styles.settingsCard}>
           {SETTINGS_GROUP_1.map((item) => {
             const locked = !!item.proOnly && !isPro;
+            const isSoon = item.route === 'ComingSoon';
             return (
               <TouchableOpacity
                 key={item.label}
                 style={styles.settingsRow}
-                onPress={() => locked ? nav.navigate('Pro') : item.route && nav.navigate(item.route)}
+                onPress={() => {
+                  if (isSoon) {
+                    Alert.alert('Coming Soon', 'Sync to Health Connect is coming soon in a future update.');
+                  } else if (locked) {
+                    nav.navigate('Pro');
+                  } else if (item.route) {
+                    nav.navigate(item.route);
+                  }
+                }}
               >
                 <View style={styles.settingsIcon}>
                   <Icon name={locked ? 'lock' : item.icon} size={17} color={locked ? colors.textMuted : colors.primary} />
@@ -489,7 +498,9 @@ export function SettingsExtras() {
                 <Text style={[styles.settingsLabel, locked && styles.settingsLabelLocked]}>{item.label}</Text>
                 {locked
                   ? <View style={styles.proMini}><Text style={styles.proMiniText}>PRO</Text></View>
-                  : <Icon name="chevron" size={15} color={colors.textMuted} />}
+                  : isSoon
+                    ? <View style={styles.proMini}><Text style={styles.proMiniText}>SOON</Text></View>
+                    : <Icon name="chevron" size={15} color={colors.textMuted} />}
               </TouchableOpacity>
             );
           })}
