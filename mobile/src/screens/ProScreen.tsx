@@ -251,7 +251,7 @@ export default function ProScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
           <View style={styles.crownWrap}>
-            <Icon name="crown" size={38} color={colors.pro} />
+            <Icon name="crown" size={38} color="#FDE047" />
           </View>
           <View style={styles.brandRow}>
             <Brand size={26} centered />
@@ -374,7 +374,7 @@ export default function ProScreen() {
             onPress={subscribe}
             loading={busy}
             full
-            icon={<Icon name="crown" size={18} color={colors.white} />}
+            icon={<Icon name="crown" size={18} color="#FDE047" />}
           />
         )}
         <TouchableOpacity
@@ -483,16 +483,16 @@ const styles = StyleSheet.create({
     width: 78,
     height: 78,
     borderRadius: 39,
-    backgroundColor: '#291B07',
+    backgroundColor: '#1A080C',
     borderWidth: 2,
-    borderColor: '#52340B',
+    borderColor: '#E50914',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.pro,
-    shadowOpacity: 0.35,
+    shadowColor: '#E50914',
+    shadowOpacity: 0.45,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    elevation: 6,
   },
   brandRow: {
     flexDirection: 'row',
@@ -501,13 +501,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   proTag: {
-    backgroundColor: colors.pro,
-    paddingHorizontal: 8,
+    backgroundColor: '#E50914',
+    borderWidth: 1,
+    borderColor: '#FF5A65',
+    paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: radius.sm,
   },
   proTagText: {
-    color: '#F59E0B',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 0.8,
@@ -560,11 +562,11 @@ const styles = StyleSheet.create({
   },
   planCard: {
     marginTop: spacing.xl,
-    backgroundColor: colors.surface,
+    backgroundColor: '#16090C',
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 2,
-    borderColor: colors.primaryLight,
+    borderColor: '#E50914',
     ...shadows.card,
   },
   planTop: {
@@ -577,15 +579,17 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   saveChip: {
-    backgroundColor: '#2A1809',
+    backgroundColor: '#E50914',
+    borderWidth: 1,
+    borderColor: '#FF5A65',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
   },
   saveText: {
     ...typography.tiny,
-    color: colors.pro,
-    fontWeight: '800',
+    color: '#FFFFFF',
+    fontWeight: '900',
   },
   oldPrice: {
     ...typography.body,
@@ -613,11 +617,11 @@ const styles = StyleSheet.create({
   pointsHint: { ...typography.tiny, color: colors.textMuted, marginTop: 6 },
   membershipBanner: {
     marginTop: spacing.xl,
-    backgroundColor: '#291B07',
+    backgroundColor: '#18080C',
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1.5,
-    borderColor: '#52340B',
+    borderColor: '#EF4444',
     ...shadows.card,
   },
   membershipRow: {
@@ -628,7 +632,7 @@ const styles = StyleSheet.create({
   membershipTitle: {
     fontSize: 13,
     fontWeight: '900',
-    color: '#F59E0B',
+    color: '#FFFFFF',
     letterSpacing: 0.8,
   },
   membershipSub: {

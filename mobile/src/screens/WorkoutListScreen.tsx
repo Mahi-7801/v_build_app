@@ -300,18 +300,18 @@ export default function WorkoutListScreen() {
           {(searchOpen || isFiltering) && (
             <View style={styles.filterTray}>
               <View style={styles.searchPill}>
-                <Icon name="search" size={17} color="#8E97A6" />
+                <Icon name="search" size={17} color="#71717A" />
                 <TextInput
                   style={styles.searchInput}
                   placeholder="Search workouts or pain needs (knee, back, fat)"
-                  placeholderTextColor="#8E97A6"
+                  placeholderTextColor="#71717A"
                   value={search}
                   onChangeText={setSearch}
                   returnKeyType="search"
                 />
                 {!!search && (
                   <TouchableOpacity onPress={() => setSearch('')}>
-                    <Icon name="close" size={16} color="#8E97A6" />
+                    <Icon name="close" size={16} color="#71717A" />
                   </TouchableOpacity>
                 )}
               </View>
@@ -700,13 +700,13 @@ const styles = StyleSheet.create({
   squareCardTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', padding: 12, lineHeight: 19, zIndex: 2 },
   squareLockPill: {
     position: 'absolute', top: 10, right: 10, flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, zIndex: 3,
+    backgroundColor: '#0A0A0D', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, zIndex: 3,
   },
   proLockPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+    backgroundColor: '#0A0A0D', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
   },
-  proLockText: { fontSize: 10, fontWeight: '900', color: '#F59E0B' },
+  proLockText: { fontSize: 10, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
 
   equipBanner: {
     marginHorizontal: 18, height: 182, borderRadius: 18, overflow: 'hidden',

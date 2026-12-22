@@ -131,6 +131,9 @@ export function RootNavigator({ initialRoute }: { initialRoute: keyof RootStackP
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.canvas },
+          statusBarColor: '#0A0A0D',
+          statusBarStyle: 'light',
+          navigationBarColor: '#0A0A0D',
           animation: 'slide_from_right',
         }}
       >

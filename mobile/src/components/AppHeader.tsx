@@ -31,7 +31,9 @@ export function AppHeader({
 
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: '#21272B',
+    backgroundColor: '#0A0A0D',
+    borderBottomWidth: 1,
+    borderBottomColor: '#23232C',
     paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: 12,
@@ -41,6 +43,6 @@ const styles = StyleSheet.create({
   side: { width: 30, alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },
   center: { flex: 1, alignItems: 'center' },
-  title: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', letterSpacing: 1, marginTop: 4 },
-  subtitle: { color: 'rgba(255,255,255,0.65)', fontSize: 11, marginTop: 2 },
+  title: { color: '#EF4444', fontSize: 15, fontWeight: '800', letterSpacing: 1, marginTop: 4 },
+  subtitle: { color: '#A1A1AA', fontSize: 11, marginTop: 2 },
 });

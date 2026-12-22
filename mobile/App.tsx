@@ -307,7 +307,7 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <GestureHandlerRootView style={[styles.root, onSplash && styles.rootSplash]}>
-        <SafeAreaProvider>
+        <SafeAreaProvider style={styles.root}>
           <StatusBar barStyle="light-content" />
           {onSplash ? (
             <SplashScreen onDone={() => setShowSplash(false)} />
@@ -347,7 +347,7 @@ export default function App() {
                               onPress={() => speakCoachText(adminAlert.voiceScript!, lang, settings?.voice_rate)}
                               style={styles.alertCloseBtn}
                             >
-                              <Text style={[styles.alertCloseText, { color: colors.primary }]}>Speak</Text>
+                              <Text style={[styles.alertCloseText, { color: colors.primaryLight }]}>Speak</Text>
                             </TouchableOpacity>
                           )}
                         </>

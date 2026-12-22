@@ -204,11 +204,11 @@ export default function SettingsScreen() {
               activeOpacity={0.8}
               onPress={openPro}
             >
-              <View style={[styles.iconSquare, { backgroundColor: '#260B0E', borderColor: isPro ? '#EF4444' : '#F59E0B' }]}>
-                <Icon name="crown" size={19} color={isPro ? '#EF4444' : '#F59E0B'} />
+              <View style={[styles.iconSquare, { backgroundColor: '#E50914', borderColor: '#FF5A65' }]}>
+                <Icon name="crown" size={19} color="#FDE047" />
               </View>
               <View style={styles.rowBody}>
-                <Text style={styles.rowTitleBold}>V_BUILD_PRO</Text>
+                <Text style={[styles.rowTitleBold, { color: '#EF4444' }]}>V_BUILD_PRO</Text>
                 <Text style={styles.rowSub}>
                   {isPro ? 'All PRO features & workouts unlocked' : 'Unlock all locked PRO functionalities'}
                 </Text>
@@ -389,11 +389,13 @@ const styles = StyleSheet.create({
   lockBadgeText: { fontSize: 10, fontWeight: '900', color: '#F59E0B', letterSpacing: 0.4 },
 
   proActionPill: {
-    backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6,
+    backgroundColor: '#E50914', borderWidth: 1, borderColor: '#FF5A65',
+    borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6,
+    shadowColor: '#E50914', shadowOpacity: 0.4, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
   },
-  proActionPillOn: { backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#EF4444' },
-  proActionText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.5 },
-  proActionTextOn: { color: '#EF4444' },
+  proActionPillOn: { backgroundColor: '#1A070A', borderWidth: 1.5, borderColor: '#EF4444', shadowOpacity: 0.15 },
+  proActionText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.6 },
+  proActionTextOn: { color: '#FFFFFF' },
 
   version: { fontSize: 11, color: '#71717A', textAlign: 'center', marginTop: 10 },
 });

@@ -186,7 +186,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
         <View style={styles.hero}>
           <ExerciseArt actionId={displayedItems[0]?.action_id} uri={displayedItems[0]?.lottie_path} size={170} />
           {locked && (
-            <View style={styles.proBadge}><Icon name="lock" size={13} color={colors.white} /><Text style={styles.proText}>V_BUILD_PRO</Text></View>
+            <View style={styles.proBadge}><Icon name="lock" size={13} color="#FDE047" /><Text style={styles.proText}>V_BUILD_PRO</Text></View>
           )}
         </View>
 
@@ -277,7 +277,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
 
       <View style={styles.footer}>
         {locked ? (
-          <Button title="Unlock V_BUILD_PRO" onPress={() => nav.navigate('Pro')} full icon={<Icon name="lock" size={18} color={colors.white} />} />
+          <Button title="Unlock V_BUILD_PRO" onPress={() => nav.navigate('Pro')} full icon={<Icon name="lock" size={18} color="#FDE047" />} />
         ) : (
           <>
             <View style={styles.secondaryActions}>
@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
     ...shadows.button,
   },
   heroGlyph: { fontSize: 100, color: 'rgba(255,255,255,0.85)', fontWeight: '300' },
-  proBadge: { position: 'absolute', top: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.25)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
+  proBadge: { position: 'absolute', top: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#0A0A0D', borderWidth: 1, borderColor: '#F59E0B', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill },
   proText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   title: { ...typography.h1, color: colors.primaryLight, marginTop: spacing.xl },
   desc: { ...typography.body, color: colors.textSecondary, marginTop: spacing.sm },

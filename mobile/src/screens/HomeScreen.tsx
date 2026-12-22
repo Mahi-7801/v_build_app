@@ -695,12 +695,12 @@ export default function HomeScreen() {
                 <Icon name="flame" size={23} color="#FF4B5C" />
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.proPill}
+                style={[styles.proPill, isPro && styles.proPillActive]}
                 onPress={() => nav.navigate('Pro')}
                 activeOpacity={0.85}
               >
-                <Icon name="crown" size={14} color="#F59E0B" />
-                <Text style={styles.proPillText}>{isPro ? 'V_BUILD_PRO ✓' : 'V_BUILD_PRO'}</Text>
+                <Icon name="crown" size={14} color={isPro ? '#FBBF24' : '#FDE047'} />
+                <Text style={[styles.proPillText, isPro && styles.proPillTextActive]}>{isPro ? 'V_BUILD_PRO ✓' : 'V_BUILD_PRO'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -753,7 +753,7 @@ export default function HomeScreen() {
               <TouchableOpacity style={styles.weeklyCountBtn} onPress={() => setCalOpen(true)}>
                 <Text style={styles.weeklyCountBlue}>{doneDays}</Text>
                 <Text style={styles.weeklyCountTotal}>/{trainingDays}</Text>
-                <Icon name="pencil" size={13} color="#94A3B8" />
+                <Icon name="pencil" size={13} color="#A1A1AA" />
               </TouchableOpacity>
             </View>
             <View style={styles.weeklyDaysRow}>
@@ -946,9 +946,9 @@ export default function HomeScreen() {
                     <Text style={styles.secondCardSub} numberOfLines={3}>
                       {eveningCardPlan?.summary || 'Start your steady muscle toning & evening flexibility progression week by week.'}
                     </Text>
-                    <View style={[styles.challengeCtaPill, { marginTop: 22 }]}>
-                      <Text style={styles.challengeCtaText}>{isPro ? 'START' : 'UNLOCK V_BUILD_PRO'}</Text>
-                      <View style={styles.ctaArrowCircle}>
+                    <View style={[styles.challengeCtaPill, !isPro && styles.challengeCtaPro, { marginTop: 22 }]}>
+                      <Text style={[styles.challengeCtaText, !isPro && styles.challengeCtaProText]}>{isPro ? 'START' : 'UNLOCK V_BUILD_PRO'}</Text>
+                      <View style={[styles.ctaArrowCircle, !isPro && styles.ctaArrowCirclePro]}>
                         <Icon name={isPro ? 'arrowRight' : 'lock'} size={13} color="#FFFFFF" />
                       </View>
                     </View>
@@ -1565,10 +1565,16 @@ const styles = StyleSheet.create({
   streakIconBtn: { padding: 4 },
   proPill: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#260B0E', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6,
-    borderWidth: 1, borderColor: '#52141A',
+    backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
+    borderWidth: 1, borderColor: '#FF5A65',
+    shadowColor: '#E50914', shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4,
   },
-  proPillText: { fontSize: 11, fontWeight: '900', color: '#F59E0B', letterSpacing: 0.4 },
+  proPillActive: {
+    backgroundColor: '#1A070A', borderColor: '#EF4444',
+    shadowOpacity: 0.2,
+  },
+  proPillText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.5 },
+  proPillTextActive: { color: '#FFFFFF' },
 
   searchPill: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
@@ -1649,9 +1655,9 @@ const styles = StyleSheet.create({
   },
   proCardLockPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+    backgroundColor: '#0A0A0D', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
   },
-  proCardLockText: { fontSize: 10, fontWeight: '900', color: '#F59E0B' },
+  proCardLockText: { fontSize: 10, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
   challengeContent: { padding: 18, paddingTop: 22, justifyContent: 'space-between', minHeight: 230, zIndex: 2 },
   challengeTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '66%' },
   challengeTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25, flexShrink: 1 },
@@ -1674,10 +1680,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
   },
   challengeCtaText: { fontSize: 15, fontWeight: '900', color: '#E50914', letterSpacing: 0.4 },
+  challengeCtaPro: { backgroundColor: '#0A0A0D', borderWidth: 1.5, borderColor: '#F59E0B' },
+  challengeCtaProText: { color: '#FFFFFF' },
   ctaArrowCircle: {
     position: 'absolute', right: 8, width: 28, height: 28, borderRadius: 14,
     backgroundColor: '#E50914', alignItems: 'center', justifyContent: 'center',
   },
+  ctaArrowCirclePro: { backgroundColor: '#E50914', borderWidth: 1, borderColor: '#F59E0B' },
   secondCardKicker: { fontSize: 13, fontWeight: '800', color: 'rgba(255,255,255,0.85)', marginBottom: 4 },
   secondCardSub: { fontSize: 12, color: 'rgba(255,255,255,0.82)', lineHeight: 18, marginTop: 10 },
 

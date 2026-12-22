@@ -673,6 +673,6 @@ const styles = StyleSheet.create({
   settingsIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, alignItems: 'center', justifyContent: 'center' },
   settingsLabel: { flex: 1, ...typography.caption, color: colors.text, fontWeight: '700' },
   settingsLabelLocked: { color: colors.textMuted },
-  proMini: { backgroundColor: colors.redTint, borderWidth: 1, borderColor: colors.redBorder, borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
-  proMiniText: { fontSize: 9, fontWeight: '900', color: '#F59E0B', letterSpacing: 0.5 },
+  proMini: { backgroundColor: '#0A0A0D', borderWidth: 1, borderColor: '#F59E0B', borderRadius: radius.sm, paddingHorizontal: 7, paddingVertical: 3 },
+  proMiniText: { fontSize: 9, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.5 },
 });
