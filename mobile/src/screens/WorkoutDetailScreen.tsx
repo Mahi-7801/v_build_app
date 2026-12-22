@@ -14,6 +14,7 @@ import { plansApi, exploreApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { computeBmiProfile, normalizePainList } from '../utils/bmiPlan';
 import { findConflictingExercises, replaceConflictingExercises } from '../utils/healthFilter';
+import { formatPlanMinutes, isInternalVariantWorkout, isStretchWorkout } from '../data/workoutFilters';
 import type { PlanDetail } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutDetail'>;
@@ -40,6 +41,7 @@ export default function WorkoutDetailScreen({ route }: Props) {
   );
 
   const load = React.useCallback(async () => {
+    setSelectedDay(0);
     setLoading(true);
     try {
       if (workoutId && planCode) {
@@ -120,9 +122,16 @@ export default function WorkoutDetailScreen({ route }: Props) {
     setSwitchingAlt(true);
     try {
       const cat = detail?.plan?.category || undefined;
+      const curIsStretch = isStretchWorkout(detail?.plan?.name || '', cat);
       const res = await plansApi.list({ category: cat, limit: 60 });
       const candidates = (res.data?.items || []).filter(
-        (p: any) => p.id !== detail?.plan?.id && p.code !== detail?.plan?.code && (!p.is_pro || user?.is_pro)
+        (p: any) =>
+          p.id !== detail?.plan?.id
+          && p.code !== detail?.plan?.code
+          && (!p.is_pro || user?.is_pro)
+          && !isInternalVariantWorkout(p.name, p.code)
+          && !/stamina_core_pelvic/i.test(String(p.code || ''))
+          && (curIsStretch || !isStretchWorkout(p.name, p.category))
       );
       if (candidates.length) {
         const pick = candidates[Math.floor(Math.random() * candidates.length)];
@@ -152,9 +161,9 @@ export default function WorkoutDetailScreen({ route }: Props) {
   const displayedItems = painSafeMode && conflicts.length
     ? replaceConflictingExercises(dayItems, profile.concerns, bmiProfile.category)
     : dayItems;
-  const minutes = Math.round((activeDay
-    ? displayedItems.reduce((a, i) => a + i.time_sec + i.rest_sec, 0)
-    : (plan?.duration_sec || workout?.durationSec || 0)) / 60);
+  const minutes = displayedItems.length
+    ? Math.max(3, Math.round(displayedItems.reduce((a, i) => a + i.time_sec + i.rest_sec, 0) / 60))
+    : formatPlanMinutes(plan?.duration_sec, workout?.minutes || 7);
   const locked = ((workout?.lock === '1_1') || !!plan?.is_pro) && !user?.is_pro;
 
   if (!detail && !workout) {

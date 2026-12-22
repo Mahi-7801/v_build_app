@@ -52,6 +52,8 @@ router.get('/', optionalAuth, async (req, res, next) => {
     }
 
     const filterExploreWorkout = (w, decodedName, decodedDesc) => {
+      const code = String(w.plan_code || '').toLowerCase();
+      if (code.startsWith('diff/') || !String(decodedName || '').trim()) return false;
       if (!isPro && String(w.lock_state || '') === '1_1') return false;
       if (!userSpec) return true;
       const lvl = String(w.level || '1');
@@ -66,8 +68,12 @@ router.get('/', optionalAuth, async (req, res, next) => {
       return res.allowed || (!res.hardBlocked && !String(res.reason || '').startsWith('off_goal_') && res.reason !== 'requires_equipment');
     };
 
-    const filteredWorkouts = workouts.filter((w) => filterExploreWorkout(w, t(w.name_key), t(w.description_key)));
-    const freeOrAllPool = isPro ? workouts : workouts.filter((w) => String(w.lock_state || '') !== '1_1');
+    const validWorkouts = workouts.filter((w) => {
+      const code = String(w.plan_code || '').toLowerCase();
+      return !code.startsWith('diff/') && !!String(t(w.name_key) || '').trim();
+    });
+    const filteredWorkouts = validWorkouts.filter((w) => filterExploreWorkout(w, t(w.name_key), t(w.description_key)));
+    const freeOrAllPool = isPro ? validWorkouts : validWorkouts.filter((w) => String(w.lock_state || '') !== '1_1');
     const activeWorkouts = filteredWorkouts.length >= 2 ? filteredWorkouts : freeOrAllPool;
 
     const workoutById = new Map(activeWorkouts.map((w) => [w.id, w]));
@@ -192,11 +198,41 @@ router.get('/lists/:id', optionalAuth, async (req, res, next) => {
     const rows = await db.query(
       `SELECT * FROM explore_workouts WHERE id IN (${ids.map(() => '?').join(',')})`,
       ids
-    );    const strings = await db.query('SELECT str_key, value FROM app_strings WHERE lang = ?', [lang]);
+    );
+    const strings = await db.query('SELECT str_key, value FROM app_strings WHERE lang = ?', [lang]);
     const S = Object.fromEntries(strings.map((r) => [r.str_key, r.value]));
+
+    let userSpec = null;
+    let isPro = !!req.user?.is_admin;
+    if (req.user?.id && !req.user?.is_admin) {
+      const [uRow, loadedSpec] = await Promise.all([
+        db.one('SELECT is_pro FROM users WHERE id = ?', [req.user.id]).catch(() => null),
+        loadUserFilterSpecForUserId(db, req.user.id, req.user.display_name || 'Member'),
+      ]);
+      isPro = !!(uRow?.is_pro || req.user?.is_pro);
+      userSpec = loadedSpec;
+    }
+
+    const filtered = rows.filter((w) => {
+      const name = String(S[w.name_key] || w.name_key || '').trim();
+      const code = String(w.plan_code || '').toLowerCase();
+      if (!name || code.startsWith('diff/')) return false;
+      if (!isPro && String(w.lock_state || '') === '1_1') return false;
+      if (!userSpec) return true;
+      const ev = scorePlanForUser({
+        name,
+        description: S[w.description_key] || '',
+        category: '',
+        code: w.plan_code || '',
+        level: String(w.level || '1'),
+        duration_sec: w.duration_sec || 600,
+      }, [], userSpec);
+      return ev.allowed || (!ev.hardBlocked && !String(ev.reason || '').startsWith('off_goal_') && ev.reason !== 'requires_equipment');
+    });
+
     res.json({
       list: { id: l.id, name: S[l.name_key] || l.name_key, description: S[l.description_key] || l.description_key, cover: l.cover },
-      workouts: rows.map((w) => ({
+      workouts: filtered.map((w) => ({
         id: w.id,
         name: S[w.name_key] || w.name_key,
         description: S[w.description_key] || w.description_key,

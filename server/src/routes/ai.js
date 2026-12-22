@@ -372,8 +372,8 @@ function selectSafePool(exRows, areas, pains, impactMode, levelNum, slot = 'dail
   const excludeSet = new Set((excludeExerciseNames || []).map((n) => norm(n)).filter(Boolean));
 
   const areaSynonyms = {
-    arm: 'arm|tricep|bicep|push|dip|plank|chest|upper',
-    arms: 'arm|tricep|bicep|push|dip|chest|upper',
+    arm: 'arm|tricep|bicep|punch|push|dip|shoulder|upper',
+    arms: 'arm|tricep|bicep|punch|push|dip|shoulder|upper',
     chest: 'chest|push|dip|pectoral|arm',
     abs: 'abs|core|crunch|plank|heel|flutter|bicycle|sit|abdominal',
     leg: 'leg|squat|glute|bridge|calf|lunge|thigh|wall sit',
@@ -1083,14 +1083,16 @@ function buildFriendlyTeluguReminder({ userName, missedSlot, pains = [], morning
 }
 
 /** Search MySQL workout_plans + workout_plan_items for a safe DB workout matching user evening availability & pains. */
-async function findMatchingDbEveningPlan({ availableMin = 15, energyLevel = 'medium', pains = [], healthConditions = [] }) {
+async function findMatchingDbEveningPlan({ availableMin = 15, energyLevel = 'medium', pains = [], healthConditions = [], isPro = false }) {
   try {
     const maxSec = Math.max(420, availableMin * 60 + 240);
     const maxLevel = energyLevel === 'low' ? 1 : energyLevel === 'high' ? 3 : 2;
+    const proClause = isPro ? '' : 'AND is_pro = 0';
     const plans = await db.query(
       `SELECT id, code, name, description, category, level, duration_sec, total_exercises
        FROM workout_plans
-       WHERE level <= ? AND (duration_sec = 0 OR duration_sec <= ?)
+       WHERE level <= ? AND (duration_sec = 0 OR duration_sec <= ?) ${proClause}
+         AND code NOT LIKE 'diff/%' AND name NOT LIKE 'Difficulty Variant%' AND name NOT LIKE 'd_ch_%'
        ORDER BY (CASE WHEN category = 'stretch' THEN 0 ELSE 1 END), ABS(duration_sec - ?) ASC, level ASC
        LIMIT 18`,
       [maxLevel, maxSec, availableMin * 60]
@@ -1103,6 +1105,8 @@ async function findMatchingDbEveningPlan({ availableMin = 15, energyLevel = 'med
     ];
 
     for (const p of plans) {
+      const cleanPlanName = String(p.name || '').replace(/\bno[\s_-]+(?:jumping|jump|push[- ]?ups?|crunch(?:es)?)\b/gi, ' ');
+      if (avoidPatterns.some((rx) => rx.test(cleanPlanName))) continue;
       const items = await db.query(
         `SELECT i.id, i.sequence, i.action_id, i.time_sec, i.rest_sec, i.rounds,
                 e.id AS exercise_id, e.name, e.slug, e.unit, e.image_path, e.lottie_path, e.audio_url,
@@ -1450,6 +1454,7 @@ router.post('/morning-checkin', requireAuth, async (req, res, next) => {
         energyLevel,
         pains: reportedPains,
         healthConditions: snap.healthConditions || [],
+        isPro: !!(snap?.isPro || snap?.isAdmin),
       });
     }
 

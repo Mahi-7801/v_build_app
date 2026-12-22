@@ -17,7 +17,7 @@ import { openWorkoutOrCatalog } from '../components/FitnessExtras';
 import { ScreenEnter } from '../components/ScreenEnter';
 import { aiApi, exploreApi, plansApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
-import { normalizeCategory, type LevelKey } from '../data/workoutFilters';
+import { formatPlanMinutes, isInternalVariantWorkout, matchesCategoryFilter, type LevelKey } from '../data/workoutFilters';
 import type { WorkoutPlan } from '../types';
 import { computeBmiProfile, normalizePainList } from '../utils/bmiPlan';
 import { isExerciseSafeForHealth } from '../utils/healthFilter';
@@ -99,14 +99,14 @@ const STRETCH_ITEMS = [
 
 const BODY_FOCUS_GRID: Array<{ label: string; area: 'chest' | 'arm' | 'leg' | 'abs'; category: string }> = [
   { label: 'Chest', area: 'chest', category: 'chest' },
-  { label: 'Arm & Shoulder', area: 'arm', category: 'arms' },
+  { label: 'Arms', area: 'arm', category: 'arms' },
   { label: 'Butt & Leg', area: 'leg', category: 'legs' },
   { label: 'Six pack', area: 'abs', category: 'abs' },
 ];
 
 const WORKOUT_CACHE_TTL = 5 * 60 * 1000;
 let wlCache: {
-  at: number; lang: string; catalogVer: number; userId: string | number | null; isPro: boolean;
+  at: number; lang: string; catalogVer: number; userId: string | number | null; isPro: boolean; concernsKey: string;
   allPlans: WorkoutPlan[]; explore: any; personalizedData: any;
 } | null = null;
 
@@ -128,7 +128,8 @@ export default function WorkoutListScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [healthSafeOnly, setHealthSafeOnly] = useState(true);
-  const cacheHit = wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion && wlCache.userId === (user?.id ?? null) && wlCache.isPro === isPro;
+  const concernsKey = useMemo(() => normalizePainList(profile.concerns).join('|'), [profile.concerns]);
+  const cacheHit = wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion && wlCache.userId === (user?.id ?? null) && wlCache.isPro === isPro && wlCache.concernsKey === concernsKey;
   const [allPlans, setAllPlans] = useState<WorkoutPlan[]>(() => (cacheHit ? wlCache!.allPlans : []));
   const [explore, setExplore] = useState<any>(() => (cacheHit ? wlCache!.explore : null));
   const [personalizedData, setPersonalizedData] = useState<any>(() => (cacheHit ? wlCache!.personalizedData : null));
@@ -138,7 +139,7 @@ export default function WorkoutListScreen() {
   const load = useCallback(async (force = false) => {
     const uid = user?.id ?? null;
     if (!force && wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion
-      && wlCache.userId === uid && wlCache.isPro === isPro && Date.now() - wlCache.at < WORKOUT_CACHE_TTL) {
+      && wlCache.userId === uid && wlCache.isPro === isPro && wlCache.concernsKey === concernsKey && Date.now() - wlCache.at < WORKOUT_CACHE_TTL) {
       setAllPlans(wlCache.allPlans);
       setExplore(wlCache.explore);
       setPersonalizedData(wlCache.personalizedData);
@@ -171,16 +172,22 @@ export default function WorkoutListScreen() {
       setPersonalizedData(nextPers);
       if (nextExp) setExplore(nextExp);
       wlCache = {
-        at: Date.now(), lang, catalogVer: catalogVersion, userId: uid, isPro,
+        at: Date.now(), lang, catalogVer: catalogVersion, userId: uid, isPro, concernsKey,
         allPlans: persPlans,
         explore: nextExp || wlCache?.explore || null,
         personalizedData: nextPers,
       };
     } catch { /* ignore */ }
-  }, [lang, catalogVersion, user?.id, isPro]);
+  }, [lang, catalogVersion, user?.id, isPro, concernsKey]);
 
   useFocusEffect(useCallback(() => { load(false); }, [load]));
   useEffect(() => { load(true); }, [catalogVersion, isPro, user?.id, load]);
+  useEffect(() => {
+    if (category || level !== 'all') {
+      setShowAllPlans(false);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [category, level]);
 
   const activePains = useMemo(() => normalizePainList(profile.concerns), [profile.concerns]);
   const bmiProfile = useMemo(
@@ -190,6 +197,7 @@ export default function WorkoutListScreen() {
   const displayNameUpper = String(user?.display_name || profile.name || 'YOU').trim().split(/\s+/)[0].toUpperCase();
 
   const matches = useCallback((p: WorkoutPlan, lvl: typeof level) => {
+    if (isInternalVariantWorkout(p.name, p.code)) return false;
     const q = search.trim().toLowerCase();
     const hay = [p.name, p.code, p.category, p.description, LEVEL_NAMES[Number(p.level)]]
       .filter(Boolean).join(' ').toLowerCase();
@@ -208,13 +216,23 @@ export default function WorkoutListScreen() {
       && keywordOk
       && !(bmiProfile.category === 'Obese' && Number(p.level) >= 3)
     );
-    return (!category || normalizeCategory(p.category) === normalizeCategory(category))
+    return matchesCategoryFilter(p, category)
       && tagHit
       && healthOk
       && (lvl === 'all' || (lvl === 'pro' ? !!p.is_pro : Number(p.level) === Number(lvl)));
   }, [search, healthSafeOnly, activePains, bmiProfile.category, category, personalizedData?.filterProfile?.excludeKeywords]);
 
-  const filteredPlans = useMemo(() => allPlans.filter((p) => matches(p, level)), [allPlans, matches, level]);
+  const filteredPlans = useMemo(() => {
+    const list = allPlans.filter((p) => matches(p, level));
+    // Put standalone workouts & Day 1 plans before multi-day Day 2..28 cards
+    return [...list].sort((a, b) => {
+      const aDay = String(a.name || '').match(/\bday\s*(\d+)$/i);
+      const bDay = String(b.name || '').match(/\bday\s*(\d+)$/i);
+      const aRank = aDay ? (Number(aDay[1]) === 1 ? 1 : 2) : 0;
+      const bRank = bDay ? (Number(bDay[1]) === 1 ? 1 : 2) : 0;
+      return aRank - bRank;
+    });
+  }, [allPlans, matches, level]);
   const isFiltering = !!category || level !== 'all' || !!search.trim();
 
   const workouts: any[] = useMemo(
@@ -499,7 +517,7 @@ export default function WorkoutListScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.listTitle} numberOfLines={1}>{p.name}</Text>
                       <Text style={styles.listMeta}>
-                        {p.duration_sec ? `${Math.round(p.duration_sec / 60)} min` : '10 min'} · {LEVEL_NAMES[Number(p.level)] || 'Beginner'}
+                        {formatPlanMinutes(p.duration_sec, 10)} min · {LEVEL_NAMES[Number(p.level)] || 'Beginner'}
                       </Text>
                     </View>
                     {lockedPlan ? (
@@ -522,12 +540,14 @@ export default function WorkoutListScreen() {
                 <View style={styles.emptyWrap}>
                   <Icon name="search" size={32} color="#9CA3AF" />
                   <Text style={styles.emptyText}>No workouts matched those filters.</Text>
+                  <TouchableOpacity style={styles.showMoreBtn} onPress={clearFilters}>
+                    <Text style={styles.showMoreText}>Reset filters</Text>
+                  </TouchableOpacity>
                 </View>
               )}
             </View>
           ) : (
             <>
-              const lockedCard = false;
               {/* 1. User-Personalized AI Filter Hero Banner & Discover Summary */}
               {!!personalizedData?.filterProfile && (
                 <View style={styles.aiFilterBanner}>

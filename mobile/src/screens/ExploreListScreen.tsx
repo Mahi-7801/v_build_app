@@ -27,12 +27,10 @@ export default function ExploreListScreen({ route }: Props) {
     exploreApi.list(listId).then((r) => setData(r.data)).catch(() => {}).finally(() => setLoading(false));
   }, [listId, user?.id]);
 
+  const isPro = !!user?.is_pro;
   const rawWorkouts: any[] = data?.workouts || [];
   const pains = (profile.concerns?.length ? profile.concerns : (() => {
     try { return JSON.parse(String(settings?.concerns_json || '[]')); } catch { return []; }
-  })()) || [];
-  const healthConds = (profile.healthConditions?.length ? profile.healthConditions : (() => {
-    try { return JSON.parse(String(settings?.health_conditions_json || '[]')); } catch { return []; }
   })()) || [];
   const aiSpec = (() => {
     try {
@@ -41,14 +39,15 @@ export default function ExploreListScreen({ route }: Props) {
     } catch { return null; }
   })();
   const excludeKws: string[] = Array.isArray(aiSpec?.excludeKeywords) ? aiSpec.excludeKeywords : [];
-  const healthFiltered = filterWorkoutsForHealth(rawWorkouts, {
+  const displayWorkouts = filterWorkoutsForHealth(rawWorkouts, {
     concerns: pains,
     goal: profile.goal || settings?.main_goal || settings?.goal_type,
   }).filter((w: any) => {
-    const t = `${w.name || ''} ${w.description || ''}`.toLowerCase();
+    if (!isPro && String(w.lock || '') === '1_1') return false;
+    const t = String(w.name || '').toLowerCase();
+    if (!t.trim() || /^diff\//.test(String(w.planCode || '').toLowerCase())) return false;
     return !excludeKws.some((k) => k && t.includes(String(k).toLowerCase()));
   });
-  const displayWorkouts = healthFiltered.length ? healthFiltered : rawWorkouts;
 
   return (
     <SafeAreaView style={styles.root}>
@@ -70,11 +69,17 @@ export default function ExploreListScreen({ route }: Props) {
                 key={w.id}
                 workout={{ ...w, name: w.name, description: w.description, minutes: w.minutes, minutesLabel: undefined } as any}
                 index={i}
-                onPress={() => nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode })}
+                onPress={() => (String(w.lock || '') === '1_1' && !isPro)
+                  ? nav.navigate('Pro')
+                  : nav.navigate('WorkoutDetail', { workoutId: w.id, planCode: w.planCode })}
               />
             ))}
           </View>
-          {!displayWorkouts.length && <Text style={styles.empty}>Workouts coming soon.</Text>}
+          {!displayWorkouts.length && (
+            <Text style={styles.empty}>
+              No workouts match your active pain or PRO filter in this collection.
+            </Text>
+          )}
         </ScrollView>
       )}
     </SafeAreaView>

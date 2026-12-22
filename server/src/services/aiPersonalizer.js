@@ -577,43 +577,57 @@ function getPlanLevelNum(plan) {
   return 1;
 }
 
+function isStretchPlanObj(plan = {}) {
+  const cat = norm(plan.category || '');
+  const title = norm(`${plan.name || ''} ${plan.code || ''} ${plan.focus_area || ''}`);
+  return cat === 'stretch' || /\bstretch|\bstretching\b|warm[- ]?up|warmup|mobility|\brelief\b|posture|cool[- ]?down|sleepy/.test(title);
+}
+
+function isInternalVariantPlan(plan = {}) {
+  const n = norm(plan.name || '');
+  const code = norm(plan.code || '');
+  return /^difficulty variant|^d_ch_1_|^l\d+\/d_ch_|^exercise \d+/.test(n) || /^diff\//.test(code);
+}
+
 function scorePlanForUser(plan, planExercises, spec) {
-  const nameText = norm(`${plan.name || ''} ${plan.category || ''} ${plan.code || ''} ${plan.description || ''} ${plan.focus_area || ''}`);
-  const exText = (planExercises || []).map((e) => norm(`${e.name || ''} ${e.slug || ''}`)).join(' ');
-  const fullText = `${nameText} ${exText}`;
-  const isStretch = /stretch|mobility|relief|posture|cool down|recovery/.test(nameText);
+  if (isInternalVariantPlan(plan)) {
+    return { allowed: false, hardBlocked: false, reason: 'internal_variant', score: -999 };
+  }
+  const titleText = norm(`${plan.name || ''} ${plan.category || ''} ${plan.code || ''} ${plan.focus_area || ''}`);
+  const safeTitleText = titleText.replace(/\bno[\s_-]+(?:jumping|jump|push[- ]?ups?|crunch(?:es)?)\b/g, ' ');
+  const isStretch = isStretchPlanObj(plan);
 
   // 1. Strict Pain & Health Safety Gate
   for (const pk of spec.painKeys || []) {
     const rx = JOINT_AVOID[pk];
-    if (rx && (rx.test(nameText) || (planExercises || []).some((e) => rx.test(`${e.name || ''} ${e.slug || ''}`)))) {
+    if (rx && (rx.test(safeTitleText) || (planExercises || []).some((e) => rx.test(`${e.name || ''} ${e.slug || ''}`)))) {
       if (!isStretch) {
         return { allowed: false, hardBlocked: true, reason: `unsafe_${pk}`, score: -999 };
       }
     }
   }
-  if (spec.lowImpactOnly && /hiit|tabata|jump|burpee|explosive/i.test(nameText) && !isStretch) {
+  if (spec.lowImpactOnly && /hiit|tabata|jump|burpee|explosive/i.test(safeTitleText) && !isStretch) {
     return { allowed: false, hardBlocked: true, reason: 'high_impact_blocked', score: -500 };
   }
 
   // 2. Strict Opposite-Goal & Equipment Exclusion Gate
   if (spec.goal === 'build_muscle' && !isStretch) {
-    if (/lose belly|weight loss|man boobs|slimming|fat burn|height increase/i.test(nameText)) {
+    if (/lose belly|weight loss|man boobs|slimming|fat burn|height increase/i.test(safeTitleText)) {
       return { allowed: false, hardBlocked: false, reason: 'off_goal_fat_loss', score: -120 };
     }
   } else if (spec.goal === 'lose_weight' && !isStretch) {
-    if (/bigger arms|chest mass|chest muscle|muscle builder|bulk|mass gain|muscle gain|bodybuilder/i.test(nameText)) {
+    if (/bigger arms|chest mass|chest muscle|muscle builder|bulk|mass gain|muscle gain|bodybuilder/i.test(safeTitleText)) {
       return { allowed: false, hardBlocked: false, reason: 'off_goal_bulk', score: -120 };
     }
   }
 
-  if (spec.equipmentMode === 'bodyweight_only' && /dumbbell|barbell|kettlebell|equipment|gym/i.test(nameText)) {
+  if (spec.equipmentMode === 'bodyweight_only' && /dumbbell|barbell|kettlebell|equipment|gym/i.test(safeTitleText)) {
     return { allowed: false, hardBlocked: false, reason: 'requires_equipment', score: -200 };
   }
 
   // Additional AI exclude keywords (soft/hard exclusion)
   for (const kw of spec.excludeKeywords || []) {
-    if (kw && nameText.includes(norm(kw)) && !isStretch) {
+    if (kw && safeTitleText.includes(norm(kw)) && !isStretch) {
       return { allowed: false, hardBlocked: false, reason: `exclude_${kw}`, score: -100 };
     }
   }
@@ -624,37 +638,52 @@ function scorePlanForUser(plan, planExercises, spec) {
     return { allowed: false, hardBlocked: false, reason: 'above_level', score: -80 };
   }
 
-  // Duration check
-  const mins = Math.round(Number(plan.duration_sec || 600) / 60);
+  // Duration check (normalize multi-day aggregate durations)
+  const rawMins = Math.round(Number(plan.duration_sec || 600) / 60);
+  const mins = rawMins > 55 ? Math.min(25, Math.max(7, Math.round(rawMins / 14))) : rawMins;
   if (spec.maxDurationMin && mins > spec.maxDurationMin + 8 && !isStretch) {
     return { allowed: false, hardBlocked: false, reason: 'too_long', score: -50 };
   }
 
-  // Positive Relevance Scoring
-  let score = 10;
+  // Positive Relevance Scoring (match against plan title/category, never marketing descriptions)
+  let score = isStretch ? 4 : 12;
   for (const f of spec.focusAreas || []) {
     const lf = norm(f);
-    if (lf === 'full body' && /full body|total/.test(nameText)) score += 22;
-    else if (lf && nameText.includes(lf)) score += 28;
-    else if (lf === 'arm' && /arm|bicep|tricep/.test(nameText)) score += 26;
-    else if (lf === 'leg' && /leg|lower|thigh|glute/.test(nameText)) score += 26;
+    if (isStretch && lf !== 'stretch' && !lf.includes('stretch')) continue;
+    if (lf === 'full body' && (/full body|total|7 minute 4 moves/.test(titleText) || norm(plan.category) === 'full_body')) score += 22;
+    else if (lf === 'arm' && (norm(plan.category) === 'arms' || /\barm\b|\barms\b|bicep|tricep|forearm/.test(titleText))) score += 28;
+    else if (lf === 'chest' && (norm(plan.category) === 'chest' || /chest|\bpec\b/.test(titleText))) score += 28;
+    else if (lf === 'abs' && (norm(plan.category) === 'abs' || /\babs\b|\bcore\b|plank|six[- ]?pack/.test(titleText))) score += 28;
+    else if (lf === 'leg' && (norm(plan.category) === 'legs' || /\bleg\b|\blegs\b|lower|thigh|glute|\bbutt\b/.test(titleText))) score += 28;
+    else if (lf && titleText.includes(lf)) score += 24;
   }
 
   for (const kw of spec.preferKeywords || []) {
-    if (kw && nameText.includes(norm(kw))) score += 11;
+    if (kw && titleText.includes(norm(kw))) score += 11;
   }
 
   const targetNum = spec.targetLevel === 'advanced' ? 3 : spec.targetLevel === 'intermediate' ? 2 : 1;
   if (pLevel === targetNum) score += 10;
   else if (Math.abs(pLevel - targetNum) === 1) score += 4;
 
-  if (isStretch) score += 8;
+  // Prefer standalone single-session workouts over numbered multi-day Day 2..28 duplicates
+  const dayMatch = norm(plan.name || '').match(/\bday\s*(\d+)$/i);
+  if (dayMatch) {
+    score += Number(dayMatch[1]) === 1 ? 0 : -8;
+  }
 
   return { allowed: true, hardBlocked: false, reason: 'matched', score };
 }
 
 function formatPlanCard(p) {
   const lvl = getPlanLevelNum(p);
+  const rawSec = Number(p.duration_sec || 600);
+  const rawMins = Math.round(rawSec / 60);
+  const minutes = rawMins > 55
+    ? Math.min(25, Math.max(7, Math.round(rawMins / 14)))
+    : Math.max(5, rawMins);
+  const rawEx = Number(p.total_exercises || p.exercises_count || 8);
+  const totalExercises = rawEx > 40 ? Math.min(24, Math.max(8, Math.round(rawEx / 14))) : rawEx;
   return {
     id: p.id,
     code: p.code,
@@ -663,9 +692,9 @@ function formatPlanCard(p) {
     category: p.category || 'workout',
     level: lvl === 3 ? 'Advanced' : lvl === 2 ? 'Intermediate' : 'Beginner',
     levelNum: lvl,
-    durationSec: Number(p.duration_sec || 600),
-    minutes: Math.max(5, Math.round(Number(p.duration_sec || 600) / 60)),
-    totalExercises: Number(p.total_exercises || p.exercises_count || 8),
+    durationSec: minutes * 60,
+    minutes,
+    totalExercises,
     isPro: !!p.is_pro,
     coverImage: p.cover_image || null,
     matchReason: p._matchReason || 'Matched to your AI profile',
@@ -722,11 +751,10 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
     .filter((s) => s.allowed)
     .sort((a, b) => b.score - a.score);
 
-  // If DB has fewer than 6 strictly matched plans, softly lift duration/keyword limit
-  // while NEVER lifting pain/health safety or opposite-goal blocking!
+  // Filter out internal raw difficulty variants & stretch/day floods from general selection
   if (matchedAll.length < 6) {
     const fallbackAllowed = scored
-      .filter((s) => !s.allowed && !s.hardBlocked && !String(s.reason || '').startsWith('off_goal_') && s.reason !== 'requires_equipment')
+      .filter((s) => !s.allowed && !s.hardBlocked && s.reason !== 'internal_variant' && !String(s.reason || '').startsWith('off_goal_') && s.reason !== 'requires_equipment')
       .sort((a, b) => b.score - a.score);
     matchedAll = [...matchedAll, ...fallbackAllowed.slice(0, 6 - matchedAll.length)];
   }
@@ -740,12 +768,13 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
     _matchScore: m.score,
   }));
 
-  const heroChallenge = cards.find((c) => /challenge|full body|chest|arm|burn|sculpt/i.test(c.name)) || cards[0] || null;
-  const challenges = cards.filter((c) => /challenge|28|days|chest|arm|fat|sculpt/i.test(`${c.name} ${c.category}`)).slice(0, 4);
-  const picksForYou = cards.filter((c) => !c.isPro || c.matchScore >= 25).slice(0, 4);
-  const forBeginners = cards.filter((c) => c.levelNum === 1).slice(0, 4);
-  const fastWorkouts = cards.filter((c) => c.minutes <= 16).slice(0, 4);
-  const stretchPlans = cards.filter((c) => /stretch|mobility|relief|posture|cool/i.test(`${c.name} ${c.category}`)).slice(0, 6);
+  const nonStretchCards = cards.filter((c) => !isStretchPlanObj(c));
+  const heroChallenge = nonStretchCards.find((c) => /full[\s_-]?body|challenge|chest|\barm\b|fat burn|sculpt/i.test(c.name)) || nonStretchCards[0] || cards[0] || null;
+  const challenges = nonStretchCards.filter((c) => /challenge|28|days|chest|\barm\b|fat burn|full body|sculpt/i.test(`${c.name} ${c.category}`)).slice(0, 4);
+  const picksForYou = nonStretchCards.filter((c) => !c.isPro || c.matchScore >= 25).slice(0, 4);
+  const forBeginners = nonStretchCards.filter((c) => c.levelNum === 1).slice(0, 4);
+  const fastWorkouts = nonStretchCards.filter((c) => c.minutes <= 16).slice(0, 4);
+  const stretchPlans = cards.filter((c) => isStretchPlanObj(c)).slice(0, 6);
 
   // Order Body Focus tabs starting with the user's chosen focusAreas (never static order for everyone!)
   const canonicalTabs = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'];
@@ -758,28 +787,77 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
 
   const matchTabPlan = (c, tab) => {
     const cat = norm(c.category || '');
-    const text = norm(`${c.name || ''} ${c.code || ''} ${c.description || ''}`);
+    const title = norm(`${c.name || ''} ${c.code || ''}`);
+    if (isInternalVariantPlan(c)) return false;
+
+    // Strict isolation: stretching / pain-relief / warm-up ONLY belongs in Stretch tab!
+    const isStretchPlan = isStretchPlanObj(c);
+    if (isStretchPlan) return tab === 'Stretch';
+    if (tab === 'Stretch') return false;
+
+    if (tab === 'Arm') {
+      return cat === 'arms' || cat === 'arm' || /\barm\b|\barms\b|bicep|tricep|forearm/.test(title);
+    }
+    if (tab === 'Chest') {
+      return cat === 'chest' || /\bchest\b|\bpec\b|man boobs/.test(title);
+    }
+    if (tab === 'Abs') {
+      return cat === 'abs' || /\babs\b|\bcore\b|belly|plank|six[- ]?pack|abdominal/.test(title);
+    }
+    if (tab === 'Leg') {
+      return cat === 'legs' || cat === 'leg' || cat === 'lower' || /\bleg\b|\blegs\b|lower body|thigh|glute|calf|\bbutt\b/.test(title);
+    }
     if (tab === 'Full Body') {
-      if (cat === 'full_body' || cat === 'full body' || /full[\s_-]?body|total[\s_-]?body|7[\s_-]?min|classic workout|all body/.test(text)) {
-        return true;
-      }
-      // Do not mix single-muscle Chest/Arm/Abs/Leg/Stretch plans into Full Body
-      if (/chest|man boobs|\barm\b|arms|bicep|tricep|\babs\b|six pack|\bleg\b|legs|thigh|glute|stretch|mobility/.test(text)) {
+      // Never mix single-muscle Arms, Chest, Abs, Leg, Shoulder or stamina_core_pelvic into Full Body
+      if (cat === 'arms' || cat === 'arm' || cat === 'chest' || cat === 'abs' || cat === 'legs' || cat === 'leg' || cat === 'shoulder') {
         return false;
       }
-      return /burn|fat|cardio|hiit|keep fit|morning/.test(text);
+      if (/stamina_core_pelvic|last longer/.test(title)) return false;
+      if (/full[\s_-]?body|total[\s_-]?body|7[\s_-]?min|7 minute 4 moves/.test(title)) return true;
+      if (cat === 'full_body' && !/\bupper body\b/.test(title)) return true;
+      if (cat === 'hiit' && /burn|fat|calorie|7[\s_-]?min|stay in shape/.test(title)) return true;
+      return false;
     }
-    if (tab === 'Abs') return cat === 'abs' || /abs|core|belly|plank|six pack|abdominal|crunch/.test(text);
-    if (tab === 'Arm') return cat === 'arms' || cat === 'arm' || /\barm\b|arms|bicep|tricep|forearm|dip/.test(text);
-    if (tab === 'Chest') return cat === 'chest' || /chest|pec|man boobs|push[- ]?up/.test(text);
-    if (tab === 'Leg') return cat === 'legs' || cat === 'leg' || cat === 'lower' || /\bleg\b|legs|lower body|thigh|glute|calf|squat|butt/.test(text);
-    if (tab === 'Stretch') return cat === 'stretch' || /stretch|mobility|relief|posture|cool down|flexibility/.test(text);
-    return text.includes(norm(tab));
+    return title.includes(norm(tab));
   };
+
+  const dedupeSeries = (list = []) => {
+    const out = [];
+    const seenSeries = new Set();
+    for (const item of list) {
+      const seriesKey = norm(item.name || '').replace(/\s*-\s*day\s*\d+$/i, '').trim();
+      if (/\s*-\s*day\s*\d+$/i.test(item.name || '')) {
+        if (seenSeries.has(seriesKey)) continue;
+        seenSeries.add(seriesKey);
+      }
+      out.push(item);
+    }
+    return out;
+  };
+
+  // Safe pool across levels/durations (still NEVER bypassing pain safety, equipment, off-goal or PRO gate)
+  const tabSafePool = scored
+    .filter((s) => (isPro || !s.plan.is_pro) && !s.hardBlocked && s.reason !== 'internal_variant' && !String(s.reason || '').startsWith('off_goal_') && s.reason !== 'requires_equipment')
+    .sort((a, b) => b.score - a.score)
+    .map((m) => formatPlanCard({
+      ...m.plan,
+      _matchReason: `Matched for ${spec.focusAreas.slice(0, 2).join(', ')}`,
+      _matchScore: m.score,
+    }));
 
   const bodyFocusWorkouts = {};
   for (const tab of candidateTabs) {
-    const hit = cards.filter((c) => matchTabPlan(c, tab));
+    let hit = dedupeSeries(cards.filter((c) => matchTabPlan(c, tab)));
+    if (hit.length < 2) {
+      const existingIds = new Set(hit.map((h) => h.id));
+      const extra = dedupeSeries(tabSafePool.filter((c) => !existingIds.has(c.id) && matchTabPlan(c, tab)));
+      hit = [...hit, ...extra];
+    }
+    if (tab === 'Full Body' && hit.length < 2) {
+      const existingIds = new Set(hit.map((h) => h.id));
+      const upperRep = dedupeSeries(tabSafePool.filter((c) => !existingIds.has(c.id) && norm(c.category) === 'full_body' && !/last longer/.test(norm(c.name)))).slice(0, 1);
+      hit = [...hit, ...upperRep];
+    }
     bodyFocusWorkouts[tab] = hit.slice(0, 6);
   }
   const orderedTabs = candidateTabs.filter((t) => (bodyFocusWorkouts[t] || []).length > 0);

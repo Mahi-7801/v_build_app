@@ -248,12 +248,23 @@ export function TrainingHomeExtras({ streak = 0 }: { streak?: number }) {
       <View style={styles.block}>
         <SectionTitle title="Quick Actions" subtitle="Jump straight into a workout" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickRow}>
-          {QUICK_ACTIONS.map((label, i) => (
-            <TouchableOpacity key={label} onPress={() => openWorkouts(nav, label === 'Stretch' ? 'stretch' : label === 'Burn Fat' ? 'hiit' : '')} style={styles.quickChip}>
-              <Icon name={(['flame', 'lightning', 'heartPulse', 'smile', 'clock', 'star', 'dumbbell', 'trophy', 'dumbbell'] as IconName[])[i] || 'dumbbell'} size={17} color={colors.primary} />
-              <Text style={styles.quickChipText}>{label}</Text>
-            </TouchableOpacity>
-          ))}
+          {QUICK_ACTIONS.map((label, i) => {
+            const cat = label === 'Stretch' || label === 'Warm-up'
+              ? 'stretch'
+              : label === 'Burn Fat'
+                ? 'hiit'
+                : label === 'Keep Fit'
+                  ? 'full_body'
+                  : (label === 'Build Muscle' || label === 'With equipment')
+                    ? 'arms'
+                    : '';
+            return (
+              <TouchableOpacity key={label} onPress={() => openWorkouts(nav, cat)} style={styles.quickChip}>
+                <Icon name={(['flame', 'lightning', 'heartPulse', 'smile', 'clock', 'star', 'dumbbell', 'trophy', 'dumbbell'] as IconName[])[i] || 'dumbbell'} size={17} color={colors.primary} />
+                <Text style={styles.quickChipText}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
       </View>
 
@@ -326,8 +337,10 @@ export function DiscoverExtras() {
   const sectionCategory = (title: string) => (
     /stretch/i.test(title) ? 'stretch'
       : /challenge/i.test(title) ? 'challenge'
-        : /fast/i.test(title) ? 'hiit'
-          : ''
+        : /fast|burn/i.test(title) ? 'hiit'
+          : /with equipment|arm/i.test(title) ? 'arms'
+            : /stay active/i.test(title) ? 'full_body'
+              : ''
   );
 
   return (

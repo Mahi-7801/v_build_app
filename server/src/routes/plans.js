@@ -21,21 +21,45 @@ router.get('/', optionalAuth, async (req, res, next) => {
       isPro = !!(uRow?.is_pro || req.user?.is_pro);
     }
 
-    const where = [];
+const CATEGORY_ALIASES = {
+  'full body': 'full_body',
+  fullbody: 'full_body',
+  shoulders: 'shoulder',
+  arm: 'arms',
+  leg: 'legs',
+  stretches: 'stretch',
+  stretching: 'stretch',
+};
+
+function normalizePlanCategory(raw) {
+  const k = String(raw || '').trim().toLowerCase();
+  return CATEGORY_ALIASES[k] || k;
+}
+
+    const where = ["p.code NOT LIKE 'diff/%'", "p.name NOT LIKE 'Difficulty Variant%'", "p.name NOT LIKE 'd_ch_%'", "p.name NOT LIKE 'l%_d_ch_%'"];
     const params = [];
-    if (req.query.category) { where.push('category = ?'); params.push(req.query.category); }
-    if (req.query.level) { where.push('level = ?'); params.push(Number(req.query.level)); }
+    if (req.query.category) {
+      const cat = normalizePlanCategory(req.query.category);
+      if (cat === 'stretch') {
+        where.push("(p.category = 'stretch' OR p.name LIKE '%stretch%' OR p.name LIKE '%relief%' OR p.name LIKE '%warm up%')");
+      } else {
+        where.push('p.category = ?');
+        params.push(cat);
+        where.push("p.category <> 'stretch'");
+      }
+    }
+    if (req.query.level) { where.push('p.level = ?'); params.push(Number(req.query.level)); }
     if (req.query.pro !== undefined) {
       const wantPro = req.query.pro === 'true' || req.query.pro === '1';
       if (!isPro && wantPro) {
         return res.json({ items: [], total: 0, page, limit });
       }
-      where.push('is_pro = ?');
+      where.push('p.is_pro = ?');
       params.push(wantPro ? 1 : 0);
     } else if (!isPro) {
-      where.push('is_pro = 0');
+      where.push('p.is_pro = 0');
     }
-    if (req.query.q) { where.push('(name LIKE ? OR code LIKE ?)'); params.push(`%${req.query.q}%`, `%${req.query.q}%`); }
+    if (req.query.q) { where.push('(p.name LIKE ? OR p.code LIKE ?)'); params.push(`%${req.query.q}%`, `%${req.query.q}%`); }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
     const [rows, countRows] = await Promise.all([

@@ -426,6 +426,61 @@ const MISSING_EXPLORE_PLANS = [
     timeSec: 35,
     restSec: 15,
   },
+  {
+    code: 'arm_toner_no_pushup',
+    sortOrder: 201,
+    name: 'Arms - Tone & Sculpt (No Jumping)',
+    description: 'Sculpt biceps, triceps and upper arms with joint-friendly toning moves.',
+    category: 'arms',
+    level: 1,
+    actions: [64, 128, 62, 61, 136, 17, 65, 185, 62, 155],
+    timeSec: 35,
+    restSec: 10,
+  },
+  {
+    code: 'arm_bicep_tricep_burn',
+    sortOrder: 202,
+    name: 'Arms - Biceps & Forearm Tone',
+    description: 'Targeted arm toning, punches and upper sculpt without jumping or floor push-ups.',
+    category: 'arms',
+    level: 1,
+    actions: [64, 128, 62, 65, 185, 184, 62, 64, 128],
+    timeSec: 35,
+    restSec: 10,
+  },
+  {
+    code: 'full_body_fat_burn_daily',
+    sortOrder: 203,
+    name: 'Full Body Fat Burn',
+    description: 'Complete full-body fat burning circuit across upper body, core and legs.',
+    category: 'full_body',
+    level: 1,
+    actions: [15, 33, 21, 17, 0, 127, 48, 3, 143],
+    timeSec: 35,
+    restSec: 10,
+  },
+  {
+    code: 'full_body_low_impact',
+    sortOrder: 204,
+    name: 'Full Body Low Impact (No Jumping)',
+    description: 'Joint-safe full-body toning covering arms, core, glutes and legs with zero jumping.',
+    category: 'full_body',
+    level: 1,
+    actions: [64, 62, 17, 48, 0, 127, 70, 82, 141],
+    timeSec: 35,
+    restSec: 10,
+  },
+  {
+    code: 'chest_beginner_home',
+    sortOrder: 205,
+    name: 'Chest & Pecs Tone (Beginner)',
+    description: 'Strengthen and shape chest and pec muscles safely at home without jumping.',
+    category: 'chest',
+    level: 1,
+    actions: [64, 17, 28, 34, 65, 185, 143, 144],
+    timeSec: 35,
+    restSec: 10,
+  },
 ];
 
 async function ensureMissingWorkoutsAndLists() {
@@ -445,7 +500,7 @@ async function ensureMissingWorkoutsAndLists() {
         const res = await db.query(
           `INSERT INTO workout_plans (code, name, description, category, level, duration_sec, total_exercises, is_pro, sort_order)
            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-          [spec.code, spec.name, spec.description, spec.category, spec.level, dayDuration, firstActions.length, spec.exploreId]
+          [spec.code, spec.name, spec.description, spec.category, spec.level, dayDuration, firstActions.length, spec.sortOrder || spec.exploreId || 200]
         );
         plan = { id: res.insertId, total_exercises: firstActions.length };
       }
@@ -489,10 +544,12 @@ async function ensureMissingWorkoutsAndLists() {
         );
       }
 
-      await db.query(
-        "UPDATE explore_workouts SET plan_code = ? WHERE id = ? AND (plan_code IS NULL OR plan_code = '')",
-        [spec.code, spec.exploreId]
-      );
+      if (spec.exploreId) {
+        await db.query(
+          "UPDATE explore_workouts SET plan_code = ? WHERE id = ? AND (plan_code IS NULL OR plan_code = '')",
+          [spec.code, spec.exploreId]
+        );
+      }
     }
 
     // Repair empty curated lists (e.g. Body focus / Six pack / Stay active) so list cards open real workouts.

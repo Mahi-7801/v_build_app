@@ -19,7 +19,7 @@ import { openWorkoutOrCatalog } from '../components/FitnessExtras';
 import { aiApi, historyApi, quotesApi, usersApi } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
 import { BODY_FOCUS_WORKOUTS, JUST_FOR_YOU, STRETCH_WORKOUTS } from '../data/fitnessCatalog';
-import { normalizeCategory } from '../data/workoutFilters';
+import { canonicalBodyFocusTab, isStretchWorkout, matchesCategoryFilter, normalizeCategory } from '../data/workoutFilters';
 import { ScreenEnter } from '../components/ScreenEnter';
 import { GradientBox } from '../onboarding/design';
 import { HEALTH_CONDITION_OPTIONS } from '../onboarding/screens';
@@ -55,7 +55,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CHALLENGE_CARD_W = Math.round(SCREEN_WIDTH * 0.83);
 const PEEK_COL_W = Math.round(SCREEN_WIDTH * 0.79);
 
-const BODY_FOCUS_TABS = ['Abs', 'Arm', 'Forearm', 'Chest', 'Leg', 'Butt', 'Shoulder & Back'] as const;
+const BODY_FOCUS_TABS = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'] as const;
 const POPULAR_GOAL_TABS = ['Burn Fat', 'Build Muscle', 'Keep Fit'] as const;
 
 const QUICK_FILTER_CHIPS: Array<{ label: string; icon: IconName; category?: string; level?: 'all' | '1' | '2' | '3'; action?: 'checkin' }> = [
@@ -161,7 +161,7 @@ export default function HomeScreen() {
 
   // Personalized UI states synced with user's AI goal & focus
   const [searchQuery, setSearchQuery] = useState('');
-  const [focusArea, setFocusArea] = useState<string>(profile.focusAreas?.[0] || 'Chest');
+  const [focusArea, setFocusArea] = useState<string>(() => canonicalBodyFocusTab(profile.focusAreas?.[0] || 'Full Body'));
   const [goalTab, setGoalTab] = useState<string>(
     String(profile.goal || '').includes('muscle')
       ? 'Build Muscle'
@@ -300,6 +300,10 @@ export default function HomeScreen() {
                   sections: res.data.personalizedSections,
                   filteredPlans: res.data.filteredPlans || [],
                 });
+                const firstTab = res.data.personalizedSections.bodyFocusTabs?.[0];
+                if (firstTab) {
+                  setFocusArea((prev) => res.data.personalizedSections.bodyFocusTabs.includes(prev) ? prev : canonicalBodyFocusTab(prev || firstTab));
+                }
               }
             })
             .catch(() => {
@@ -684,27 +688,47 @@ export default function HomeScreen() {
     const excludeKws: string[] = Array.isArray(personalizedCat?.filterProfile?.excludeKeywords)
       ? personalizedCat.filterProfile.excludeKeywords
       : [];
-    const safeMatch = (itemName: string) => {
-      const t = itemName.toLowerCase();
+    const targetCat = normalizeCategory(focusArea);
+    const wantStretch = focusArea === 'Stretch';
+    const safeMatch = (item: { name?: string; code?: string; category?: string }) => {
+      const t = String(item.name || '').toLowerCase();
+      if (!wantStretch && isStretchWorkout(t, item.category)) return false;
       if (excludeKws.some((kw) => kw && t.includes(kw.toLowerCase()))) return false;
       if (goalKey.includes('muscle') && /lose belly|fat burn|man boobs|weight loss/i.test(t)) return false;
       if ((goalKey.includes('lose') || goalKey.includes('fat')) && /bigger arms|chest mass|bulk|mass gain/i.test(t)) return false;
-      return true;
+      return matchesCategoryFilter(item, targetCat);
     };
 
-    const dbAreaPlans = Array.isArray(catBodyMap[focusArea]) ? catBodyMap[focusArea] : [];
+    const rawDbPlans = Array.isArray(catBodyMap[focusArea]) ? catBodyMap[focusArea] : [];
+    const strictDbPlans = rawDbPlans.filter((p: any) => safeMatch({ name: p.name, code: p.code, category: p.category || targetCat }));
+
     let selectedItems: any[] = [];
-    if (dbAreaPlans.length) {
-      selectedItems = dbAreaPlans.slice(0, 6).map((p: any) => ({
+    if (strictDbPlans.length) {
+      selectedItems = strictDbPlans.slice(0, 6).map((p: any) => ({
         name: p.name,
         meta: `${p.minutes || 12} mins · ${p.totalExercises || 8} Exercises`,
         level: Number(p.levelNum || 1),
         planId: p.id,
         planCode: p.code,
       }));
-    } else if (!personalizedCat) {
-      const raw = BODY_FOCUS_WORKOUTS[focusArea] || [];
-      selectedItems = raw.filter((it: any) => safeMatch(it.name || '')).slice(0, 6);
+    } else if (Array.isArray(personalizedCat?.filteredPlans) && personalizedCat.filteredPlans.length) {
+      const fromFiltered = personalizedCat.filteredPlans
+        .filter((p: any) => safeMatch(p))
+        .slice(0, 6);
+      selectedItems = fromFiltered.map((p: any) => ({
+        name: p.name,
+        meta: `${p.minutes || 12} mins · ${p.totalExercises || 8} Exercises`,
+        level: Number(p.levelNum || 1),
+        planId: p.id,
+        planCode: p.code,
+      }));
+    } else {
+      const sampleSource = wantStretch
+        ? STRETCH_WORKOUTS
+        : (BODY_FOCUS_WORKOUTS[focusArea] || []);
+      selectedItems = sampleSource
+        .filter((it: any) => isExerciseSafeForHealth(it.name || '', activePains, bmiProfile.category) && safeMatch({ name: it.name, category: wantStretch ? 'stretch' : targetCat }))
+        .slice(0, 6);
     }
     if (!selectedItems.length) {
       return [];
@@ -714,26 +738,42 @@ export default function HomeScreen() {
       cols.push({ area: focusArea, items: selectedItems.slice(i, i + 3) });
     }
     return cols;
-  }, [focusArea, personalizedCat, profile.goal, settings?.main_goal]);
+  }, [focusArea, personalizedCat, profile.goal, settings?.main_goal, activePains, bmiProfile.category]);
 
   // Popular Goals 3-row cards ordered cleanly by active goal tab & user's AI filter profile
   const orderedGoalCards = useMemo(() => {
+    const goalCat = goalTab === 'Build Muscle' ? 'arms' : goalTab === 'Burn Fat' ? 'hiit' : 'full_body';
     const rawGoalPlans = Array.isArray(personalizedCat?.sections?.popularGoals) && personalizedCat.sections.popularGoals.length
       ? personalizedCat.sections.popularGoals
-      : null;
+      : Array.isArray(personalizedCat?.filteredPlans) && personalizedCat.filteredPlans.length
+        ? personalizedCat.filteredPlans
+        : null;
     if (rawGoalPlans) {
+      const rx = goalTab === 'Build Muscle'
+        ? /arm|chest|abs|leg|muscle|strength|sculpt/i
+        : goalTab === 'Burn Fat'
+          ? /fat|burn|hiit|tabata|belly|full body/i
+          : /full body|fit|core|mobility|stretch|morning/i;
+      const tabFiltered = rawGoalPlans.filter((p: any) => rx.test(`${p.name || ''} ${p.category || ''}`));
+      const picked = (tabFiltered.length ? tabFiltered : rawGoalPlans).slice(0, 4);
       return [{
         goal: goalTab,
-        category: goalTab === 'Build Muscle' ? 'build_muscle' : goalTab === 'Burn Fat' ? 'fat_burn' : 'keep_fit',
-        items: rawGoalPlans.slice(0, 4).map((p: any) => ({
+        category: goalCat,
+        items: picked.map((p: any) => ({
           title: p.name,
           meta: `${p.minutes || 14} min · ${p.level || 'Matched'}`,
+          planId: p.id,
+          planCode: p.code,
         })),
       }];
     }
     const first = POPULAR_GOAL_CARDS.find((g) => g.goal === goalTab);
-    return first ? [first, ...POPULAR_GOAL_CARDS.filter((g) => g.goal !== goalTab)] : POPULAR_GOAL_CARDS;
-  }, [goalTab, personalizedCat?.sections?.popularGoals]);
+    const list = first ? [first, ...POPULAR_GOAL_CARDS.filter((g) => g.goal !== goalTab)] : POPULAR_GOAL_CARDS;
+    return list.map((g) => ({
+      ...g,
+      category: g.goal === 'Build Muscle' ? 'arms' : g.goal === 'Burn Fat' ? 'hiit' : 'full_body',
+    }));
+  }, [goalTab, personalizedCat?.sections?.popularGoals, personalizedCat?.filteredPlans]);
 
   // Just For You 2-row horizontal columns (strictly filtered for signed-in user)
   const justForYouColumns = useMemo(() => {
@@ -775,18 +815,41 @@ export default function HomeScreen() {
     return cols;
   }, [homeFeed?.personalizedExercises, profile.pushupLevel, nav]);
 
-  // Quick search results when typing in top Search bar
+  // Quick search results when typing in top Search bar (personalized DB plans first, health-safe always)
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
+    const persList: any[] = Array.isArray(personalizedCat?.filteredPlans) ? personalizedCat.filteredPlans : [];
+    if (persList.length) {
+      const seen = new Set<string>();
+      const out: Array<{ title: string; meta: string; category?: string; planId?: number; planCode?: string }> = [];
+      for (const p of persList) {
+        const hay = `${p.name || ''} ${p.category || ''}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+        const key = String(p.name || '').toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          title: p.name,
+          meta: `${p.minutes || 10} min · ${p.level || 'Matched'}`,
+          category: p.category,
+          planId: p.id,
+          planCode: p.code,
+        });
+        if (out.length >= 6) break;
+      }
+      if (out.length) return out;
+    }
     const allSamples: Array<{ title: string; meta: string; category?: string }> = [];
     Object.entries(BODY_FOCUS_WORKOUTS).forEach(([area, list]) => {
       list.forEach((it) => allSamples.push({ title: it.name, meta: it.meta, category: area }));
     });
     STRETCH_WORKOUTS.forEach((it) => allSamples.push({ title: it.name, meta: it.meta, category: 'stretch' }));
     JUST_FOR_YOU.forEach((it) => allSamples.push({ title: it.name, meta: it.meta, category: it.tag }));
-    return allSamples.filter((x) => `${x.title} ${x.meta}`.toLowerCase().includes(q)).slice(0, 6);
-  }, [searchQuery]);
+    return allSamples
+      .filter((x) => `${x.title} ${x.meta}`.toLowerCase().includes(q) && isExerciseSafeForHealth(x.title, activePains, bmiProfile.category))
+      .slice(0, 6);
+  }, [searchQuery, personalizedCat?.filteredPlans, activePains, bmiProfile.category]);
 
   const targetAreaLabel = profile.focusAreas?.length ? profile.focusAreas[0] : 'Full Body';
   const heroLevelLabel = String(profile.pushupLevel || 'Beginner').replace(/^./, (c) => c.toUpperCase());
@@ -842,11 +905,13 @@ export default function HomeScreen() {
 
           {!!searchQuery.trim() && (
             <View style={styles.searchResultBox}>
-              {searchResults.length ? searchResults.map((r, i) => (
+              {searchResults.length ? searchResults.map((r: any, i) => (
                 <TouchableOpacity
                   key={`${r.title}-${i}`}
                   style={styles.searchResultRow}
-                  onPress={() => openWorkoutOrCatalog(nav, r.title, r.category)}
+                  onPress={() => r.planId
+                    ? nav.navigate('WorkoutDetail', { planId: r.planId, planCode: r.planCode })
+                    : openWorkoutOrCatalog(nav, r.title, r.category)}
                 >
                   <Image source={coverForTitle(r.title, i)} style={styles.searchThumb} />
                   <View style={{ flex: 1 }}>
@@ -1362,7 +1427,9 @@ export default function HomeScreen() {
                   <TouchableOpacity
                     key={item.title}
                     style={styles.goalRowItem}
-                    onPress={() => openWorkoutOrCatalog(nav, item.title, gc.category)}
+                    onPress={() => item.planId
+                      ? nav.navigate('WorkoutDetail', { planId: item.planId, planCode: item.planCode })
+                      : openWorkoutOrCatalog(nav, item.title, gc.category)}
                   >
                     <Image source={coverForTitle(item.title, idx)} style={styles.goalRowThumb} />
                     <View style={{ flex: 1 }}>

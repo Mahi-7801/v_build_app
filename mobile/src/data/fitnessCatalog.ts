@@ -22,17 +22,17 @@ export const CHALLENGE_FILTERS = [
 export const CHALLENGES: Array<{
   tab: string; filter: string; category: string; duration: string; title: string;
 }> = [
-  { tab: 'All', filter: 'Plank', category: 'Plank Challenge', duration: '7 Days', title: 'PLANK CHALLENGE' },
-  { tab: 'Lose Weight', filter: 'Full Body', category: 'Lose Weight', duration: '30 Days', title: 'LOSE WEIGHT FOR MEN' },
-  { tab: 'Lose Weight', filter: 'Abs', category: 'Lose Weight', duration: '21 Days', title: 'FLAT BELLY CHALLENGE' },
-  { tab: 'Build Muscle', filter: 'Upper Body', category: 'Build Muscle', duration: '30 Days', title: 'BIGGER CHEST & ARMS' },
-  { tab: 'Build Muscle', filter: 'Dumbbell', category: 'Build Muscle', duration: '45 Days', title: 'DUMBBELL MASS BUILDER' },
-  { tab: 'Build Muscle', filter: 'Lower Body', category: 'Build Muscle', duration: '30 Days', title: 'POWERFUL LEGS' },
-  { tab: 'All', filter: 'Height Increase', category: 'Height Increase', duration: '60 Days', title: 'GROW TALLER FOUNDATION' },
-  { tab: 'All', filter: 'Calisthenics', category: 'Calisthenics', duration: '30 Days', title: 'BODYWEIGHT MASTERY' },
-  { tab: 'All', filter: 'Kegel', category: 'Kegel', duration: '21 Days', title: 'CORE & PELVIC STRENGTH' },
-  { tab: 'All', filter: 'Full Body', category: 'Full Body', duration: '7 Days', title: '7-DAY FULL BODY RESET' },
-];
+    { tab: 'All', filter: 'Plank', category: 'Plank Challenge', duration: '7 Days', title: 'PLANK CHALLENGE' },
+    { tab: 'Lose Weight', filter: 'Full Body', category: 'Lose Weight', duration: '30 Days', title: 'LOSE WEIGHT FOR MEN' },
+    { tab: 'Lose Weight', filter: 'Abs', category: 'Lose Weight', duration: '21 Days', title: 'FLAT BELLY CHALLENGE' },
+    { tab: 'Build Muscle', filter: 'Upper Body', category: 'Build Muscle', duration: '30 Days', title: 'BIGGER CHEST & ARMS' },
+    { tab: 'Build Muscle', filter: 'Dumbbell', category: 'Build Muscle', duration: '45 Days', title: 'DUMBBELL MASS BUILDER' },
+    { tab: 'Build Muscle', filter: 'Lower Body', category: 'Build Muscle', duration: '30 Days', title: 'POWERFUL LEGS' },
+    { tab: 'All', filter: 'Height Increase', category: 'Height Increase', duration: '60 Days', title: 'GROW TALLER FOUNDATION' },
+    { tab: 'All', filter: 'Calisthenics', category: 'Calisthenics', duration: '30 Days', title: 'BODYWEIGHT MASTERY' },
+    { tab: 'All', filter: 'Kegel', category: 'Kegel', duration: '21 Days', title: 'CORE & PELVIC STRENGTH' },
+    { tab: 'All', filter: 'Full Body', category: 'Full Body', duration: '7 Days', title: '7-DAY FULL BODY RESET' },
+  ];
 
 /* ------------------------------ Body Focus ------------------------------ */
 export const BODY_FOCUS_AREAS = ['Abs', 'Arm', 'Forearm', 'Chest', 'Leg', 'Butt', 'Shoulder & Back'] as const;
@@ -44,13 +44,38 @@ const LEVEL_WORKOUTS = (area: string, mins: [number, number, number], counts: [n
 ];
 
 export const BODY_FOCUS_WORKOUTS: Record<string, SampleWorkout[]> = {
-  Abs: LEVEL_WORKOUTS('Abs', [12, 18, 24], [15, 22, 30]),
-  Arm: LEVEL_WORKOUTS('Arm', [18, 25, 31], [19, 25, 28]),
+  'Full Body': [
+    w('Full Body Fat Burn', '8 mins · 9 Exercises', 'Beginner'),
+    w('Full Body Low Impact (No Jumping)', '8 mins · 9 Exercises', 'Beginner'),
+    w('7 Minute 4 Moves - Beginner', '10 mins · 8 Exercises', 'Beginner'),
+  ],
+  Abs: [
+    w('Abs - Beginner', '11 mins · 16 Exercises', 'Beginner'),
+    w('Beginner core workout', '7 mins · 8 Exercises', 'Beginner'),
+    w('Abs - Intermediate', '18 mins · 21 Exercises', 'Intermediate'),
+  ],
+  Arm: [
+    w('Arms - Beginner', '13 mins · 19 Exercises', 'Beginner'),
+    w('Arms - Tone & Sculpt (No Jumping)', '8 mins · 10 Exercises', 'Beginner'),
+    w('Arms - Biceps & Forearm Tone', '7 mins · 9 Exercises', 'Beginner'),
+  ],
   Forearm: LEVEL_WORKOUTS('Forearm', [10, 15, 20], [12, 18, 24]),
-  Chest: LEVEL_WORKOUTS('Chest', [14, 22, 29], [16, 24, 30]),
-  Leg: LEVEL_WORKOUTS('Leg', [20, 28, 35], [21, 27, 32]),
+  Chest: [
+    w('Chest - Beginner', '6 mins · 11 Exercises', 'Beginner'),
+    w('Chest & Pecs Tone (Beginner)', '6 mins · 8 Exercises', 'Beginner'),
+    w('Chest - Intermediate', '9 mins · 14 Exercises', 'Intermediate'),
+  ],
+  Leg: [
+    w('Legs - Beginner', '15 mins · 23 Exercises', 'Beginner'),
+    w('Lower Body (New)', '12 mins · 18 Exercises', 'Beginner'),
+    w('Legs - Intermediate', '20 mins · 25 Exercises', 'Intermediate'),
+  ],
   Butt: LEVEL_WORKOUTS('Butt', [16, 23, 30], [18, 25, 29]),
-  'Shoulder & Back': LEVEL_WORKOUTS('Shoulder & Back', [19, 26, 33], [20, 26, 31]),
+  'Shoulder & Back': [
+    w('Shoulders - Beginner', '11 mins · 17 Exercises', 'Beginner'),
+    w('Shoulders - Intermediate', '15 mins · 20 Exercises', 'Intermediate'),
+    w('Shoulders - Advanced', '19 mins · 26 Exercises', 'Advanced'),
+  ],
 };
 
 /* ----------------------------- Quick actions ---------------------------- */

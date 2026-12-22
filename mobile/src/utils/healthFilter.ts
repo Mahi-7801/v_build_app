@@ -8,7 +8,7 @@ const WATER_KEY = '@homeworkout/water_v1';
 const MUSCLE_LOG_KEY = '@homeworkout/muscle_log_v1';
 
 export const PAIN_CONFLICT_RX: Record<string, RegExp> = {
-  Knee: /jump|lunge|burpee|hop|skipping|high stepping|hiit|plie|squat jump|knee push/i,
+  Knee: /jump|lunge|burpee|hop|skipping|high stepping|hiit|plie|squat|wall sit|knee push/i,
   'Lower back': /sit-up|v-up|windshield|hyperextension|twist|russian/i,
   Shoulder: /push-up|push up|plank|dip|burpee|mountain climber|arm circle|arm raise|pike|handstand|chest|upper body/i,
   Hip: /lunge|burpee|jump|hop|mountain climber|high stepping|butterfly|scissor|flutter|leg raise|split/i,
@@ -50,7 +50,7 @@ export function isExerciseSafeForHealth(
   bmiCategory?: BmiProfile['category'],
 ): boolean {
   const pains = normalizePainList(concerns);
-  const text = String(nameOrDesc || '');
+  const text = String(nameOrDesc || '').replace(/\bno[\s-]+(?:jumping|jump|push[- ]?ups?|crunch(?:es)?)\b/gi, ' ').trim();
   if (!text) return true;
   if (bmiCategory === 'Obese' && /jump|burpee|hop|hiit|running/i.test(text)) {
     return false;
@@ -110,16 +110,16 @@ export function filterWorkoutsForHealth<T extends Record<string, any>>(
   const pains = normalizePainList(opts.concerns);
   const focus = opts.focusAreas?.length ? opts.focusAreas : [];
   const safeOnly = items.filter((w) => {
-    const text = `${w.name || w.title || ''} ${w.description || ''} ${w.meta || ''} ${w.category || ''}`;
-    if (!isExerciseSafeForHealth(text, pains, opts.bmiCategory)) return false;
+    const titleOnly = `${w.name || w.title || ''} ${w.meta || ''} ${w.category || ''}`;
+    if (!isExerciseSafeForHealth(titleOnly, pains, opts.bmiCategory)) return false;
     if (opts.bmiCategory === 'Obese' && Number(w.level) >= 3) return false;
     return true;
   });
 
   const pool = safeOnly.length ? safeOnly : items.filter((w) =>
-    /stretch|warm|cool|beginner|light/i.test(`${w.name || w.title || ''} ${w.category || ''}`)
+    /stretch|warm|cool|relief|mobility/i.test(`${w.name || w.title || ''} ${w.category || ''}`)
   );
-  const effective = pool.length ? pool : items;
+  const effective = pool;
 
   const focusRx = focus.length && !focus.includes('Full Body')
     ? new RegExp(focus.join('|'), 'i')
@@ -127,10 +127,12 @@ export function filterWorkoutsForHealth<T extends Record<string, any>>(
   const userLvl = opts.level === 'advanced' ? 3 : opts.level === 'intermediate' ? 2 : 1;
 
   const sorted = [...effective].sort((a, b) => {
-    const aText = `${a.name || a.title || ''} ${a.description || ''} ${a.category || ''}`;
-    const bText = `${b.name || b.title || ''} ${b.description || ''} ${b.category || ''}`;
-    const aFocus = focusRx && focusRx.test(aText) ? 3 : 0;
-    const bFocus = focusRx && focusRx.test(bText) ? 3 : 0;
+    const aText = `${a.name || a.title || ''} ${a.category || ''}`;
+    const bText = `${b.name || b.title || ''} ${b.category || ''}`;
+    const aIsStretch = /stretch|warm|cool|relief|mobility/i.test(aText);
+    const bIsStretch = /stretch|warm|cool|relief|mobility/i.test(bText);
+    const aFocus = focusRx && focusRx.test(aText) && (!aIsStretch || /stretch/i.test(focus.join(' '))) ? 3 : 0;
+    const bFocus = focusRx && focusRx.test(bText) && (!bIsStretch || /stretch/i.test(focus.join(' '))) ? 3 : 0;
     const aStretch = (pains.length || opts.bmiCategory === 'Obese') && /stretch|mobility|core|bridge/i.test(aText) ? 2 : 0;
     const bStretch = (pains.length || opts.bmiCategory === 'Obese') && /stretch|mobility|core|bridge/i.test(bText) ? 2 : 0;
     const aLvl = Number(a.level) === userLvl ? 1 : 0;

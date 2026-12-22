@@ -5,6 +5,7 @@ import { colors } from '../theme/colors';
 import { radius, spacing, typography, shadows } from '../theme/theme';
 import { Icon } from './Icon';
 import { ExerciseArt } from './ExerciseArt';
+import { formatPlanMinutes } from '../data/workoutFilters';
 import type { ExploreWorkout, WorkoutPlan } from '../types';
 
 const TINTS = [
@@ -106,7 +107,7 @@ export const PlanCard = React.memo(function PlanCard({ plan, onPress, index = 0 
       <View style={styles.planMeta}>
         <Text style={styles.planTitle} numberOfLines={1}>{plan.name}</Text>
         <Text style={styles.planSub} numberOfLines={1}>
-          {plan.total_exercises} moves · {Math.round(plan.duration_sec / 60)} min · L{plan.level}
+          {plan.total_exercises} moves · {formatPlanMinutes(plan.duration_sec)} min · L{plan.level}
         </Text>
       </View>
       <View style={styles.arrow}><Icon name="chevron" size={16} color={colors.textMuted} /></View>
