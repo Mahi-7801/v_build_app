@@ -8,6 +8,7 @@ const {
   generateDynamicIntakeQuestions,
   deriveUserFilterProfile,
   buildPersonalizedCatalog,
+  analyzeWalkPhysiology,
 } = require('../services/aiPersonalizer');
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -774,6 +775,9 @@ async function loadUserSnapshot(req, body = {}) {
     }
     if (!out.weeklyDays && settings?.weekly_days) out.weeklyDays = Number(settings.weekly_days);
     if (!out.firstDayOfWeek && settings?.first_day_of_week) out.firstDayOfWeek = settings.first_day_of_week;
+    const uProRow = await db.one('SELECT is_pro, pro_expires_at FROM users WHERE id = ?', [req.user.id]).catch(() => null);
+    out.isPro = !!(uProRow?.is_pro || req.user?.is_pro);
+    out.isAdmin = !!req.user?.is_admin;
     // Also detect yesterday's feedback issue to adjust today's recovery safely
     const lastFeedback = await db.one(
       'SELECT day_feedback_json FROM user_daily_ai_plans WHERE user_id = ? AND plan_date < ? AND day_feedback_json IS NOT NULL ORDER BY plan_date DESC LIMIT 1',
@@ -1896,6 +1900,19 @@ router.get('/personalized-catalog', requireAuth, async (req, res, next) => {
       intakeComplete: !!snap.intakeComplete,
       ...result,
     });
+  } catch (e) { next(e); }
+});
+
+/**
+ * POST /api/ai/walk-analysis
+ * Evaluates a completed outdoor GPS walk using Compendium MET science, LISS
+ * fat oxidation math, gym recovery research, and Groq AI coaching.
+ */
+router.post('/walk-analysis', requireAuth, async (req, res, next) => {
+  try {
+    const snap = await loadUserSnapshot(req, req.body || {});
+    const out = await analyzeWalkPhysiology(req.body || {}, snap);
+    res.json({ ok: true, ...out });
   } catch (e) { next(e); }
 });
 

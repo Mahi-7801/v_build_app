@@ -3,7 +3,7 @@
     "name": "V_build",
     "slug": "v-build",
     "scheme": "homeworkout",
-    "version": "1.0.17",
+    "version": "1.0.18",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
@@ -17,7 +17,7 @@
     ],
     "android": {
       "package": "homeworkout.homeworkouts.noequipment.rebuild",
-      "versionCode": 18,
+      "versionCode": 19,
       "permissions": [
         "POST_NOTIFICATIONS",
         "SCHEDULE_EXACT_ALARM",
@@ -25,7 +25,9 @@
         "VIBRATE",
         "WAKE_LOCK",
         "READ_MEDIA_IMAGES",
-        "READ_EXTERNAL_STORAGE"
+        "READ_EXTERNAL_STORAGE",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -34,7 +36,7 @@
     },
     "ios": {
       "bundleIdentifier": "homeworkout.homeworkouts.noequipment.rebuild",
-      "buildNumber": "18",
+      "buildNumber": "19",
       "supportsTablet": false
     },
     "plugins": [
@@ -43,6 +45,12 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow V_build to access your photos so you can update your profile avatar."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow V_build to use your location to track your morning walk distance, calories, and fitness gains."
         }
       ]
     ],

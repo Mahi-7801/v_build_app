@@ -140,6 +140,7 @@ function toPlayableItems(exercises: any[] = []) {
 export default function HomeScreen() {
   const nav = useNavigation<Nav>();
   const { user, profile, settings, lang, setQuote, updateProfile, updateSettings, setWorkoutFilter } = useAppStore();
+  const catalogVersion = useAppStore((s) => s.catalogVersion);
   const uid = user?.id ?? null;
   const isPro = !!user?.is_pro;
 
@@ -452,6 +453,7 @@ export default function HomeScreen() {
   ]);
 
   useFocusEffect(useCallback(() => { load(false); }, [load]));
+  useEffect(() => { if (catalogVersion > 0) load(true); }, [catalogVersion, isPro, load]);
 
   const playWorkoutPlan = (p: any) => {
     if (!p) return;
@@ -494,6 +496,8 @@ export default function HomeScreen() {
         concerns: draftPains,
         focusAreas: draftFocus.length ? draftFocus : ['Full Body'],
       });
+      homePlanCache = null;
+      useAppStore.getState().bumpCatalog();
       setHealthModalOpen(false);
       await load(true);
       syncDailyAiCoach({ pains: draftPains, focusAreas: draftFocus }).catch(() => { });
@@ -547,7 +551,12 @@ export default function HomeScreen() {
           actionLabel: 'Start Relief Workout',
         });
       }
-      await load(false);
+      if (cleanPains.length) {
+        await updateProfile({ concerns: cleanPains });
+      }
+      homePlanCache = null;
+      useAppStore.getState().bumpCatalog();
+      await load(true);
     } catch {
       Alert.alert('Saved locally', 'Your check-in has been applied.');
       setCheckinModalOpen(false);
@@ -566,6 +575,11 @@ export default function HomeScreen() {
         issueNote: fbNote.trim() || undefined,
       });
       setFeedbackModalOpen(false);
+      if (cleanPains.length) {
+        await updateProfile({ concerns: cleanPains });
+      }
+      homePlanCache = null;
+      useAppStore.getState().bumpCatalog();
       Alert.alert(`Day ${res.data?.nextDayNumber || 2} Updated`, res.data?.message || 'Tomorrow’s Home exercises are adapted for you.');
       await load(true);
     } catch {
@@ -1020,12 +1034,19 @@ export default function HomeScreen() {
                 </GradientBox>
               </View>
 
-              {/* Card 2: User's Filtered Evening / Progression Challenge (V_BUILD_PRO gated) */}
+              {/* Card 2: Extra PRO Workouts (Hidden until payment clears; shown filtered by health once PRO active) */}
               {(() => {
+                const proLockedCnt = Number(personalizedCat?.proLockedCount || 0);
                 const secondDb = personalizedCat?.sections?.challenges?.[1] || personalizedCat?.sections?.heroChallenge;
-                const secondTitle = eveningCardPlan?.title || secondDb?.name || 'PERSONALIZED PROGRESSION';
-                const secondSub = eveningCardPlan?.summary || secondDb?.description || personalizedCat?.filterProfile?.coachingSummary || 'Tailored progression matched to your saved health & lifestyle Q&A.';
-                const secondKicker = secondDb?.level ? `${String(secondDb.level).toUpperCase()} · ${displayName.toUpperCase()}` : 'AI SECOND SESSION';
+                const secondTitle = isPro
+                  ? (eveningCardPlan?.title || secondDb?.name || 'PRO FULL BODY CHALLENGE')
+                  : 'UNLOCK V_BUILD_PRO';
+                const secondSub = isPro
+                  ? (eveningCardPlan?.summary || secondDb?.description || personalizedCat?.filterProfile?.coachingSummary || 'Tailored progression matched to your saved health & lifestyle Q&A.')
+                  : `Complete payment to unlock ${proLockedCnt > 0 ? proLockedCnt : 'all extra'} PRO workouts filtered strictly for ${displayName}'s health profile across every page.`;
+                const secondKicker = isPro
+                  ? (secondDb?.level ? `${String(secondDb.level).toUpperCase()} · V_BUILD_PRO ACTIVE` : 'V_BUILD_PRO SESSION')
+                  : 'EXTRA PRO WORKOUTS';
                 return (
                   <View style={[styles.challengeOuter, { paddingTop: 12 }]}>
                     <GradientBox colors={['#B91C1C', '#68050C']} radius={20} style={styles.challengeCard}>

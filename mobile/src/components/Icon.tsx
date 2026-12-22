@@ -7,7 +7,7 @@ import {
   PersonStanding, Activity, ChartNoAxesColumn, BarChart3,
   ChartColumnIncreasing, Target, Scale, Calendar, Award, Lock, Eye, EyeOff,
   Compass, Timer, Pencil, Globe, MessageSquare, Volume2, Medal, Ban, Sparkles,
-  Droplet, Mic, ThumbsUp,
+  Droplet, Mic, ThumbsUp, MapPin, Navigation,
   type LucideIcon,
 } from 'lucide-react-native';
 
@@ -22,7 +22,8 @@ export type IconName =
   | 'target' | 'scale' | 'muscle' | 'calendar' | 'award'
   | 'lock' | 'eye' | 'eyeOff'
   | 'compass' | 'timer' | 'pencil' | 'globe' | 'messageSquare' | 'volume'
-  | 'medal' | 'ban' | 'barChart' | 'sparkles' | 'droplet' | 'mic' | 'thumbsUp';
+  | 'medal' | 'ban' | 'barChart' | 'sparkles' | 'droplet' | 'mic' | 'thumbsUp'
+  | 'walk' | 'mapPin' | 'navigation';
 
 /** Library-backed icons (lucide). Shared by every screen and onboarding step. */
 const ICONS: Record<IconName, LucideIcon> = {
@@ -90,6 +91,9 @@ const ICONS: Record<IconName, LucideIcon> = {
   droplet: Droplet,
   mic: Mic,
   thumbsUp: ThumbsUp,
+  walk: Footprints,
+  mapPin: MapPin,
+  navigation: Navigation,
 };
 
 /** Media glyphs look better filled rather than outlined. */

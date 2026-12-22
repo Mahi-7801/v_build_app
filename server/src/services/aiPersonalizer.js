@@ -674,10 +674,43 @@ function formatPlanCard(p) {
 }
 
 /**
+ * Shared DB loader for a user's saved filter spec (used consistently by Home, Discover, Explore & Plans).
+ */
+async function loadUserFilterSpecForUserId(db, userId, fallbackName = 'Member') {
+  if (!userId) return null;
+  const us = await db.one(
+    `SELECT goal_type, main_goal, pushup_level, difficulty, focus_areas_json,
+            concerns_json, health_conditions_json, diet_type, eating_schedule_json,
+            bedtime_time, wake_time, intake_qa_json, ai_filter_profile_json
+     FROM user_settings WHERE user_id = ?`,
+    [userId],
+  ).catch(() => null);
+  if (!us) return null;
+  const diffNum = Number(us.difficulty || 1);
+  return buildEffectiveFilterSpec({
+    userName: fallbackName,
+    goal: us.main_goal || us.goal_type || 'keep_fit',
+    pushupLevel: us.pushup_level || (diffNum >= 3 ? 'advanced' : diffNum === 2 ? 'intermediate' : 'beginner'),
+    focusAreas: db.parseJson(us.focus_areas_json, ['Full Body']),
+    concerns: db.parseJson(us.concerns_json, []),
+    healthConditions: db.parseJson(us.health_conditions_json, []),
+    dietType: us.diet_type,
+    eatingSchedule: db.parseJson(us.eating_schedule_json, null),
+    bedtimeTime: us.bedtime_time,
+    wakeTime: us.wake_time,
+    intakeQa: db.parseJson(us.intake_qa_json, null),
+    aiFilterProfile: db.parseJson(us.ai_filter_profile_json, null),
+  });
+}
+
+/**
  * Filter real database workout_plans & exercises strictly for the active user's profile,
  * goal, health conditions, eating schedule, bedtime, and Groq Q&A.
+ * Hides is_pro plans before PRO payment clears (!isPro) and unlocks all health-safe
+ * PRO workouts across all sections once isPro === true.
  */
-function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exRows = []) {
+function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exRows = [], opts = {}) {
+  const isPro = !!(snap.isPro || snap.isAdmin || opts.isPro);
   const spec = buildEffectiveFilterSpec(snap);
   const scored = (plans || []).map((p) => {
     const pItems = itemsByPlan.get(p.id) || [];
@@ -685,18 +718,21 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
     return { plan: p, items: pItems, ...evalRes };
   });
 
-  let matched = scored
+  let matchedAll = scored
     .filter((s) => s.allowed)
     .sort((a, b) => b.score - a.score);
 
-  // If DB has fewer than 6 strictly matched plans (e.g. rare combination), softly lift duration/keyword limit
+  // If DB has fewer than 6 strictly matched plans, softly lift duration/keyword limit
   // while NEVER lifting pain/health safety or opposite-goal blocking!
-  if (matched.length < 6) {
+  if (matchedAll.length < 6) {
     const fallbackAllowed = scored
       .filter((s) => !s.allowed && !s.hardBlocked && !String(s.reason || '').startsWith('off_goal_') && s.reason !== 'requires_equipment')
       .sort((a, b) => b.score - a.score);
-    matched = [...matched, ...fallbackAllowed.slice(0, 6 - matched.length)];
+    matchedAll = [...matchedAll, ...fallbackAllowed.slice(0, 6 - matchedAll.length)];
   }
+
+  const proLockedCount = matchedAll.filter((m) => !!m.plan.is_pro).length;
+  const matched = isPro ? matchedAll : matchedAll.filter((m) => !m.plan.is_pro);
 
   const cards = matched.map((m) => formatPlanCard({
     ...m.plan,
@@ -764,6 +800,8 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
   }).sort((a, b) => b._score - a._score);
 
   return {
+    proActive: isPro,
+    proLockedCount,
     filterProfile: spec,
     filteredPlans: cards,
     sections: {
@@ -781,12 +819,111 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
   };
 }
 
+/**
+ * Research-grounded Walking Physiology & Body Composition Analyzer
+ * (Compendium of Physical Activities METs + LISS Zone-2 Fat Oxidation + Gym Recovery Science + Groq AI).
+ */
+async function analyzeWalkPhysiology(walk = {}, snap = {}) {
+  const durationSec = Math.max(1, Math.round(Number(walk.durationSec || 0)));
+  const distanceMeters = Math.max(0, Math.round(Number(walk.distanceMeters || 0)));
+  const steps = Math.max(0, Math.round(Number(walk.steps || 0)));
+  const weightKg = Math.max(35, Number(walk.weightKg || snap.weightKg || 68));
+  const hours = durationSec / 3600;
+  const km = distanceMeters / 1000;
+  const avgSpeedKmh = walk.avgSpeedKmh !== undefined
+    ? Number(walk.avgSpeedKmh)
+    : (hours > 0 ? Math.round((km / hours) * 10) / 10 : 0);
+
+  let met = 3.5;
+  let paceTier = 'Moderate Walk';
+  if (avgSpeedKmh < 3.5) { met = 2.8; paceTier = 'Light Stroll'; }
+  else if (avgSpeedKmh < 4.8) { met = 3.5; paceTier = 'Steady Walk'; }
+  else if (avgSpeedKmh <= 6.0) { met = 4.3; paceTier = 'Brisk LISS (Compendium Optimal)'; }
+  else { met = 5.0; paceTier = 'Fast Power Walk'; }
+
+  const totalCalories = Math.max(1, Math.round(met * weightKg * hours));
+  const activeCalories = Math.max(0, Math.round(Math.max(0, met - 1) * weightKg * hours));
+  const fatOxidationPct = avgSpeedKmh >= 5.6 ? 55 : 64;
+  const fatBurnGrams = Math.round(((totalCalories * (fatOxidationPct / 100)) / 9) * 10) / 10;
+  const mins = Math.round((durationSec / 60) * 10) / 10;
+  const cardioBoostPct = Math.min(100, Math.round((mins / 30) * 65 + (avgSpeedKmh >= 4.5 ? 20 : 10)));
+
+  const goal = normalizeGoal(snap.goal);
+  const userName = snap.userName || 'Athlete';
+  const breakfast = snap.eatingSchedule?.breakfastTime || '08:00';
+  const bedtime = snap.bedtimeTime || '23:00';
+
+  const fallbackResult = {
+    source: 'physiology_engine',
+    metrics: {
+      durationSec,
+      minutes: mins,
+      distanceMeters,
+      distanceKm: Math.round(km * 100) / 100,
+      steps,
+      avgSpeedKmh,
+      met,
+      paceTier,
+      totalCalories,
+      activeCalories,
+      fatOxidationPct,
+      fatBurnGrams,
+      cardioBoostPct,
+      weightKg,
+    },
+    headline: `${paceTier} Complete · ${totalCalories} kcal (${fatBurnGrams}g Fat)`,
+    caloriesSummary: `At ${weightKg} kg bodyweight & ${avgSpeedKmh} km/h (${met} MET), you burned ${totalCalories} total kcal (${activeCalories} active kcal) in ${mins} mins—~${fatOxidationPct}% sourced from fatty acids (~${fatBurnGrams}g fat).`,
+    gymPhysiqueGain: goal === 'build_muscle'
+      ? `Ideal gym-boy LISS zone: boosts capillary blood flow & clears leg lactate for muscle recovery without spiking cortisol or triggering high-intensity AMPK interference against your hypertrophy gains.`
+      : `Steady oxidative Zone 1-2 fat burn spares muscle glycogen while increasing daily calorie expenditure and improving vascular conditioning cleanly.`,
+    improvementSummary: `Cardio & Recovery Index: +${cardioBoostPct}% daily LISS credit (${steps.toLocaleString()} steps, ${km.toFixed(2)} km). Consistent 4-6 days/week builds lean definition.`,
+    improvementSuggestion: mins < 20
+      ? `Next target: extend toward 25-30 mins at 4.8-5.6 km/h (4.3 MET brisk pace) after leaving home to double daily fat-loss yield while staying muscle-safe.`
+      : `Strong ${mins}-min session! Maintain this brisk 4.3 MET pace and hydrate before your ${breakfast} breakfast.`,
+    postWalkNutrition: `Drink 300-400ml water now and pair a balanced protein-rich meal around ${breakfast} (finishing evening food well before ${bedtime} sleep).`,
+    voiceSummary: `Great walk ${userName}! You walked ${(km).toFixed(2)} kilometers in ${Math.max(1, Math.round(mins))} minutes, burning ${totalCalories} calories and ${fatBurnGrams} grams of fat cleanly for your ${goal === 'build_muscle' ? 'muscle recovery' : 'fat burn'}.`,
+  };
+
+  const sysPrompt = `You are a sports physiologist and strength coach summarizing a user's completed GPS morning walk using Compendium MET & LISS fat oxidation science.
+Return ONLY valid JSON:
+{
+  "headline": "Short 5-8 word celebratory headline",
+  "caloriesSummary": "1-2 sentences citing their exact calories, fat grams & MET rate",
+  "gymPhysiqueGain": "2 sentences explaining LISS active recovery, capillary blood flow, low cortisol & zero muscle interference for gym workouts/physique",
+  "improvementSummary": "1 sentence summarizing cardio/conditioning improvement",
+  "improvementSuggestion": "1 concrete pace/duration target for tomorrow's walk",
+  "postWalkNutrition": "1 practical meal/hydration tip tied to their eating time & bedtime"
+}`;
+
+  const usrPrompt = `User: ${userName} (Goal: ${goal}, Weight: ${weightKg} kg)
+Walk Stats: Distance=${km.toFixed(2)} km, Duration=${mins} min, Speed=${avgSpeedKmh} km/h (${met} MET - ${paceTier}), Steps=${steps}
+Calculated Output: Total=${totalCalories} kcal, Active=${activeCalories} kcal, LISS Fat Oxidation=~${fatOxidationPct}% (${fatBurnGrams}g fat)
+Lifestyle: Breakfast=${breakfast}, Bedtime=${bedtime}, Health/Pains=${(snap.concerns || []).join(', ') || 'None'}`;
+
+  const ai = await groqJsonRequest(sysPrompt, usrPrompt, { temperature: 0.4, maxTokens: 650 });
+  if (ai.ok && ai.data) {
+    return {
+      ...fallbackResult,
+      source: 'groq',
+      headline: String(ai.data.headline || fallbackResult.headline).trim(),
+      caloriesSummary: String(ai.data.caloriesSummary || fallbackResult.caloriesSummary).trim(),
+      gymPhysiqueGain: String(ai.data.gymPhysiqueGain || fallbackResult.gymPhysiqueGain).trim(),
+      improvementSummary: String(ai.data.improvementSummary || fallbackResult.improvementSummary).trim(),
+      improvementSuggestion: String(ai.data.improvementSuggestion || fallbackResult.improvementSuggestion).trim(),
+      postWalkNutrition: String(ai.data.postWalkNutrition || fallbackResult.postWalkNutrition).trim(),
+    };
+  }
+  return fallbackResult;
+}
+
 module.exports = {
   normalizeGoal,
   canonicalPainList,
   generateDynamicIntakeQuestions,
   deriveUserFilterProfile,
   buildEffectiveFilterSpec,
+  loadUserFilterSpecForUserId,
   buildPersonalizedCatalog,
   scorePlanForUser,
+  analyzeWalkPhysiology,
 };

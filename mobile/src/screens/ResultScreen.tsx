@@ -20,7 +20,12 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
 
 export default function ResultScreen({ route }: Props) {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { durationSec, calories, exercisesDone, exercisesTotal, sessionId, title, pointsEarned = 0 } = route.params || {};
+  const { durationSec, calories, exercisesDone, exercisesTotal, sessionId, title, pointsEarned = 0, completed, stopReason } = route.params || {};
+  const qualified = exercisesTotal
+    ? Number(exercisesDone || 0) >= Math.max(1, Math.ceil(exercisesTotal * 0.5))
+    : Number(exercisesDone || 0) > 0;
+  const isCompleted = completed !== false && qualified && Number(pointsEarned || 0) > 0;
+  const displayPoints = isCompleted ? Number(pointsEarned || 0) : 0;
   const pop = useRef(new Animated.Value(0.6)).current;
   const { user, profile, settings, addPoints, refreshUser, pointsTarget, proDiscountPercent } = useAppStore();
   const [effort, setEffort] = useState<EffortLevel>('just_right');
@@ -33,15 +38,16 @@ export default function ResultScreen({ route }: Props) {
 
   useEffect(() => {
     Animated.spring(pop, { toValue: 1, friction: 6, useNativeDriver: true }).start();
-    if (pointsEarned) addPoints(pointsEarned);
+    if (isCompleted && displayPoints > 0) addPoints(displayPoints);
     if (sessionId) {
-      achievementsApi.recalculate().catch(() => {});
+      if (isCompleted) achievementsApi.recalculate().catch(() => {});
       refreshUser();
     }
-  }, [pop, sessionId, pointsEarned, addPoints, refreshUser]);
+  }, [pop, sessionId, isCompleted, displayPoints, addPoints, refreshUser]);
 
-  // Play workout completion cheer + congratulatory coaching cue.
+  // Play workout completion cheer + congratulatory coaching cue ONLY when genuinely completed.
   useEffect(() => {
+    if (!isCompleted) return;
     setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
     if (settings?.sound_enabled !== false) {
       const cheerUrl = resolveAssetUrl('/api/assets/audio/sfx_cheer.mp3');
@@ -70,7 +76,7 @@ export default function ResultScreen({ route }: Props) {
       try { cheerRef.current?.remove?.(); } catch { /* ignore */ }
       try { voiceRef.current?.remove?.(); } catch { /* ignore */ }
     };
-  }, [settings?.sound_enabled, settings?.voice_enabled]);
+  }, [isCompleted, settings?.sound_enabled, settings?.voice_enabled]);
 
   const totalPoints = Number(user?.points || 0);
   const progress = Math.min(100, (totalPoints / pointsTarget) * 100);
@@ -98,6 +104,8 @@ export default function ResultScreen({ route }: Props) {
           pains: cleanPains,
           morningCompleted: true,
         });
+        if (cleanPains.length) await useAppStore.getState().updateProfile({ concerns: cleanPains });
+        useAppStore.getState().bumpCatalog();
         const alertInfo = res.data?.reliefAlert;
         if (alertInfo?.showAlert) {
           Alert.alert(alertInfo.title, alertInfo.message);
@@ -106,6 +114,8 @@ export default function ResultScreen({ route }: Props) {
       } else {
         const feeling = cleanPains.length ? 'pain' : effort === 'hard' ? 'tired' : effort === 'easy' ? 'easy' : 'good';
         const res = await aiApi.dayFeedback({ feeling, pains: cleanPains });
+        if (cleanPains.length) await useAppStore.getState().updateProfile({ concerns: cleanPains });
+        useAppStore.getState().bumpCatalog();
         setLoopStatus(res.data?.message || 'Tomorrow’s Home plan updated!');
       }
     } catch {
@@ -127,10 +137,18 @@ export default function ResultScreen({ route }: Props) {
     <SafeAreaView style={styles.root}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Animated.View style={{ transform: [{ scale: pop }], alignItems: 'center' }}>
-          <View style={styles.badge}><Icon name="trophy" size={46} color={colors.white} /></View>
+          <View style={[styles.badge, !isCompleted && { backgroundColor: '#260B0E', borderWidth: 1.5, borderColor: colors.primary }]}>
+            <Icon name={isCompleted ? 'trophy' : 'pause'} size={46} color={colors.white} />
+          </View>
         </Animated.View>
-        <Text style={styles.congrats}>Workout complete!</Text>
-        <Text style={styles.sub}>{title} — great job showing up today.</Text>
+        <Text style={styles.congrats}>{isCompleted ? 'Workout complete!' : 'Workout stopped early'}</Text>
+        <Text style={styles.sub}>
+          {isCompleted
+            ? `${title} — great job showing up today.`
+            : stopReason === 'too_many_skipped'
+              ? `${title} — finished ${exercisesDone || 0}/${exercisesTotal || 0} moves. Complete at least 50% without skipping to mark done & earn +5 points.`
+              : `${title} — stopped midway (${exercisesDone || 0}/${exercisesTotal || 0} moves done). Finish your workout to mark done & earn +5 points.`}
+        </Text>
 
         <View style={styles.stats}>
           <ResultStat icon="clock" value={`${mins}`} unit="min" label="Duration" />
@@ -138,6 +156,7 @@ export default function ResultScreen({ route }: Props) {
           <ResultStat icon="check" value={`${exercisesDone || 0}`} unit={`/${exercisesTotal || 0}`} label="Exercises" />
         </View>
 
+        {isCompleted && (
         <View style={styles.aiPerfCard}>
           <Text style={styles.aiPerfKicker}>AI DAY-BY-DAY CALIBRATION · {completionPct}% DONE</Text>
           <Text style={styles.aiPerfSub}>How did today&apos;s pace feel? AI adjusts tomorrow&apos;s intensity automatically.</Text>
@@ -191,12 +210,15 @@ export default function ResultScreen({ route }: Props) {
           </TouchableOpacity>
           {!!loopStatus && <Text style={styles.loopStatusText}>{loopStatus}</Text>}
         </View>
+        )}
 
         <View style={styles.pointsCard}>
           <View style={styles.pointsTop}>
-            <View style={styles.pointsIcon}><Icon name="flame" size={22} color="#FF7A00" /></View>
+            <View style={styles.pointsIcon}><Icon name="flame" size={22} color={isCompleted ? '#FF7A00' : '#71717A'} /></View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.pointsEarned}>+{formatPoints(pointsEarned)} fire points</Text>
+              <Text style={[styles.pointsEarned, !isCompleted && { color: '#A1A1AA' }]}>
+                {isCompleted ? `+${formatPoints(displayPoints)} fire points` : '+0 fire points (not completed)'}
+              </Text>
               <Text style={styles.pointsTotal}>
                 {hasDiscount
                   ? `${formatPoints(totalPoints)} points · PRO reward unlocked`

@@ -6,9 +6,37 @@ export const PRO_PRICE_CENTS = 2999;
 /** Each completed workout (abs beginner, HIIT, stretching, ...) earns 5 points. */
 export const POINTS_PER_WORKOUT = 5;
 
-export function pointsForSession(_info?: {
-  durationSec?: number; calories?: number; exercisesDone?: number;
+export function evaluateCompletionEligibility({
+  durationSec = 0,
+  exercisesDone = 0,
+  exercisesTotal = 0,
+}: {
+  durationSec?: number;
+  exercisesDone?: number;
+  exercisesTotal?: number;
+} = {}) {
+  const done = Math.max(0, Math.round(Number(exercisesDone || 0)));
+  const total = Math.max(0, Math.round(Number(exercisesTotal || 0)));
+  const dur = Math.max(0, Math.round(Number(durationSec || 0)));
+  const minRequired = total > 0 ? Math.max(1, Math.ceil(total * 0.5)) : 1;
+  const minSec = Math.max(15, done * 5);
+  return {
+    isQualified: done >= minRequired && dur >= minSec,
+    done,
+    total,
+    minRequired,
+    dur,
+    minSec,
+  };
+}
+
+export function pointsForSession(info?: {
+  durationSec?: number; calories?: number; exercisesDone?: number; exercisesTotal?: number; completed?: boolean;
 }) {
+  if (info?.completed === false) return 0;
+  if (info && (info.exercisesTotal !== undefined || info.exercisesDone !== undefined)) {
+    if (!evaluateCompletionEligibility(info).isQualified) return 0;
+  }
   return POINTS_PER_WORKOUT;
 }
 

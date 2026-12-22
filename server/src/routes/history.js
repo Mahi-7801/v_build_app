@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../middleware/auth');
-const { pointsForSession, awardPoints, decorateUser } = require('../points');
+const { pointsForSession, evaluateCompletionEligibility, awardPoints, decorateUser } = require('../points');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -78,9 +78,9 @@ router.post('/sessions/:id/exercises', async (req, res, next) => {
          SET duration_sec = duration_sec + ?,
              total_calories = total_calories + ?,
              total_reps = total_reps + ?,
-             exercises_done = exercises_done + 1
+             exercises_done = exercises_done + ?
        WHERE id = ?`,
-      [actualSec, calories, reps, req.params.id]
+      [actualSec, calories, reps, skipped ? 0 : 1, req.params.id]
     );
     res.status(201).json({ ok: true });
   } catch (e) { next(e); }
@@ -99,6 +99,48 @@ router.post('/sessions/:id/complete', async (req, res, next) => {
     );
     if (!session) return res.status(404).json({ error: 'not_found' });
 
+    const durationSec = Math.max(Number(session.duration_sec || 0), Math.round(Number(req.body?.durationSec || 0)));
+    const totalCalories = Math.max(Number(session.total_calories || 0), Number(req.body?.totalCalories || 0));
+    const totalExercises = Number(session.exercises_total || 0);
+    const nonSkippedRow = await db.one(
+      'SELECT COUNT(*) AS n FROM workout_session_exercises WHERE session_id = ? AND skipped = 0',
+      [req.params.id]
+    ).catch(() => null);
+    const rawClientDone = Math.max(0, Math.round(Number(req.body?.exercisesDone ?? session.exercises_done ?? 0)));
+    const cappedClientDone = totalExercises > 0 ? Math.min(totalExercises, rawClientDone) : rawClientDone;
+    const effectiveDone = Math.max(Number(nonSkippedRow?.n || 0), cappedClientDone);
+
+    const elig = evaluateCompletionEligibility({
+      durationSec,
+      exercisesDone: effectiveDone,
+      exercisesTotal: totalExercises,
+    });
+
+    if (req.body?.abandoned === true || !elig.isQualified) {
+      if (session.status !== 'completed') {
+        await db.query(
+          `UPDATE workout_sessions
+           SET status = 'abandoned', completed_at = NULL,
+               duration_sec = ?, total_calories = ?, exercises_done = ?
+           WHERE id = ?`,
+          [durationSec, totalCalories, effectiveDone, req.params.id]
+        );
+      }
+      const user = decorateUser(await db.one(
+        'SELECT id, is_pro, pro_expires_at, points FROM users WHERE id = ?', [req.user.id]
+      ));
+      const updated = await db.one('SELECT * FROM workout_sessions WHERE id = ?', [req.params.id]);
+      return res.json({
+        completed: false,
+        abandoned: true,
+        session: updated,
+        user,
+        pointsAwarded: 0,
+        pointsTotal: Number(user?.points || 0),
+        reason: 'incomplete_workout',
+      });
+    }
+
     await db.query(
       `UPDATE workout_sessions
        SET status = 'completed', completed_at = NOW(),
@@ -106,8 +148,7 @@ router.post('/sessions/:id/complete', async (req, res, next) => {
            total_calories = GREATEST(total_calories, ?),
            exercises_done = GREATEST(exercises_done, ?)
        WHERE id = ?`,
-      [req.body?.durationSec || 0, req.body?.totalCalories || 0,
-       req.body?.exercisesDone || 0, req.params.id]
+      [durationSec, totalCalories, effectiveDone, req.params.id]
     );
 
     // per-exercise stats (batched)
@@ -148,9 +189,11 @@ router.post('/sessions/:id/complete', async (req, res, next) => {
     let awarded = { points: 0, total: Number(req.user.points || 0) };
     if (session.status !== 'completed') {
       const earned = pointsForSession({
-        durationSec: req.body?.durationSec || session.duration_sec,
-        calories: req.body?.totalCalories || session.total_calories,
-        exercisesDone: req.body?.exercisesDone || session.exercises_done,
+        durationSec,
+        calories: totalCalories,
+        exercisesDone: effectiveDone,
+        exercisesTotal: totalExercises,
+        completed: true,
       });
       awarded = await awardPoints(req.user.id, earned, 'workout_complete', session.id);
     }
@@ -174,7 +217,38 @@ router.post('/sessions/:id/complete', async (req, res, next) => {
       );
     } catch { /* non-fatal tracker */ }
     const updated = await db.one('SELECT * FROM workout_sessions WHERE id = ?', [req.params.id]);
-    res.json({ session: updated, user, pointsAwarded: awarded.points, pointsTotal: awarded.total });
+    res.json({ completed: true, abandoned: false, session: updated, user, pointsAwarded: awarded.points, pointsTotal: awarded.total });
+  } catch (e) { next(e); }
+});
+
+/** POST /api/history/sessions/:id/abandon - stop early without points or completion credit. */
+router.post('/sessions/:id/abandon', async (req, res, next) => {
+  try {
+    const session = await db.one(
+      'SELECT * FROM workout_sessions WHERE id = ? AND user_id = ?',
+      [req.params.id, req.user.id]
+    );
+    if (!session) return res.status(404).json({ error: 'not_found' });
+    const durationSec = Math.max(Number(session.duration_sec || 0), Math.round(Number(req.body?.durationSec || 0)));
+    const totalCalories = Math.max(Number(session.total_calories || 0), Number(req.body?.totalCalories || 0));
+    const totalExercises = Number(session.exercises_total || 0);
+    const doneRaw = Math.max(0, Math.round(Number(req.body?.exercisesDone ?? session.exercises_done ?? 0)));
+    const exercisesDone = totalExercises > 0 ? Math.min(totalExercises, doneRaw) : doneRaw;
+
+    if (session.status !== 'completed') {
+      await db.query(
+        `UPDATE workout_sessions
+         SET status = 'abandoned', completed_at = NULL,
+             duration_sec = ?, total_calories = ?, exercises_done = ?
+         WHERE id = ?`,
+        [durationSec, totalCalories, exercisesDone, req.params.id]
+      );
+    }
+    const user = decorateUser(await db.one(
+      'SELECT id, is_pro, pro_expires_at, points FROM users WHERE id = ?', [req.user.id]
+    ));
+    const updated = await db.one('SELECT * FROM workout_sessions WHERE id = ?', [req.params.id]);
+    res.json({ completed: false, abandoned: true, pointsAwarded: 0, pointsTotal: Number(user?.points || 0), session: updated, user });
   } catch (e) { next(e); }
 });
 

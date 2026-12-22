@@ -45,4 +45,45 @@ router.get('/', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/** POST /api/health/walk-session - persist outdoor GPS walk calories, steps & duration. */
+router.post('/walk-session', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const recordDate = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ''))
+      ? String(b.date)
+      : new Date().toISOString().slice(0, 10);
+    const durationSec = Math.max(0, Math.round(Number(b.durationSec || 0)));
+    const calories = Math.max(0, Math.round(Number(b.calories || 0)));
+    const steps = Math.max(0, Math.round(Number(b.steps || 0)));
+    const distanceMeters = Math.max(0, Math.round(Number(b.distanceMeters || 0)));
+
+    await db.query(
+      `INSERT INTO health_records (user_id, record_date, calories, steps, source)
+       VALUES (?, ?, ?, ?, 'gps_walk')
+       ON DUPLICATE KEY UPDATE
+         calories = COALESCE(calories, 0) + VALUES(calories),
+         steps = COALESCE(steps, 0) + VALUES(steps),
+         source = 'gps_walk'`,
+      [req.user.id, recordDate, calories, steps]
+    ).catch(() => {});
+
+    if (durationSec >= 10) {
+      await db.query(
+        `INSERT INTO workout_sessions
+           (user_id, plan_id, title, planned_duration_sec, duration_sec, total_calories, exercises_done, exercises_total, status, completed_at)
+         VALUES (?, NULL, ?, ?, ?, ?, 1, 1, 'completed', NOW())`,
+        [
+          req.user.id,
+          `Morning Walk (${distanceMeters >= 1000 ? `${(distanceMeters / 1000).toFixed(2)} km` : `${distanceMeters} m`})`,
+          durationSec,
+          durationSec,
+          calories,
+        ]
+      ).catch(() => {});
+    }
+
+    res.status(201).json({ ok: true, recordDate, durationSec, calories, steps, distanceMeters });
+  } catch (e) { next(e); }
+});
+
 module.exports = router;

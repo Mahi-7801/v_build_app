@@ -28,13 +28,16 @@ export default function WorkoutDetailScreen({ route }: Props) {
   const [starting, setStarting] = useState(false);
   const [switchingAlt, setSwitchingAlt] = useState(false);
   const [selectedDay, setSelectedDay] = useState(0);
-  const [painSafeMode, setPainSafeMode] = useState(false);
+  const activePains = useMemo(() => normalizePainList(profile.concerns), [profile.concerns]);
+  const [painSafeMode, setPainSafeMode] = useState(() => activePains.length > 0);
+  useEffect(() => {
+    if (activePains.length > 0) setPainSafeMode(true);
+  }, [activePains.length]);
 
   const bmiProfile = useMemo(
     () => computeBmiProfile(profile.weightKg || settings.weight_kg, profile.heightCm || settings.height_cm),
     [profile.weightKg, settings.weight_kg, profile.heightCm, settings.height_cm],
   );
-  const activePains = useMemo(() => normalizePainList(profile.concerns), [profile.concerns]);
 
   const load = React.useCallback(async () => {
     setLoading(true);

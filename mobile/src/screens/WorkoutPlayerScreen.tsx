@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, Pressable, Modal, Animated } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Pressable, Modal, Animated, BackHandler } from 'react-native';
 import { Text } from '../components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -16,7 +16,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import * as KeepAwake from 'expo-keep-awake';
 import { historyApi, resolveAssetUrl } from '../api/client';
 import { useAppStore } from '../store/useAppStore';
-import { pointsForSession } from '../points';
+import { evaluateCompletionEligibility, pointsForSession } from '../points';
 import { recordTodayWorkoutCompletion, syncDailyAiCoach } from '../utils/dailyCoachSync';
 import { normalizePainList } from '../utils/bmiPlan';
 
@@ -39,6 +39,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   const [finished, setFinished] = useState(false);
   const loggedRef = useRef(new Set<number>());
   const skippedRef = useRef(new Set<number>());
+  const completedRef = useRef(new Set<number>());
   const audioRef = useRef<AudioPlayer | null>(null);
   const sfxRef = useRef<AudioPlayer | null>(null);
   const playedAudioKeyRef = useRef<string>('');
@@ -243,38 +244,111 @@ export default function WorkoutPlayerScreen({ route }: Props) {
     return () => { scale.setValue(1); };
   }, [running, phase, scale]);
 
+  // Hardware back while training opens Pause / Quit confirmation instead of losing state silently.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (finished) return false;
+      setRunning(false);
+      setPaused(true);
+      return true;
+    });
+    return () => sub.remove();
+  }, [finished]);
+
+  const stopMidway = useCallback(() => {
+    if (finished) return;
+    setFinished(true);
+    setRunning(false);
+    try { Speech.stop(); } catch { /* ignore */ }
+    try { audioRef.current?.pause?.(); } catch { /* ignore */ }
+    try { sfxRef.current?.pause?.(); } catch { /* ignore */ }
+    const totalCount = items?.length || 0;
+    const actualDone = completedRef.current.size;
+    if (sessionId) {
+      historyApi.abandonSession(sessionId, {
+        durationSec: elapsed,
+        totalCalories: calories,
+        exercisesDone: actualDone,
+      }).catch(() => { });
+    }
+    nav.replace('Result', {
+      durationSec: elapsed,
+      calories,
+      exercisesDone: actualDone,
+      exercisesTotal: totalCount,
+      sessionId,
+      title,
+      pointsEarned: 0,
+      completed: false,
+      stopReason: 'stopped_early',
+    });
+  }, [finished, items, sessionId, elapsed, calories, nav, title]);
+
   const finish = useCallback(() => {
     if (finished) return;
     setFinished(true);
     setRunning(false);
+    try { Speech.stop(); } catch { /* ignore */ }
     const totalCount = items?.length || 0;
-    const completedCount = Math.max(0, totalCount - skippedRef.current.size);
+    const actualDone = completedRef.current.size;
+    const { isQualified } = evaluateCompletionEligibility({
+      durationSec: elapsed,
+      exercisesDone: actualDone,
+      exercisesTotal: totalCount,
+    });
+
+    if (!isQualified) {
+      if (sessionId) {
+        historyApi.abandonSession(sessionId, {
+          durationSec: elapsed,
+          totalCalories: calories,
+          exercisesDone: actualDone,
+        }).catch(() => { });
+      }
+      nav.replace('Result', {
+        durationSec: elapsed,
+        calories,
+        exercisesDone: actualDone,
+        exercisesTotal: totalCount,
+        sessionId,
+        title,
+        pointsEarned: 0,
+        completed: false,
+        stopReason: 'too_many_skipped',
+      });
+      return;
+    }
+
+    const earned = pointsForSession({
+      durationSec: elapsed,
+      calories,
+      exercisesDone: actualDone,
+      exercisesTotal: totalCount,
+      completed: true,
+    });
     if (sessionId) {
       historyApi.completeSession(sessionId, {
         durationSec: elapsed,
         totalCalories: calories,
-        exercisesDone: completedCount,
+        exercisesDone: actualDone,
       }).catch(() => { });
     }
     recordTodayWorkoutCompletion({
       calories,
       durationSec: elapsed,
-      completedExercises: completedCount,
+      completedExercises: actualDone,
       totalExercises: totalCount,
       exerciseNames: (items || []).map((it: any) => String(it.name || '')),
     }).then(() => syncDailyAiCoach().catch(() => { })).catch(() => { });
     nav.replace('Result', {
       durationSec: elapsed,
       calories,
-      exercisesDone: completedCount,
+      exercisesDone: actualDone,
       exercisesTotal: totalCount,
       sessionId,
       title,
-      pointsEarned: pointsForSession({
-        durationSec: elapsed,
-        calories,
-        exercisesDone: completedCount,
-      }),
+      pointsEarned: earned,
+      completed: true,
     });
   }, [finished, sessionId, elapsed, calories, items, nav, title]);
 
@@ -293,6 +367,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
           return exerciseSec;
         }
         if (phase === 'exercise') {
+          completedRef.current.add(index);
           if (sessionId && current && !loggedRef.current.has(index)) {
             loggedRef.current.add(index);
             historyApi.logExercise(sessionId, {
@@ -338,6 +413,7 @@ export default function WorkoutPlayerScreen({ route }: Props) {
   const skip = () => {
     if (phase === 'countdown') { setPhase('exercise'); setRemaining(exerciseSec); return; }
     if (phase === 'exercise') {
+      completedRef.current.delete(index);
       skippedRef.current.add(index);
       if (sessionId && current && !loggedRef.current.has(index)) {
         loggedRef.current.add(index);
@@ -489,15 +565,21 @@ export default function WorkoutPlayerScreen({ route }: Props) {
         </View>
       </View>
 
-      {/* Pause overlay - equivalent to the original PauseActivity */}
+      {/* Pause / Stop confirmation overlay */}
       <Modal visible={paused} transparent animationType="fade">
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.modalIcon}><Icon name="pause" size={30} color={colors.white} /></View>
             <Text style={styles.modalTitle}>Workout paused</Text>
-            <Text style={styles.modalText}>Take a breath — your timer is stopped.</Text>
-            <Button title="Resume" full onPress={resumeWorkout} icon={<Icon name="play" size={16} color={colors.white} />} />
-            <Button title="End workout" variant="ghost" full onPress={() => { setPaused(false); finish(); }} style={styles.endBtn} />
+            <Text style={styles.modalText}>
+              {completedRef.current.size} / {items?.length || 0} exercises completed so far.
+              {'\n'}
+              {completedRef.current.size < Math.max(1, Math.ceil((items?.length || 1) * 0.5))
+                ? 'Stopping early exits with 0 points — complete at least half the exercises to finish.'
+                : 'Finish the remaining exercises to complete this workout & earn +5 fire points.'}
+            </Text>
+            <Button title="Resume Workout" full onPress={resumeWorkout} icon={<Icon name="play" size={16} color={colors.white} />} />
+            <Button title="Stop & Quit (0 pts)" variant="ghost" full onPress={() => { setPaused(false); stopMidway(); }} style={styles.endBtn} />
           </View>
         </View>
       </Modal>

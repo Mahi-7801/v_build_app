@@ -106,7 +106,7 @@ const BODY_FOCUS_GRID: Array<{ label: string; area: 'chest' | 'arm' | 'leg' | 'a
 
 const WORKOUT_CACHE_TTL = 5 * 60 * 1000;
 let wlCache: {
-  at: number; lang: string; catalogVer: number; userId: string | number | null;
+  at: number; lang: string; catalogVer: number; userId: string | number | null; isPro: boolean;
   allPlans: WorkoutPlan[]; explore: any; personalizedData: any;
 } | null = null;
 
@@ -128,7 +128,7 @@ export default function WorkoutListScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [healthSafeOnly, setHealthSafeOnly] = useState(true);
-  const cacheHit = wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion && wlCache.userId === (user?.id ?? null);
+  const cacheHit = wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion && wlCache.userId === (user?.id ?? null) && wlCache.isPro === isPro;
   const [allPlans, setAllPlans] = useState<WorkoutPlan[]>(() => (cacheHit ? wlCache!.allPlans : []));
   const [explore, setExplore] = useState<any>(() => (cacheHit ? wlCache!.explore : null));
   const [personalizedData, setPersonalizedData] = useState<any>(() => (cacheHit ? wlCache!.personalizedData : null));
@@ -138,7 +138,7 @@ export default function WorkoutListScreen() {
   const load = useCallback(async (force = false) => {
     const uid = user?.id ?? null;
     if (!force && wlCache && wlCache.lang === lang && wlCache.catalogVer === catalogVersion
-      && wlCache.userId === uid && Date.now() - wlCache.at < WORKOUT_CACHE_TTL) {
+      && wlCache.userId === uid && wlCache.isPro === isPro && Date.now() - wlCache.at < WORKOUT_CACHE_TTL) {
       setAllPlans(wlCache.allPlans);
       setExplore(wlCache.explore);
       setPersonalizedData(wlCache.personalizedData);
@@ -165,22 +165,22 @@ export default function WorkoutListScreen() {
           cover_image: p.coverImage || null,
           is_pro: p.isPro ? 1 : 0,
         }))
-        : (data.items || []);
+        : (data.items || []).filter((p: any) => isPro || !p.is_pro);
       const nextExp = exp.data || null;
       setAllPlans(persPlans);
       setPersonalizedData(nextPers);
       if (nextExp) setExplore(nextExp);
       wlCache = {
-        at: Date.now(), lang, catalogVer: catalogVersion, userId: uid,
+        at: Date.now(), lang, catalogVer: catalogVersion, userId: uid, isPro,
         allPlans: persPlans,
         explore: nextExp || wlCache?.explore || null,
         personalizedData: nextPers,
       };
     } catch { /* ignore */ }
-  }, [lang, catalogVersion, user?.id]);
+  }, [lang, catalogVersion, user?.id, isPro]);
 
   useFocusEffect(useCallback(() => { load(false); }, [load]));
-  useEffect(() => { if (catalogVersion > 0) load(true); }, [catalogVersion, load]);
+  useEffect(() => { load(true); }, [catalogVersion, isPro, user?.id, load]);
 
   const activePains = useMemo(() => normalizePainList(profile.concerns), [profile.concerns]);
   const bmiProfile = useMemo(
@@ -309,7 +309,7 @@ export default function WorkoutListScreen() {
 
   const starterCards = useMemo(() => {
     const dbBeg: any[] = Array.isArray(personalizedData?.sections?.forBeginners)
-      ? personalizedData.sections.forBeginners
+      ? personalizedData.sections.forBeginners.filter((p: any) => isPro || !p.isPro)
       : [];
     if (dbBeg.length) {
       return dbBeg.slice(0, 4).map((p: any, idx: number) => ({
@@ -320,12 +320,12 @@ export default function WorkoutListScreen() {
         image: coverForTitle(p.name, idx),
       }));
     }
-    return BEGINNERS_CARDS;
-  }, [personalizedData?.sections?.forBeginners]);
+    return BEGINNERS_CARDS.filter((c) => isExerciseSafeForHealth(c.title, activePains, bmiProfile.category));
+  }, [personalizedData?.sections?.forBeginners, isPro, activePains, bmiProfile.category]);
 
   const challengeCards = useMemo(() => {
     const dbCh: any[] = Array.isArray(personalizedData?.sections?.challenges)
-      ? personalizedData.sections.challenges
+      ? personalizedData.sections.challenges.filter((p: any) => isPro || !p.isPro)
       : [];
     if (dbCh.length) {
       return dbCh.slice(0, 4).map((p: any, idx: number) => ({
@@ -337,8 +337,8 @@ export default function WorkoutListScreen() {
         image: coverForTitle(p.name, idx),
       }));
     }
-    return CHALLENGE_CARDS;
-  }, [personalizedData?.sections?.challenges]);
+    return CHALLENGE_CARDS.filter((c) => (isPro || !c.proOnly) && isExerciseSafeForHealth(c.title, activePains, bmiProfile.category));
+  }, [personalizedData?.sections?.challenges, isPro, activePains, bmiProfile.category]);
 
   const stretchColumns = useMemo(() => {
     const dbStretch: any[] = Array.isArray(personalizedData?.sections?.stretchPlans)
@@ -533,11 +533,16 @@ export default function WorkoutListScreen() {
                 <View style={styles.aiFilterBanner}>
                   <View style={styles.aiFilterTop}>
                     <Icon name="flame" size={14} color="#EF4444" />
-                    <Text style={styles.aiFilterKicker}>FILTERED FOR {displayNameUpper}</Text>
+                    <Text style={styles.aiFilterKicker}>
+                      FILTERED FOR {displayNameUpper}{isPro ? ' · V_BUILD_PRO UNLOCKED' : ' · FREE PLAN'}
+                    </Text>
                   </View>
                   <Text style={styles.aiFilterHeadline}>{personalizedData.filterProfile.headline}</Text>
                   <Text style={styles.aiFilterSub} numberOfLines={2}>
                     {personalizedData.filterProfile.coachingSummary}
+                    {!isPro && Number(personalizedData?.proLockedCount || 0) > 0
+                      ? ` (${personalizedData.proLockedCount} extra health-safe PRO workouts unlock after payment)`
+                      : ''}
                   </Text>
                 </View>
               )}

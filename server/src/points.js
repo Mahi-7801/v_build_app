@@ -72,7 +72,28 @@ function publicConfig() {
   return { ...settings, revision };
 }
 
-function pointsForSession() {
+function evaluateCompletionEligibility({ durationSec = 0, exercisesDone = 0, exercisesTotal = 0 } = {}) {
+  const done = Math.max(0, Math.round(Number(exercisesDone || 0)));
+  const total = Math.max(0, Math.round(Number(exercisesTotal || 0)));
+  const dur = Math.max(0, Math.round(Number(durationSec || 0)));
+  const minRequired = total > 0 ? Math.max(1, Math.ceil(total * 0.5)) : 1;
+  const minSec = Math.max(15, done * 5);
+  return {
+    isQualified: done >= minRequired && dur >= minSec,
+    done,
+    total,
+    minRequired,
+    dur,
+    minSec,
+  };
+}
+
+function pointsForSession(info = {}) {
+  if (info && (info.completed === false || info.abandoned === true)) return 0;
+  if (info && (info.exercisesTotal !== undefined || info.exercisesDone !== undefined)) {
+    const { isQualified } = evaluateCompletionEligibility(info);
+    if (!isQualified) return 0;
+  }
   return POINTS_PER_WORKOUT;
 }
 
@@ -106,6 +127,7 @@ async function awardPoints(userId, points, reason, refId = null) {
 
 module.exports = {
   POINTS_PER_WORKOUT,
+  evaluateCompletionEligibility,
   pointsForSession,
   loadSettings,
   getSettings,

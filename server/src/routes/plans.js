@@ -1,26 +1,40 @@
 const express = require('express');
 const db = require('../db');
 const { optionalAuth } = require('../middleware/auth');
+const { loadUserFilterSpecForUserId, scorePlanForUser } = require('../services/aiPersonalizer');
 
 const router = express.Router();
 
 /**
  * GET /api/plans
- *   ?category=&level=&pro=&page=&limit=
- * The original app ships plan JSON under assets/workout/file/<code>.json
- * (e.g. d_ab_1, d_ch_1, lower, 7__4_beginner).
+ * Filtered strictly by the authenticated user's payment status (is_pro) and health/AI profile.
  */
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
     const page = Math.max(1, parseInt(req.query.page || '1', 10));
     const limit = Math.min(250, Math.max(1, parseInt(req.query.limit || '30', 10)));
     const offset = (page - 1) * limit;
+    const isAdmin = !!req.user?.is_admin;
+    let isPro = isAdmin;
+    if (req.user?.id && !isAdmin) {
+      const uRow = await db.one('SELECT is_pro FROM users WHERE id = ?', [req.user.id]).catch(() => null);
+      isPro = !!(uRow?.is_pro || req.user?.is_pro);
+    }
 
     const where = [];
     const params = [];
     if (req.query.category) { where.push('category = ?'); params.push(req.query.category); }
     if (req.query.level) { where.push('level = ?'); params.push(Number(req.query.level)); }
-    if (req.query.pro !== undefined) { where.push('is_pro = ?'); params.push(req.query.pro === 'true' || req.query.pro === '1' ? 1 : 0); }
+    if (req.query.pro !== undefined) {
+      const wantPro = req.query.pro === 'true' || req.query.pro === '1';
+      if (!isPro && wantPro) {
+        return res.json({ items: [], total: 0, page, limit });
+      }
+      where.push('is_pro = ?');
+      params.push(wantPro ? 1 : 0);
+    } else if (!isPro) {
+      where.push('is_pro = 0');
+    }
     if (req.query.q) { where.push('(name LIKE ? OR code LIKE ?)'); params.push(`%${req.query.q}%`, `%${req.query.q}%`); }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -42,6 +56,39 @@ router.get('/', optionalAuth, async (req, res, next) => {
       ),
       db.query(`SELECT COUNT(*) AS total FROM workout_plans ${whereSql}`, params),
     ]);
+
+    if (req.user?.id && !isAdmin && rows.length) {
+      const spec = await loadUserFilterSpecForUserId(db, req.user.id, req.user.display_name || 'Member');
+      if (spec) {
+        const planIds = rows.map((r) => r.id);
+        const itemRows = await db.query(
+          `SELECT i.plan_id, e.name, e.slug, e.primary_muscle
+           FROM workout_plan_items i
+           JOIN exercises e ON e.id = i.exercise_id
+           WHERE i.plan_id IN (${planIds.map(() => '?').join(',')})`,
+          planIds
+        ).catch(() => []);
+        const byPlan = new Map();
+        for (const it of itemRows) {
+          if (!byPlan.has(it.plan_id)) byPlan.set(it.plan_id, []);
+          byPlan.get(it.plan_id).push(it);
+        }
+        const evaluated = rows.map((p) => ({
+          plan: p,
+          ...scorePlanForUser(p, byPlan.get(p.id) || [], spec),
+        }));
+        let allowed = evaluated.filter((e) => e.allowed).sort((a, b) => b.score - a.score);
+        if (allowed.length < 4) {
+          const relaxed = evaluated
+            .filter((e) => !e.allowed && !e.hardBlocked && !String(e.reason || '').startsWith('off_goal_') && e.reason !== 'requires_equipment')
+            .sort((a, b) => b.score - a.score);
+          allowed = [...allowed, ...relaxed.slice(0, 4 - allowed.length)];
+        }
+        const finalItems = allowed.map((a) => a.plan);
+        return res.json({ items: finalItems, total: finalItems.length, page, limit, filteredByHealth: true });
+      }
+    }
+
     res.json({ items: rows, total: countRows[0].total, page, limit });
   } catch (e) { next(e); }
 });

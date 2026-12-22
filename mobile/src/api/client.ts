@@ -150,6 +150,8 @@ export const aiApi = {
     client.post('/ai/intake-complete', payload, { timeout: 30000, __noRetry: true } as any),
   personalizedCatalog: () =>
     client.get('/ai/personalized-catalog', { timeout: 25000 }),
+  walkAnalysis: (payload: Record<string, any>) =>
+    client.post('/ai/walk-analysis', payload, { timeout: 25000, __noRetry: true } as any),
   // The AI call can take longer than the global 15s timeout, and retrying it
   // would fire the same generation several times. Keep one request, longer wait.
   generate: (answers: Record<string, any>) =>
@@ -242,6 +244,8 @@ export const historyApi = {
     client.post(`/history/sessions/${sessionId}/exercises`, payload),
   completeSession: (sessionId: number, payload: any) =>
     client.post(`/history/sessions/${sessionId}/complete`, payload),
+  abandonSession: (sessionId: number, payload?: any) =>
+    client.post(`/history/sessions/${sessionId}/abandon`, payload || {}),
 };
 
 export const quotesApi = {
@@ -263,6 +267,8 @@ export const healthApi = {
   list: (from?: string, to?: string) => client.get('/health', { params: { from, to } }),
   sync: (records: Array<{ date: string; weightKg?: number | null; calories?: number | null; steps?: number | null }>, source = 'manual') =>
     client.post('/health/sync', { records, source }),
+  logWalkSession: (payload: { date?: string; durationSec: number; calories: number; steps: number; distanceMeters: number }) =>
+    client.post('/health/walk-session', payload),
 };
 
 export const remindersApi = {

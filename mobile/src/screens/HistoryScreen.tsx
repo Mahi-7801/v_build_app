@@ -688,7 +688,7 @@ export default function HistoryScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.recordTitle} numberOfLines={1}>{s.title}</Text>
                   <Text style={styles.mutedSmall}>
-                    {new Date(s.started_at).toLocaleDateString()} · {Math.round(s.duration_sec / 60)} min · {Math.round(Number(s.total_calories))} kcal
+                    {new Date(s.started_at).toLocaleDateString()} · {Math.round(s.duration_sec / 60)} min · {Math.round(Number(s.total_calories))} kcal · {s.status === 'completed' ? 'Done' : 'Stopped early (0 pts)'}
                   </Text>
                 </View>
                 <Icon name="chevron" size={15} color="#9CA3AF" />
