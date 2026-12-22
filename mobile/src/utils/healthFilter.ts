@@ -154,6 +154,126 @@ export function filterWorkoutsForHealth<T extends Record<string, any>>(
   return opts.maxCount ? sorted.slice(0, opts.maxCount) : sorted;
 }
 
+const DOMAIN_SAFE_LIBRARY: Record<
+  'stretch' | 'arms' | 'chest' | 'abs' | 'legs' | 'full_body',
+  Array<{ action_id: number; name: string }>
+> = {
+  stretch: [
+    { action_id: 141, name: 'CAT COW POSE' },
+    { action_id: 198, name: 'COBRA STRETCH' },
+    { action_id: 144, name: "CHILD'S POSE" },
+    { action_id: 143, name: 'CHEST STRETCH' },
+    { action_id: 155, name: 'SHOULDER STRETCH' },
+    { action_id: 196, name: 'SPINE LUMBAR TWIST STRETCH RIGHT' },
+    { action_id: 197, name: 'SPINE LUMBAR TWIST STRETCH LEFT' },
+    { action_id: 181, name: 'SIDE-LYING FLOOR STRETCH LEFT' },
+    { action_id: 182, name: 'SIDE-LYING FLOOR STRETCH RIGHT' },
+    { action_id: 129, name: 'ADDUCTOR STRETCH IN STANDING' },
+    { action_id: 201, name: 'CALF STRETCH LEFT' },
+    { action_id: 202, name: 'CALF STRETCH RIGHT' },
+    { action_id: 218, name: 'LEFT QUAD STRETCH WITH WALL' },
+    { action_id: 219, name: 'RIGHT QUAD STRETCH WITH WALL' },
+    { action_id: 222, name: 'LYING BUTTERFLY STRETCH' },
+    { action_id: 259, name: 'KNEE TO CHEST STRETCH LEFT' },
+    { action_id: 260, name: 'KNEE TO CHEST STRETCH RIGHT' },
+    { action_id: 136, name: 'ARM CIRCLES COUNTERCLOCKWISE' },
+    { action_id: 203, name: 'TRICEPS STRETCH LEFT' },
+    { action_id: 204, name: 'TRICEPS STRETCH RIGHT' },
+    { action_id: 268, name: 'STANDING BICEPS STRETCH LEFT' },
+    { action_id: 269, name: 'STANDING BICEPS STRETCH RIGHT' },
+  ],
+  arms: [
+    { action_id: 64, name: 'ARM RAISES' },
+    { action_id: 128, name: 'SIDE ARM RAISE' },
+    { action_id: 62, name: 'PUNCHES' },
+    { action_id: 264, name: 'ALTERNATING HOOKS' },
+    { action_id: 192, name: 'ARM SCISSORS' },
+    { action_id: 187, name: 'TRICEPS KICKBACKS' },
+    { action_id: 185, name: 'RHOMBOID PULLS' },
+    { action_id: 184, name: 'RECLINED RHOMBOID SQUEEZES' },
+    { action_id: 287, name: 'ELBOWS BACK' },
+    { action_id: 266, name: 'DOORWAY CURLS LEFT' },
+    { action_id: 267, name: 'DOORWAY CURLS RIGHT' },
+    { action_id: 17, name: 'WALL PUSH-UPS' },
+    { action_id: 203, name: 'TRICEPS STRETCH LEFT' },
+    { action_id: 204, name: 'TRICEPS STRETCH RIGHT' },
+    { action_id: 268, name: 'STANDING BICEPS STRETCH LEFT' },
+    { action_id: 269, name: 'STANDING BICEPS STRETCH RIGHT' },
+  ],
+  chest: [
+    { action_id: 17, name: 'WALL PUSH-UPS' },
+    { action_id: 28, name: 'INCLINE PUSH-UPS' },
+    { action_id: 34, name: 'KNEE PUSH-UPS' },
+    { action_id: 65, name: 'CHEST PRESS PULSE' },
+    { action_id: 287, name: 'ELBOWS BACK' },
+    { action_id: 192, name: 'ARM SCISSORS' },
+    { action_id: 185, name: 'RHOMBOID PULLS' },
+    { action_id: 143, name: 'CHEST STRETCH' },
+    { action_id: 198, name: 'COBRA STRETCH' },
+    { action_id: 144, name: "CHILD'S POSE" },
+  ],
+  abs: [
+    { action_id: 0, name: 'ABDOMINAL CRUNCHES' },
+    { action_id: 127, name: 'HEEL TOUCH' },
+    { action_id: 4, name: 'REVERSE CRUNCHES' },
+    { action_id: 125, name: 'FLUTTER KICKS' },
+    { action_id: 588, name: 'STANDING OBLIQUE CRUNCHES LEFT' },
+    { action_id: 589, name: 'STANDING OBLIQUE CRUNCHES RIGHT' },
+    { action_id: 3, name: 'PLANK' },
+    { action_id: 454, name: 'KNEE PLANK' },
+    { action_id: 48, name: 'BUTT BRIDGE' },
+    { action_id: 1, name: 'LEG RAISES' },
+    { action_id: 178, name: 'RECLINED OBLIQUE TWIST' },
+    { action_id: 196, name: 'SPINE LUMBAR TWIST STRETCH RIGHT' },
+    { action_id: 197, name: 'SPINE LUMBAR TWIST STRETCH LEFT' },
+  ],
+  legs: [
+    { action_id: 48, name: 'BUTT BRIDGE' },
+    { action_id: 493, name: 'FROG PUMP' },
+    { action_id: 52, name: 'FROGGY GLUTE LIFTS' },
+    { action_id: 70, name: 'SIDE-LYING LEG LIFT RIGHT' },
+    { action_id: 82, name: 'SIDE-LYING LEG LIFT LEFT' },
+    { action_id: 76, name: 'BOTTOM LEG LIFT RIGHT' },
+    { action_id: 78, name: 'BOTTOM LEG LIFT LEFT' },
+    { action_id: 47, name: 'DONKEY KICKS RIGHT' },
+    { action_id: 49, name: 'DONKEY KICKS LEFT' },
+    { action_id: 50, name: 'FIRE HYDRANT RIGHT' },
+    { action_id: 51, name: 'FIRE HYDRANT LEFT' },
+    { action_id: 220, name: 'WALL CALF RAISES' },
+    { action_id: 129, name: 'ADDUCTOR STRETCH IN STANDING' },
+    { action_id: 201, name: 'CALF STRETCH LEFT' },
+    { action_id: 202, name: 'CALF STRETCH RIGHT' },
+  ],
+  full_body: [
+    { action_id: 64, name: 'ARM RAISES' },
+    { action_id: 62, name: 'PUNCHES' },
+    { action_id: 264, name: 'ALTERNATING HOOKS' },
+    { action_id: 17, name: 'WALL PUSH-UPS' },
+    { action_id: 48, name: 'BUTT BRIDGE' },
+    { action_id: 493, name: 'FROG PUMP' },
+    { action_id: 127, name: 'HEEL TOUCH' },
+    { action_id: 0, name: 'ABDOMINAL CRUNCHES' },
+    { action_id: 588, name: 'STANDING OBLIQUE CRUNCHES LEFT' },
+    { action_id: 589, name: 'STANDING OBLIQUE CRUNCHES RIGHT' },
+    { action_id: 70, name: 'SIDE-LYING LEG LIFT RIGHT' },
+    { action_id: 82, name: 'SIDE-LYING LEG LIFT LEFT' },
+    { action_id: 185, name: 'RHOMBOID PULLS' },
+    { action_id: 65, name: 'CHEST PRESS PULSE' },
+    { action_id: 141, name: 'CAT COW POSE' },
+    { action_id: 143, name: 'CHEST STRETCH' },
+  ],
+};
+
+function inferDomainKey(context?: { title?: string; category?: string; code?: string }): keyof typeof DOMAIN_SAFE_LIBRARY {
+  const hint = `${context?.title || ''} ${context?.category || ''} ${context?.code || ''}`.toLowerCase();
+  if (/stretch|warm[- ]?up|warmup|relief|mobility|sleepy|posture|cool[- ]?down/.test(hint)) return 'stretch';
+  if (/\barm\b|\barms\b|bicep|tricep|forearm|shoulder/.test(hint)) return 'arms';
+  if (/\bchest\b|\bpec\b|push[- ]?up|man boobs/.test(hint)) return 'chest';
+  if (/\babs\b|\bcore\b|belly|plank|six[- ]?pack|crunch/.test(hint)) return 'abs';
+  if (/\bleg\b|\blegs\b|lower body|thigh|glute|butt|calf/.test(hint)) return 'legs';
+  return 'full_body';
+}
+
 export function findConflictingExercises(items: any[], concerns?: string[] | null, bmiCategory?: BmiProfile['category']) {
   return (items || []).filter((ex) => !isExerciseSafeForHealth(String(ex?.name || ''), concerns, bmiCategory));
 }
@@ -162,23 +282,81 @@ export function replaceConflictingExercises(
   items: any[],
   concerns?: string[] | null,
   bmiCategory?: BmiProfile['category'],
+  context?: { title?: string; category?: string; code?: string },
 ) {
-  const safeChoices = SAFE_EXERCISE_LIBRARY.filter((x) => isExerciseSafeForHealth(x.name, concerns, bmiCategory));
-  let repIdx = 0;
-  return (items || []).map((ex, i) => {
-    if (isExerciseSafeForHealth(String(ex?.name || ''), concerns, bmiCategory)) return ex;
-    const sub = safeChoices[repIdx % Math.max(1, safeChoices.length)] || SAFE_EXERCISE_LIBRARY[12];
-    repIdx++;
-    return {
+  const hint = `${context?.title || ''} ${context?.category || ''} ${context?.code || ''}`.toLowerCase();
+  const noPushups = /no[\s_-]*push[\s_-]*ups?/i.test(hint);
+  const noCrunches = /no[\s_-]*crunch/i.test(hint);
+  const noJumping = /no[\s_-]*jump|low[\s_-]*impact/i.test(hint);
+
+  const domain = inferDomainKey(context);
+  const basePool = domain === 'stretch'
+    ? DOMAIN_SAFE_LIBRARY.stretch
+    : [...DOMAIN_SAFE_LIBRARY[domain], ...(domain === 'full_body' ? [] : [])];
+
+  const safeChoices = basePool.filter((x) => {
+    if (!isExerciseSafeForHealth(x.name, concerns, bmiCategory)) return false;
+    const lx = x.name.toLowerCase();
+    if (noPushups && /push/.test(lx)) return false;
+    if (noCrunches && /crunch|sit-up/.test(lx)) return false;
+    if (noJumping && /jump|hop|burpee/.test(lx)) return false;
+    return true;
+  });
+
+  // Fallback to safe stretches only when domain pool is completely blocked by severe multi-joint pain
+  const backupPool = DOMAIN_SAFE_LIBRARY.stretch.filter((x) => isExerciseSafeForHealth(x.name, concerns, bmiCategory));
+  const candidatePool = safeChoices.length ? safeChoices : backupPool;
+
+  // Deduplicate safe items first and track used exercise names so nothing ever repeats
+  const usedNames = new Set<string>();
+  const out: any[] = [];
+  for (let i = 0; i < (items || []).length; i++) {
+    const ex = items[i];
+    const exName = String(ex?.name || '');
+    const key = exName.trim().toLowerCase();
+    if (key && usedNames.has(key)) continue;
+
+    const violatesTitleRule =
+      (noPushups && /push/i.test(exName))
+      || (noCrunches && /crunch|sit-?up/i.test(exName))
+      || (noJumping && /jump|\bhop\b|burpee/i.test(exName));
+
+    if (!violatesTitleRule && isExerciseSafeForHealth(exName, concerns, bmiCategory)) {
+      if (key) usedNames.add(key);
+      out.push({ ...ex, sequence: out.length + 1 });
+      continue;
+    }
+
+    const sub = candidatePool.find((c) => !usedNames.has(c.name.toLowerCase()));
+    if (!sub) {
+      // Omit rather than duplicating an exercise already in the workout (keep at least 1 exercise)
+      if (out.length > 0) continue;
+      const fallback = candidatePool[0] || DOMAIN_SAFE_LIBRARY.stretch[0];
+      usedNames.add(fallback.name.toLowerCase());
+      out.push({
+        ...ex,
+        action_id: fallback.action_id,
+        exercise_id: null,
+        name: fallback.name,
+        lottie_path: null,
+        audio_url: null,
+        sequence: 1,
+      });
+      continue;
+    }
+
+    usedNames.add(sub.name.toLowerCase());
+    out.push({
       ...ex,
       action_id: sub.action_id,
       exercise_id: null,
       name: sub.name,
       lottie_path: null,
       audio_url: null,
-      sequence: ex.sequence || i + 1,
-    };
-  });
+      sequence: out.length + 1,
+    });
+  }
+  return out;
 }
 
 export function buildPersonalizedHomeMotivation(opts: {

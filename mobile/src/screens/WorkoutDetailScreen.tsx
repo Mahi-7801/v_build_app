@@ -155,11 +155,27 @@ export default function WorkoutDetailScreen({ route }: Props) {
   const days = detail?.days || [];
   // Multi-day plans (e.g. 7__4_beginner has 28 days) must be played one day at a time.
   const activeDay = days[selectedDay];
-  const dayItems = activeDay ? allItems.filter((i) => i.day_id === activeDay.id) : allItems;
+  const rawDayItems = activeDay ? allItems.filter((i) => i.day_id === activeDay.id) : allItems;
+  // Never display identical repeated exercises within the same workout day.
+  const dayItems = (() => {
+    const seen = new Set<string>();
+    const unique: any[] = [];
+    for (const item of rawDayItems) {
+      const k = String(item?.name || item?.exercise_id || item?.action_id || '').trim().toLowerCase();
+      if (k && seen.has(k)) continue;
+      if (k) seen.add(k);
+      unique.push({ ...item, sequence: unique.length + 1 });
+    }
+    return unique;
+  })();
   const conflicts = findConflictingExercises(dayItems, profile.concerns, bmiProfile.category);
   const conflictIdSet = new Set(conflicts.map((c: any) => String(c.id ?? c.name)));
   const displayedItems = painSafeMode && conflicts.length
-    ? replaceConflictingExercises(dayItems, profile.concerns, bmiProfile.category)
+    ? replaceConflictingExercises(dayItems, profile.concerns, bmiProfile.category, {
+        title: plan?.name,
+        category: plan?.category,
+        code: plan?.code,
+      })
     : dayItems;
   const minutes = displayedItems.length
     ? Math.max(3, Math.round(displayedItems.reduce((a, i) => a + i.time_sec + i.rest_sec, 0) / 60))

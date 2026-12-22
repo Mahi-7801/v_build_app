@@ -853,8 +853,10 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
   const nonStretchDiscover = discoverCards.filter((c) => !isStretchPlanObj(c));
   const heroChallenge = nonStretchCards.find((c) => /full[\s_-]?body|challenge|chest|\barm\b|fat burn|sculpt/i.test(c.name)) || nonStretchCards[0] || cards[0] || null;
   const challenges = (nonStretchCards.length ? nonStretchCards : nonStretchDiscover).filter((c) => /challenge|28|days|chest|\barm\b|fat burn|full body|sculpt/i.test(`${c.name} ${c.category}`)).slice(0, 4);
-  const picksForYou = (nonStretchCards.filter((c) => !c.isPro || c.matchScore >= 25).length ? nonStretchCards : nonStretchDiscover).slice(0, 4);
-  const forBeginners = nonStretchDiscover.filter((c) => c.levelNum === 1).slice(0, 4);
+  const picksBase = nonStretchCards.filter((c) => !c.isPro || c.matchScore >= 25).length ? nonStretchCards : nonStretchDiscover;
+  const picksWithoutHero = picksBase.filter((c) => c.id !== heroChallenge?.id);
+  const picksForYou = (picksWithoutHero.length >= 3 ? picksWithoutHero : picksBase).slice(0, 4);
+  const forBeginners = nonStretchDiscover.filter((c) => c.levelNum === 1 && !/no jumping/i.test(c.name)).slice(0, 4);
   const fastWorkouts = (nonStretchCards.filter((c) => c.minutes <= 16).length ? nonStretchCards.filter((c) => c.minutes <= 16) : nonStretchDiscover.filter((c) => c.minutes <= 16)).slice(0, 4);
   const stretchPlans = discoverCards.filter((c) => isStretchPlanObj(c)).slice(0, 6);
 

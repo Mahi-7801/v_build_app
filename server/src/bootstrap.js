@@ -585,6 +585,516 @@ async function ensureMissingWorkoutsAndLists() {
       }
     }
 
+    // Force-sync curated distinct plans so headings (Morning warm up vs Full Body Fat Burn,
+    // NO JUMPING, NO CRUNCH, NO PUSH-UPS, 4-move/3-exercise specials, etc.) never share
+    // overlapping or repeated exercise sequences.
+    const CURATED_DISTINCT_PLANS = [
+      {
+        exploreId: 55,
+        code: 'morning_warm_up',
+        name: 'Morning warm up',
+        description: 'Gentle morning mobility flow to wake up joints, spine & calves with zero fatigue.',
+        category: 'stretch',
+        level: 1,
+        timeSec: 30,
+        restSec: 10,
+        actions: [258, 136, 192, 263, 141, 195, 129, 201, 202, 198],
+      },
+      {
+        exploreId: 99,
+        code: 'before_workout_warmup',
+        name: 'Before workout warmup',
+        description: 'Quick dynamic joint & flexibility prep before strength or cardio sessions.',
+        category: 'stretch',
+        level: 1,
+        timeSec: 30,
+        restSec: 8,
+        actions: [61, 128, 287, 155, 259, 260, 218, 219],
+      },
+      {
+        exploreId: 59,
+        code: 'knee_pain_relief',
+        name: 'Knee pain relief',
+        description: 'Zero-impact quad, calf & hip mobility sequence designed to comfort sore knees.',
+        category: 'stretch',
+        level: 1,
+        timeSec: 35,
+        restSec: 10,
+        actions: [218, 219, 201, 202, 259, 260, 222, 70, 82, 48],
+      },
+      {
+        exploreId: 71,
+        code: 'lower_back_pain_relief',
+        name: 'Lower back pain relief',
+        description: 'Decompress stiff lumbar muscles with floor twists and pelvic tilt mobility.',
+        category: 'stretch',
+        level: 1,
+        timeSec: 35,
+        restSec: 10,
+        actions: [141, 48, 259, 260, 196, 197, 181, 182, 198, 144],
+      },
+      {
+        code: 'arm_toner_no_pushup',
+        name: 'Arms - Tone & Sculpt (No Jumping)',
+        description: 'Sculpt triceps, biceps & shoulders with standing raises, punches & rhomboid pulls.',
+        category: 'arms',
+        level: 1,
+        timeSec: 35,
+        restSec: 12,
+        actions: [64, 128, 62, 264, 61, 136, 192, 185, 287, 155],
+      },
+      {
+        code: 'arm_bicep_tricep_burn',
+        name: 'Arms - Biceps & Forearm Tone',
+        description: 'Targeted curls, hooks & arm stretches to tone biceps and forearms cleanly.',
+        category: 'arms',
+        level: 1,
+        timeSec: 35,
+        restSec: 12,
+        actions: [64, 128, 62, 264, 266, 267, 272, 273, 268, 269],
+      },
+      {
+        code: 'intermediate_low_impact_flow',
+        name: 'Intermediate Keep Fit & Core (Low Impact · 16 min)',
+        description: 'Unique full-body low-impact flow combining standing toning, core & recovery stretches.',
+        category: 'full_body',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [64, 128, 62, 17, 65, 48, 127, 70, 82, 185, 184, 588, 589, 141, 198, 143, 144],
+      },
+      {
+        code: 'arms_resistance_equip_tone',
+        name: 'Arms & Resistance Tone (With Equipment · 16 min)',
+        description: 'Full 15-move arm, shoulder & upper-back resistance progression.',
+        category: 'arms',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [64, 128, 62, 264, 187, 185, 184, 193, 263, 266, 267, 203, 204, 155, 143],
+      },
+      {
+        code: 'fat_burn_low_impact_16',
+        name: 'Fat Burn Low Impact (No Jumping · 16 min)',
+        description: 'Sustained zero-jump fat burning sequence protecting knees and ankles.',
+        category: 'hiit',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [62, 264, 64, 128, 192, 48, 493, 70, 82, 50, 51, 127, 588, 589, 141, 144],
+      },
+      {
+        exploreId: 48,
+        code: 'lose_fat_no_jumping',
+        name: 'Lose fat (NO JUMPING!)',
+        description: 'High-calorie no-jumping fat burner without impact on your joints.',
+        category: 'hiit',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [62, 264, 192, 120, 21, 223, 48, 493, 127, 588, 589, 3, 141],
+      },
+      {
+        exploreId: 69,
+        code: 'abs_no_crunch',
+        name: 'Abs workout (NO CRUNCH!)',
+        description: '100% crunch-free core sculpting using planks, leg raises & heel touches.',
+        category: 'abs',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [3, 454, 29, 35, 66, 90, 378, 1, 125, 127, 48, 144],
+      },
+      {
+        exploreId: 42,
+        code: 'only_4_moves_abs',
+        name: 'ONLY 4 moves for abs',
+        description: 'Exactly 4 proven compound ab movements for deep core activation.',
+        category: 'abs',
+        level: 1,
+        timeSec: 45,
+        restSec: 20,
+        actions: [0, 1, 7, 3],
+      },
+      {
+        exploreId: 175,
+        code: 'three_exercises_belly_fat',
+        name: '3 EXERCISES lose belly fat',
+        description: '3 focused core-burn movements targeting waist stability and fat loss.',
+        category: 'abs',
+        level: 1,
+        timeSec: 45,
+        restSec: 20,
+        actions: [12, 8, 378],
+      },
+      {
+        exploreId: 46,
+        code: 'arm_no_pushups',
+        name: 'Arm workout (NO PUSH-UPS!)',
+        description: 'Tone biceps, triceps & shoulders completely push-up free and wrist-friendly.',
+        category: 'arms',
+        level: 1,
+        timeSec: 35,
+        restSec: 12,
+        actions: [61, 258, 136, 64, 128, 62, 264, 192, 187, 266, 267, 203, 204],
+      },
+      {
+        exploreId: 33,
+        code: 'leg_no_jumping',
+        name: 'Leg workout (NO JUMPING!)',
+        description: 'Sculpt quads, hamstrings, calves & glutes with zero jumping impact.',
+        category: 'legs',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [21, 55, 24, 88, 22, 48, 47, 49, 50, 51, 220, 218, 219],
+      },
+      {
+        exploreId: 37,
+        code: 'seven_min_butt',
+        name: '7 min butt workout',
+        description: 'Quick 7-minute targeted glute lift, bridge & kickback routine.',
+        category: 'legs',
+        level: 1,
+        timeSec: 35,
+        restSec: 10,
+        actions: [48, 493, 52, 47, 49, 50, 51, 91, 92, 222],
+      },
+      {
+        exploreId: 36,
+        code: 'inner_thigh_challenge',
+        name: 'Intense inner thigh challenge',
+        description: 'Focused adductor & lower-body toning with plie squats & leg lifts.',
+        category: 'legs',
+        level: 2,
+        timeSec: 35,
+        restSec: 15,
+        actions: [55, 223, 22, 27, 70, 82, 76, 78, 80, 83, 129, 222],
+      },
+      {
+        exploreId: 40,
+        code: 'butt_blaster_challenge',
+        name: 'Butt blaster challenge',
+        description: 'Glute-max hypertrophy sequence using split squats, bridges & kickbacks.',
+        category: 'legs',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [55, 31, 32, 43, 44, 261, 262, 493, 52, 53, 198],
+      },
+      {
+        exploreId: 30,
+        code: 'tabata_4_min',
+        name: '4 MIN Tabata',
+        description: 'Ultra-short all-out 4-minute Tabata metabolic conditioning burst.',
+        category: 'hiit',
+        level: 2,
+        timeSec: 20,
+        restSec: 10,
+        actions: [15, 26, 12, 40, 33, 3, 8, 198],
+      },
+      {
+        exploreId: 31,
+        code: 'burn_100_calories',
+        name: 'Burn 100 calories',
+        description: 'Continuous calorie-TORCH circuit mixing skipping, kicks & squats.',
+        category: 'hiit',
+        level: 2,
+        timeSec: 40,
+        restSec: 12,
+        actions: [275, 87, 358, 223, 23, 178, 378, 43, 44, 144],
+      },
+      {
+        exploreId: 67,
+        code: 'fat_burning_hiit',
+        name: 'Fat burning HIIT',
+        description: 'Explosive interval fat burner cycling compound push, squat & core bursts.',
+        category: 'hiit',
+        level: 2,
+        timeSec: 35,
+        restSec: 15,
+        actions: [275, 26, 40, 42, 407, 495, 22, 445, 446, 198],
+      },
+      {
+        exploreId: 183,
+        code: 'hiit_7_min_fat_burn',
+        name: '7 min HIIT fat burning',
+        description: 'Beginner-friendly 7-minute HIIT cardio & full-body toner.',
+        category: 'hiit',
+        level: 1,
+        timeSec: 30,
+        restSec: 15,
+        actions: [15, 33, 34, 21, 12, 8, 48, 141],
+      },
+      {
+        exploreId: 75,
+        code: 'belly_fat_hiit_beg',
+        name: 'Belly fat burner HIIT beginner',
+        description: 'Beginner HIIT core sequence targeting abdominal fat reduction.',
+        category: 'hiit',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [33, 12, 0, 7, 125, 127, 454, 565, 196, 197],
+      },
+      {
+        exploreId: 76,
+        code: 'belly_fat_hiit_int',
+        name: 'Belly fat burner HIIT intermediate',
+        description: 'Intermediate core-focused interval blast for stubborn belly fat.',
+        category: 'hiit',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [15, 12, 8, 407, 541, 178, 312, 378, 495, 198],
+      },
+      {
+        exploreId: 77,
+        code: 'belly_fat_hiit_adv',
+        name: 'Belly fat burner HIIT advanced',
+        description: 'Advanced high-intensity core & full-body calorie incinerator.',
+        category: 'hiit',
+        level: 3,
+        timeSec: 45,
+        restSec: 15,
+        actions: [26, 12, 194, 445, 446, 312, 495, 565, 378, 144],
+      },
+      {
+        exploreId: 49,
+        code: 'body_calorie_burner_20',
+        name: '20 min body calorie burner',
+        description: 'Extended full-body conditioning challenge for peak caloric output.',
+        category: 'hiit',
+        level: 3,
+        timeSec: 45,
+        restSec: 15,
+        actions: [275, 26, 40, 23, 31, 32, 358, 194, 495, 45, 46, 141],
+      },
+      {
+        exploreId: 372,
+        code: 'stay_in_shape_home',
+        name: 'Stay in shape at home',
+        description: 'Balanced everyday home conditioning for steady tone, posture & stamina.',
+        category: 'full_body',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [64, 21, 34, 48, 454, 127, 588, 589, 141, 143],
+      },
+      {
+        exploreId: 375,
+        code: 'immunity_booster_home',
+        name: 'Immunity booster at home',
+        description: 'Circulation-boosting mobility, light cardio & breathing movements for daily vitality.',
+        category: 'full_body',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [258, 136, 33, 17, 192, 195, 263, 259, 260, 144],
+      },
+      {
+        exploreId: 376,
+        code: 'athletes_choice_home',
+        name: "Athletes' choice at home",
+        description: 'Athletic explosive power, agility lunges & rotational core drills.',
+        category: 'full_body',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [87, 358, 43, 44, 42, 7, 312, 90, 274, 181, 182],
+      },
+      {
+        exploreId: 377,
+        code: 'band_workout_home',
+        name: 'Band workout at home',
+        description: 'Controlled upper & glute resistance movements ideal with or without bands.',
+        category: 'arms',
+        level: 1,
+        timeSec: 40,
+        restSec: 15,
+        actions: [185, 184, 263, 287, 191, 266, 267, 50, 51, 155],
+      },
+      {
+        exploreId: 378,
+        code: 'dumbbell_workout_home',
+        name: 'Dumbbell workout at home',
+        description: 'Full resistance-ready upper & lower compound shaping moves.',
+        category: 'arms',
+        level: 2,
+        timeSec: 40,
+        restSec: 15,
+        actions: [272, 273, 270, 271, 187, 193, 75, 85, 223, 203, 204],
+      },
+      {
+        exploreId: 45,
+        code: 'lose_arm_fat_7',
+        name: '7 min lose arm fat',
+        description: 'Focused high-rep upper arm toning to tighten triceps & biceps quickly.',
+        category: 'arms',
+        level: 1,
+        timeSec: 30,
+        restSec: 10,
+        actions: [61, 258, 136, 18, 63, 192, 62, 187, 203, 204],
+      },
+      {
+        exploreId: 108,
+        code: 'beginner_push_up',
+        name: 'Beginner push up',
+        description: 'Step-by-step push-up progression from wall to incline & knee push-ups.',
+        category: 'chest',
+        level: 1,
+        timeSec: 35,
+        restSec: 20,
+        actions: [64, 17, 28, 34, 69, 65, 186, 143, 144],
+      },
+      {
+        exploreId: 41,
+        code: 'abs_7_min_classic',
+        name: '7 min abs workout',
+        description: 'Fast 7-minute abdominal sculpt hitting upper, lower & side core.',
+        category: 'abs',
+        level: 1,
+        timeSec: 30,
+        restSec: 10,
+        actions: [0, 4, 127, 8, 7, 1, 3, 198],
+      },
+      {
+        exploreId: 72,
+        code: 'killer_core_hiit_beg',
+        name: 'Killer core HIIT beginner',
+        description: 'Core intervals balancing planks, crunches & lumbar release.',
+        category: 'abs',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [454, 12, 0, 173, 174, 562, 563, 196, 197],
+      },
+      {
+        exploreId: 81,
+        code: 'vcut_abs_sculpt',
+        name: 'Ripped v-cut abs sculpting',
+        description: 'Oblique & lower-ab definition focusing on leg raises and twists.',
+        category: 'abs',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [1, 125, 236, 541, 178, 588, 589, 29, 35, 198],
+      },
+      {
+        exploreId: 84,
+        code: 'man_boobs_hiit_beg',
+        name: 'Get rid of man boobs HIIT',
+        description: 'Chest-tightening HIIT mixing fat-burning jacks with targeted press progressions.',
+        category: 'chest',
+        level: 1,
+        timeSec: 35,
+        restSec: 15,
+        actions: [15, 28, 34, 65, 25, 69, 62, 143, 198],
+      },
+    ];
+
+    for (const spec of CURATED_DISTINCT_PLANS) {
+      const validActions = [...new Set(spec.actions.filter((a) => byAction.has(a)))];
+      if (!validActions.length) continue;
+
+      const dayDuration = validActions.length * (spec.timeSec + spec.restSec);
+      let plan = await db.one('SELECT id FROM workout_plans WHERE code = ?', [spec.code]);
+      if (!plan) {
+        const res = await db.query(
+          `INSERT INTO workout_plans (code, name, description, category, level, duration_sec, total_exercises, is_pro, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+          [spec.code, spec.name, spec.description, spec.category, spec.level, dayDuration, validActions.length, spec.exploreId || 220]
+        );
+        plan = { id: res.insertId };
+      } else {
+        await db.query(
+          'UPDATE workout_plans SET name = ?, description = ?, category = ?, level = ?, duration_sec = ?, total_exercises = ? WHERE id = ?',
+          [spec.name, spec.description, spec.category, spec.level, dayDuration, validActions.length, plan.id]
+        );
+      }
+
+      let dayRow = await db.one(
+        'SELECT id FROM workout_plan_days WHERE plan_id = ? AND day_index = 1',
+        [plan.id]
+      );
+      if (!dayRow) {
+        const dRes = await db.query(
+          'INSERT INTO workout_plan_days (plan_id, day_index, name) VALUES (?, 1, ?)',
+          [plan.id, 'Day 1']
+        );
+        dayRow = { id: dRes.insertId };
+      }
+
+      const existingItems = await db.query(
+        'SELECT action_id FROM workout_plan_items WHERE plan_id = ? AND day_id = ? ORDER BY sequence, id',
+        [plan.id, dayRow.id]
+      );
+      const curSig = existingItems.map((r) => Number(r.action_id)).join(',');
+      const nextSig = validActions.join(',');
+      if (curSig !== nextSig) {
+        await db.query('DELETE FROM workout_plan_items WHERE plan_id = ? AND day_id = ?', [plan.id, dayRow.id]);
+        for (let idx = 0; idx < validActions.length; idx++) {
+          const aid = validActions[idx];
+          await db.query(
+            `INSERT INTO workout_plan_items (plan_id, day_id, sequence, action_id, exercise_id, time_sec, rest_sec, rounds)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
+            [plan.id, dayRow.id, idx + 1, aid, byAction.get(aid), spec.timeSec, spec.restSec]
+          );
+        }
+      }
+
+      if (spec.exploreId) {
+        await db.query(
+          'UPDATE explore_workouts SET plan_code = ?, category = ? WHERE id = ?',
+          [spec.code, spec.category, spec.exploreId]
+        );
+      }
+    }
+
+    // Deduplicate intra-day duplicate exercises across all existing workout_plan_days
+    // (preserving unilateral Left/Right exercises since they have distinct exercise_id values).
+    const dupDays = await db.query(
+      `SELECT plan_id, day_id
+       FROM workout_plan_items
+       GROUP BY plan_id, day_id
+       HAVING COUNT(*) > COUNT(DISTINCT exercise_id)`
+    );
+    for (const d of dupDays) {
+      const rows = await db.query(
+        'SELECT id, exercise_id, time_sec, rest_sec FROM workout_plan_items WHERE plan_id = ? AND day_id = ? ORDER BY sequence, id',
+        [d.plan_id, d.day_id]
+      );
+      const seenEx = new Set();
+      const keepIds = [];
+      const dropIds = [];
+      let totalDur = 0;
+      for (const r of rows) {
+        if (seenEx.has(Number(r.exercise_id))) {
+          dropIds.push(r.id);
+        } else {
+          seenEx.add(Number(r.exercise_id));
+          keepIds.push(r.id);
+          totalDur += Number(r.time_sec || 30) + Number(r.rest_sec || 10);
+        }
+      }
+      if (dropIds.length) {
+        await db.query(
+          `DELETE FROM workout_plan_items WHERE id IN (${dropIds.map(() => '?').join(',')})`,
+          dropIds
+        );
+        for (let idx = 0; idx < keepIds.length; idx++) {
+          await db.query('UPDATE workout_plan_items SET sequence = ? WHERE id = ?', [idx + 1, keepIds[idx]]);
+        }
+        const dayCountRow = await db.one('SELECT COUNT(*) AS n FROM workout_plan_days WHERE plan_id = ?', [d.plan_id]);
+        if (Number(dayCountRow?.n || 1) === 1) {
+          await db.query(
+            'UPDATE workout_plans SET total_exercises = ?, duration_sec = ? WHERE id = ?',
+            [keepIds.length, totalDur, d.plan_id]
+          );
+        }
+      }
+    }
+
     // Repair empty curated lists (e.g. Body focus / Six pack / Stay active) so list cards open real workouts.
     const lists = await db.query('SELECT id, workout_ids FROM explore_lists');
     const allExplore = await db.query('SELECT id, workoutlist_ids FROM explore_workouts');

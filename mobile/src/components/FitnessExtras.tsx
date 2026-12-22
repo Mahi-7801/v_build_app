@@ -36,22 +36,126 @@ async function ensureCatalogLookup(ver: number, lang: string) {
 
 const normTitle = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+const TITLE_PLAN_CODE_ALIASES: Record<string, string> = {
+  'morning warm up': 'morning_warm_up',
+  'desk break stretch': 'neck_shoulder_relief',
+  'evening wind down': 'sleepy_time_stretching',
+  'daily step booster': 'stay_in_shape_home',
+  'beginner full body': 'full_body_fat_burn_daily',
+  'first workout ever': 'full_body_low_impact',
+  'beginner abs': 'd_ab_1',
+  'beginner chest': 'chest_beginner_home',
+  'quick hiit burn': 'hiit_7_min_fat_burn',
+  'express full body': '7__4_beginner',
+  '7 min classic': '7__4_beginner',
+  '10 min abs': 'abs_7_min_classic',
+  '7x4 challenge': '7__4_beginner',
+  'lose weight for men': 'fat_burn_low_impact_16',
+  'six pack challenge': 'abs_7_min_classic',
+  'forearm beginner': 'arm_bicep_tricep_burn',
+  'forearm intermediate': 'd_ar_2',
+  'forearm advanced': 'd_ar_3',
+  'butt beginner': 'seven_min_butt',
+  'butt intermediate': 'butt_blaster_challenge',
+  'butt advanced': 'd_le_3',
+  'full body reset': 'intermediate_low_impact_flow',
+  'grow taller foundation': 'full_body_stretching',
+  'flat belly challenge': 'belly_fat_hiit_beg',
+  'bigger chest arms': 'd_ch_2',
+  'dumbbell mass builder': 'dumbbell_workout_home',
+  'powerful legs': 'd_le_2',
+  'bodyweight mastery': '7__4_intermediate',
+  'core pelvic strength': 'stamina_core_pelvic',
+  '7 day full body reset': 'full_body_fat_burn_daily',
+  'dumbbell workout at home': 'dumbbell_workout_home',
+  'chair leg workout': 'leg_no_jumping',
+};
+
 export async function openWorkoutOrCatalog(nav: any, title: string, fallbackCategory?: string) {
   try {
     const { lang, catalogVersion } = useAppStore.getState();
     const { workouts, plans } = await ensureCatalogLookup(catalogVersion, lang);
     const needle = normTitle(title);
-    const matchW = workouts.find((w: any) => normTitle(w.name) === needle)
-      || workouts.find((w: any) => normTitle(w.name).includes(needle) || needle.includes(normTitle(w.name)));
+
+    // 1. Check explicit heading-to-plan alias so curated card titles always open distinct plans
+    const aliasCode = TITLE_PLAN_CODE_ALIASES[needle];
+    if (aliasCode) {
+      const aliasPlan = plans.find((p: any) => String(p.code || '').toLowerCase() === aliasCode);
+      if (aliasPlan) {
+        nav.navigate('WorkoutDetail', { planId: aliasPlan.id, planCode: aliasPlan.code });
+        return;
+      }
+      const aliasWork = workouts.find((w: any) => String(w.planCode || '').toLowerCase() === aliasCode);
+      if (aliasWork) {
+        nav.navigate('WorkoutDetail', { workoutId: aliasWork.id, planCode: aliasWork.planCode });
+        return;
+      }
+    }
+
+    // 2. Prefer exact normalized title match across BOTH workouts and plans before partial matching
+    const exactW = workouts.find((w: any) => normTitle(w.name) === needle);
+    if (exactW) {
+      nav.navigate('WorkoutDetail', { workoutId: exactW.id, planCode: exactW.planCode || undefined });
+      return;
+    }
+    const exactP = plans.find((p: any) => normTitle(p.name) === needle);
+    if (exactP) {
+      nav.navigate('WorkoutDetail', { planId: exactP.id, planCode: exactP.code });
+      return;
+    }
+
+    // 3. Word-level similarity scoring across plans & workouts
+    const titleWords = new Set(needle.split(/\s+/).filter((w) => w.length >= 2));
+    const tokenScore = (candName: string) => {
+      const cWords = normTitle(candName).split(/\s+/).filter((w) => w.length >= 2);
+      if (!cWords.length || !titleWords.size) return 0;
+      let hits = 0;
+      for (const cw of cWords) if (titleWords.has(cw)) hits++;
+      return (hits * 2) / (cWords.length + titleWords.size);
+    };
+    let bestW: any = null;
+    let bestWScore = 0;
+    for (const w of workouts) {
+      const s = tokenScore(w.name);
+      if (s > bestWScore) { bestWScore = s; bestW = w; }
+    }
+    let bestP: any = null;
+    let bestPScore = 0;
+    for (const p of plans) {
+      const s = tokenScore(p.name);
+      if (s > bestPScore) { bestPScore = s; bestP = p; }
+    }
+    if (bestP && bestPScore >= 0.45 && bestPScore >= bestWScore) {
+      nav.navigate('WorkoutDetail', { planId: bestP.id, planCode: bestP.code });
+      return;
+    }
+    if (bestW && bestWScore >= 0.45) {
+      nav.navigate('WorkoutDetail', { workoutId: bestW.id, planCode: bestW.planCode || undefined });
+      return;
+    }
+
+    const matchW = workouts.find((w: any) => normTitle(w.name).includes(needle) || needle.includes(normTitle(w.name)));
     if (matchW) {
       nav.navigate('WorkoutDetail', { workoutId: matchW.id, planCode: matchW.planCode || undefined });
       return;
     }
-    const matchP = plans.find((p: any) => normTitle(p.name) === needle)
-      || plans.find((p: any) => normTitle(p.name).includes(needle) || needle.includes(normTitle(p.name)));
+    const matchP = plans.find((p: any) => normTitle(p.name).includes(needle) || needle.includes(normTitle(p.name)));
     if (matchP) {
       nav.navigate('WorkoutDetail', { planId: matchP.id, planCode: matchP.code });
       return;
+    }
+
+    // 4. Last-resort category fallback distributed deterministically by title hash so distinct headings don't all hit plans[0]
+    if (fallbackCategory) {
+      const targetCat = normalizeCategory(fallbackCategory);
+      const catPool = plans.filter((p: any) => normalizeCategory(p.category || '') === targetCat);
+      if (catPool.length) {
+        let h = 0;
+        for (let i = 0; i < needle.length; i++) h = (h * 31 + needle.charCodeAt(i)) >>> 0;
+        const picked = catPool[h % catPool.length];
+        nav.navigate('WorkoutDetail', { planId: picked.id, planCode: picked.code });
+        return;
+      }
     }
   } catch { /* fallback to workouts tab */ }
   openWorkouts(nav, fallbackCategory);
