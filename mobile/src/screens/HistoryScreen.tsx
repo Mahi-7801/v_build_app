@@ -869,7 +869,8 @@ const styles = StyleSheet.create({
   modalLabel: { ...typography.tiny, color: colors.textSecondary, fontWeight: '800', marginBottom: 6, marginTop: 10 },
   modalInput: {
     borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt, borderRadius: radius.md,
-    paddingHorizontal: 14, height: 46, ...typography.body, color: colors.text,
+    paddingHorizontal: 14, paddingVertical: 0, height: 48, ...typography.body, color: colors.text,
+    includeFontPadding: false, textAlignVertical: 'center',
   },
   modalSave: { backgroundColor: '#E50914', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 20 },
   modalSaveText: { ...typography.bodyBold, color: colors.white },

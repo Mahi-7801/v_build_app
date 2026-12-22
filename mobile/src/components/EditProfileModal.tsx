@@ -304,7 +304,11 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.divider, marginVertical: 16 },
   fieldWrap: { marginBottom: 12 },
   fieldLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: '800', marginBottom: 6 },
-  field: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt, borderRadius: radius.md, paddingHorizontal: 14, height: 48, color: colors.text, fontSize: 14 },
+  field: {
+    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt, borderRadius: radius.md,
+    paddingHorizontal: 14, paddingVertical: 0, height: 48, color: colors.text, fontSize: 14,
+    includeFontPadding: false, textAlignVertical: 'center',
+  },
   save: { backgroundColor: colors.primary, borderRadius: radius.pill, height: 52, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   saveText: { color: colors.white, fontWeight: '800', letterSpacing: 1 },
 });

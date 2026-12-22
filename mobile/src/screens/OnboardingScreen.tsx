@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { Text } from '../components/LocalizedText';
 import { Icon, type IconName } from '../components/Icon';
 import { colors } from '../theme/colors';
@@ -40,6 +41,11 @@ const LEVEL_OPTIONS = [
   { value: 'advanced', label: 'Advanced', sub: 'High strength' },
 ];
 const PAIN_OPTIONS = ['No Pain', 'Knee', 'Lower Back', 'Shoulder', 'Wrist', 'Ankle', 'Hip', 'Neck'];
+const PAIN_SEVERITIES: Array<{ value: 'mild' | 'moderate' | 'strict'; label: string }> = [
+  { value: 'mild', label: 'Mild / Soreness' },
+  { value: 'moderate', label: 'Moderate Caution' },
+  { value: 'strict', label: 'Strict Joint Protect' },
+];
 const HEALTH_OPTIONS = [
   'Healthy / No conditions',
   'High BP',
@@ -48,13 +54,56 @@ const HEALTH_OPTIONS = [
   'Asthma / Breathing',
   'Heart Sensitivity',
   'Fatigue / Low Stamina',
+  'Thyroid',
+  'PCOS / Hormonal',
+  'Back Disc / Sciatica',
+  'Recent Surgery / Recovery',
+];
+const TRIGGER_OPTIONS = [
+  'No Discomfort',
+  'Dizziness on Standing',
+  'Breathless on Jumps',
+  'Knee Clicking on Squats',
+  'Wrist Strain in Planks',
+  'Lower Back Stiffness',
+];
+const LIFESTYLE_OPTIONS = [
+  { value: 'desk', label: 'Desk / Sitting' },
+  { value: 'standing', label: 'Standing / Active' },
+  { value: 'student', label: 'Student' },
+  { value: 'shift', label: 'Shift / Irregular' },
+  { value: 'field', label: 'Heavy / Field Work' },
+];
+const EQUIPMENT_OPTIONS = [
+  { value: 'bodyweight_only', label: 'No Equipment (Home)' },
+  { value: 'dumbbells', label: 'Dumbbells / Bands' },
+  { value: 'full_gym', label: 'Home + Gym Access' },
+];
+const STRESS_OPTIONS: Array<{ value: 'low' | 'moderate' | 'high'; label: string }> = [
+  { value: 'low', label: 'Low · Relaxed' },
+  { value: 'moderate', label: 'Moderate Work Stress' },
+  { value: 'high', label: 'High · Poor Recovery' },
 ];
 const DIET_OPTIONS = [
   { value: 'high_protein', label: 'High Protein' },
   { value: 'balanced', label: 'Balanced Home Diet' },
   { value: 'veg_protein', label: 'Veg Protein' },
+  { value: 'south_indian', label: 'South Indian / Home Rice' },
+  { value: 'low_carb', label: 'Low Carb / Keto' },
   { value: 'calorie_deficit', label: 'Light / Fat Loss' },
 ];
+const WATER_OPTIONS = ['< 1.5 L (Low)', '2 - 2.5 L', '3+ L (Optimal)'];
+const SNACK_TIMES = ['16:30', '17:30', '18:30', 'No Snack'];
+const WORKOUT_MEAL_TIMINGS = ['Train Fasted AM', 'Light Pre-Meal 45m', 'Post-Meal Protein', 'Acid Reflux Safe'];
+const EATING_HABITS = ['Clean Home Meals', 'Night Cravings', 'Tea / Coffee Depend', 'Oily / Outside Food'];
+const SLEEP_DURATIONS = ['under_6', '6_7', '7_8', '8_plus'] as const;
+const SLEEP_LABELS: Record<string, string> = {
+  under_6: '< 6 hrs (Low)',
+  '6_7': '6 - 7 hrs',
+  '7_8': '7 - 8 hrs',
+  '8_plus': '8+ hrs',
+};
+const WALK_KM_OPTIONS = ['1.0', '2.0', '3.0', '5.0'];
 const BREAKFAST_TIMES = ['07:00', '08:00', '09:00', '10:00'];
 const LUNCH_TIMES = ['12:30', '13:30', '14:30'];
 const DINNER_TIMES = ['19:30', '20:30', '21:30', '22:30'];
@@ -67,30 +116,78 @@ const TRAIN_SLOTS = [
   { value: 'flexible', label: 'Flexible' },
 ];
 
+function parseJsonSafe<T>(raw: any, fallback: T): T {
+  if (!raw) return fallback;
+  if (typeof raw === 'object') return raw as T;
+  try { return JSON.parse(String(raw)) as T; } catch { return fallback; }
+}
+
 export default function OnboardingScreen() {
-  const { user, lang, completeAiIntake, signOut } = useAppStore();
+  const nav = useNavigation<any>();
+  const route = useRoute<any>();
+  const fromSettings = !!route?.params?.fromSettings;
+  const { user, profile, settings, lang, completeAiIntake, signOut } = useAppStore();
   const displayName = (user?.display_name || 'Member').trim().split(/\s+/)[0];
+  const savedEating = useMemo(() => parseJsonSafe<any>(settings?.eating_schedule_json, {}), [settings?.eating_schedule_json]);
+  const savedFocus = useMemo(() => {
+    if (profile.focusAreas?.length) return profile.focusAreas;
+    return parseJsonSafe<string[]>(settings?.focus_areas_json, ['Chest', 'Arm']);
+  }, [profile.focusAreas, settings?.focus_areas_json]);
+  const savedConcerns = useMemo(() => {
+    const raw = profile.concerns?.length ? profile.concerns : parseJsonSafe<string[]>(settings?.concerns_json, []);
+    return raw.length ? raw : ['No Pain'];
+  }, [profile.concerns, settings?.concerns_json]);
+  const savedHealth = useMemo(() => {
+    const raw = profile.healthConditions?.length
+      ? profile.healthConditions
+      : parseJsonSafe<string[]>(settings?.health_conditions_json, []);
+    return raw.length ? raw : ['Healthy / No conditions'];
+  }, [profile.healthConditions, settings?.health_conditions_json]);
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [gender, setGender] = useState<'male' | 'female' | 'other'>('male');
-  const [age, setAge] = useState('24');
-  const [goal, setGoal] = useState<'build_muscle' | 'lose_weight' | 'keep_fit'>('build_muscle');
-  const [focusAreas, setFocusAreas] = useState<string[]>(['Chest', 'Arm']);
-  const [pushupLevel, setPushupLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate');
-  const [weightKg, setWeightKg] = useState('68');
-  const [heightCm, setHeightCm] = useState('173');
+  const [gender, setGender] = useState<'male' | 'female' | 'other'>(
+    (profile.gender || settings?.gender || 'male') as any,
+  );
+  const [age, setAge] = useState(String(profile.age || settings?.age || '24'));
+  const initGoalRaw = String(profile.mainGoal || profile.goal || settings?.main_goal || settings?.goal_type || 'build_muscle').toLowerCase();
+  const [goal, setGoal] = useState<'build_muscle' | 'lose_weight' | 'keep_fit'>(
+    initGoalRaw.includes('muscle') ? 'build_muscle' : (initGoalRaw.includes('lose') || initGoalRaw.includes('fat')) ? 'lose_weight' : 'keep_fit',
+  );
+  const [focusAreas, setFocusAreas] = useState<string[]>(savedFocus.length ? savedFocus : ['Chest', 'Arm']);
+  const [pushupLevel, setPushupLevel] = useState<'beginner' | 'intermediate' | 'advanced'>(
+    (profile.pushupLevel || settings?.pushup_level || 'intermediate') as any,
+  );
+  const [weightKg, setWeightKg] = useState(String(profile.weightKg || settings?.weight_kg || '68'));
+  const [heightCm, setHeightCm] = useState(String(profile.heightCm || settings?.height_cm || '173'));
+  const [lifestyleType, setLifestyleType] = useState<string>(String(savedEating?.lifestyleType || profile.activityLevel || settings?.activity_level || 'desk'));
+  const [trainingEquipment, setTrainingEquipment] = useState<string>(String(savedEating?.trainingEquipment || 'bodyweight_only'));
+  const [weeklyDays, setWeeklyDays] = useState<number>(Number(profile.weeklyDays || settings?.weekly_days || 5));
 
-  const [concerns, setConcerns] = useState<string[]>(['No Pain']);
-  const [healthConditions, setHealthConditions] = useState<string[]>(['Healthy / No conditions']);
+  const [concerns, setConcerns] = useState<string[]>(savedConcerns);
+  const [painSeverity, setPainSeverity] = useState<'mild' | 'moderate' | 'strict'>(savedEating?.painSeverity || 'mild');
+  const [healthConditions, setHealthConditions] = useState<string[]>(savedHealth);
+  const [exerciseTriggers, setExerciseTriggers] = useState<string[]>(
+    Array.isArray(savedEating?.exerciseTriggers) && savedEating.exerciseTriggers.length
+      ? savedEating.exerciseTriggers
+      : ['No Discomfort'],
+  );
+  const [stressLevel, setStressLevel] = useState<'low' | 'moderate' | 'high'>(savedEating?.stressLevel || 'moderate');
+  const [healthNote, setHealthNote] = useState<string>(String(savedEating?.healthNote || ''));
 
-  const [dietType, setDietType] = useState('high_protein');
-  const [breakfastTime, setBreakfastTime] = useState('08:00');
-  const [lunchTime, setLunchTime] = useState('13:30');
-  const [dinnerTime, setDinnerTime] = useState('20:30');
-  const [mealsPerDay, setMealsPerDay] = useState('4');
-  const [wakeTime, setWakeTime] = useState('06:30');
-  const [bedtimeTime, setBedtimeTime] = useState('23:00');
-  const [preferredWorkoutSlot, setPreferredWorkoutSlot] = useState('morning');
+  const [dietType, setDietType] = useState(String(settings?.diet_type || 'high_protein'));
+  const [waterIntake, setWaterIntake] = useState(String(savedEating?.waterIntake || '2 - 2.5 L'));
+  const [breakfastTime, setBreakfastTime] = useState(String(savedEating?.breakfastTime || '08:00'));
+  const [lunchTime, setLunchTime] = useState(String(savedEating?.lunchTime || '13:30'));
+  const [snackTime, setSnackTime] = useState(String(savedEating?.snackTime || '17:30'));
+  const [dinnerTime, setDinnerTime] = useState(String(savedEating?.dinnerTime || '20:30'));
+  const [mealsPerDay, setMealsPerDay] = useState(String(savedEating?.mealsPerDay || '4'));
+  const [workoutMealTiming, setWorkoutMealTiming] = useState(String(savedEating?.workoutMealTiming || 'Post-Meal Protein'));
+  const [eatingHabit, setEatingHabit] = useState(String(savedEating?.eatingHabit || 'Clean Home Meals'));
+  const [sleepHours, setSleepHours] = useState<string>(String(savedEating?.sleepHours || '7_8'));
+  const [wakeTime, setWakeTime] = useState(String(settings?.wake_time || '06:30'));
+  const [bedtimeTime, setBedtimeTime] = useState(String(settings?.bedtime_time || '23:00'));
+  const [preferredWorkoutSlot, setPreferredWorkoutSlot] = useState(String(savedEating?.preferredWorkoutSlot || 'morning'));
+  const [walkTargetKm, setWalkTargetKm] = useState(String(savedEating?.walkTargetKm || '2.0'));
 
   // Step 4: Live Groq AI Questions
   const [qLoading, setQLoading] = useState(false);
@@ -132,12 +229,21 @@ export default function OnboardingScreen() {
   const buildPayloadBase = () => {
     const cleanConcerns = concerns.filter((c) => c !== 'No Pain');
     const cleanHealth = healthConditions.length ? healthConditions : ['Healthy / No conditions'];
+    const cleanTriggers = exerciseTriggers.filter((t) => t !== 'No Discomfort');
     return {
       gender,
       age: Number(age) || 24,
       goal,
       focusAreas: focusAreas.length ? focusAreas : ['Full Body'],
       pushupLevel,
+      activityLevel: lifestyleType,
+      lifestyleType,
+      trainingEquipment,
+      weeklyDays,
+      painSeverity,
+      exerciseTriggers: cleanTriggers,
+      stressLevel,
+      healthNote: healthNote.trim(),
       weightKg: Number(weightKg) || 68,
       heightCm: Number(heightCm) || 170,
       concerns: cleanConcerns,
@@ -146,8 +252,21 @@ export default function OnboardingScreen() {
       eatingSchedule: {
         breakfastTime: breakfastTime.trim() || '08:00',
         lunchTime: lunchTime.trim() || '13:30',
+        snackTime,
         dinnerTime: dinnerTime.trim() || '20:30',
         mealsPerDay,
+        waterIntake,
+        workoutMealTiming,
+        eatingHabit,
+        sleepHours,
+        preferredWorkoutSlot,
+        walkTargetKm,
+        lifestyleType,
+        trainingEquipment,
+        painSeverity,
+        exerciseTriggers: cleanTriggers,
+        stressLevel,
+        healthNote: healthNote.trim(),
       },
       wakeTime: wakeTime.trim() || '06:30',
       bedtimeTime: bedtimeTime.trim() || '23:00',
@@ -226,8 +345,11 @@ export default function OnboardingScreen() {
               <View style={[styles.progressFill, { width: `${step * 25}%` }]} />
             </View>
           </View>
-          <TouchableOpacity onPress={handleSwitchAccount} style={styles.switchBtn}>
-            <Text style={styles.switchBtnText}>Switch Account</Text>
+          <TouchableOpacity
+            onPress={fromSettings ? () => nav.goBack() : handleSwitchAccount}
+            style={styles.switchBtn}
+          >
+            <Text style={styles.switchBtnText}>{fromSettings ? 'Back to Settings' : 'Switch Account'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -310,6 +432,45 @@ export default function OnboardingScreen() {
                 ))}
               </View>
 
+              <Text style={styles.label}>EQUIPMENT &amp; TRAINING PLACE</Text>
+              <View style={styles.wrapChips}>
+                {EQUIPMENT_OPTIONS.map((eq) => (
+                  <TouchableOpacity
+                    key={eq.value}
+                    style={[styles.pillChip, trainingEquipment === eq.value && styles.pillChipOn]}
+                    onPress={() => setTrainingEquipment(eq.value)}
+                  >
+                    <Text style={[styles.pillChipText, trainingEquipment === eq.value && styles.pillChipTextOn]}>{eq.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.label}>DAILY WORK / LIFESTYLE</Text>
+              <View style={styles.wrapChips}>
+                {LIFESTYLE_OPTIONS.map((lf) => (
+                  <TouchableOpacity
+                    key={lf.value}
+                    style={[styles.pillChip, lifestyleType === lf.value && styles.pillChipOn]}
+                    onPress={() => setLifestyleType(lf.value)}
+                  >
+                    <Text style={[styles.pillChipText, lifestyleType === lf.value && styles.pillChipTextOn]}>{lf.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.label}>WORKOUT DAYS PER WEEK</Text>
+              <View style={styles.wrapChips}>
+                {[3, 4, 5, 6, 7].map((d) => (
+                  <TouchableOpacity
+                    key={d}
+                    style={[styles.timeChip, weeklyDays === d && styles.pillChipOn]}
+                    onPress={() => setWeeklyDays(d)}
+                  >
+                    <Text style={[styles.pillChipText, weeklyDays === d && styles.pillChipTextOn]}>{d} days/wk</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
               <Text style={styles.label}>BODY STATS {bmiValue ? `· BMI ${bmiValue}` : ''}</Text>
               <View style={styles.metricsRow}>
                 <View style={styles.metricBox}>
@@ -372,6 +533,19 @@ export default function OnboardingScreen() {
                 })}
               </View>
 
+              <Text style={styles.label}>PAIN SEVERITY</Text>
+              <View style={styles.row3}>
+                {PAIN_SEVERITIES.map((sv) => (
+                  <TouchableOpacity
+                    key={sv.value}
+                    style={[styles.chipBtn, painSeverity === sv.value && styles.chipBtnOn]}
+                    onPress={() => setPainSeverity(sv.value)}
+                  >
+                    <Text style={[styles.chipText, painSeverity === sv.value && styles.chipTextOn]}>{sv.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
               <Text style={styles.label}>HEALTH CONDITIONS OR ENERGY NOTES</Text>
               <View style={styles.wrapChips}>
                 {HEALTH_OPTIONS.map((hc) => {
@@ -388,12 +562,48 @@ export default function OnboardingScreen() {
                 })}
               </View>
 
+              <Text style={styles.label}>EXERCISE TRIGGERS &amp; RECOVERY STRESS</Text>
+              <View style={styles.wrapChips}>
+                {TRIGGER_OPTIONS.map((tr) => {
+                  const active = exerciseTriggers.includes(tr);
+                  return (
+                    <TouchableOpacity
+                      key={tr}
+                      style={[styles.pillChip, active && styles.pillChipOn]}
+                      onPress={() => toggleMulti(exerciseTriggers, setExerciseTriggers, tr, 'No Discomfort')}
+                    >
+                      <Text style={[styles.pillChipText, active && styles.pillChipTextOn]}>{tr}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <View style={[styles.row3, { marginTop: 10 }]}>
+                {STRESS_OPTIONS.map((st) => (
+                  <TouchableOpacity
+                    key={st.value}
+                    style={[styles.chipBtn, stressLevel === st.value && styles.chipBtnOn]}
+                    onPress={() => setStressLevel(st.value)}
+                  >
+                    <Text style={[styles.chipText, stressLevel === st.value && styles.chipTextOn]}>{st.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.label}>ANY DOCTOR / INJURY NOTE FOR WORKOUT FILTER</Text>
+              <TextInput
+                style={styles.noteInput}
+                value={healthNote}
+                onChangeText={setHealthNote}
+                placeholder="e.g. avoid heavy jumps, neck tight from desk work"
+                placeholderTextColor={colors.textMuted}
+              />
+
               <View style={styles.infoBox}>
                 <Icon name="heartPulse" size={18} color={colors.primary} />
                 <Text style={styles.infoBoxText}>
-                  {concerns.includes('No Pain') && healthConditions.includes('Healthy / No conditions')
+                  {concerns.includes('No Pain') && healthConditions.includes('Healthy / No conditions') && exerciseTriggers.includes('No Discomfort')
                     ? `Full ${goal.replace('_', ' ')} intensity is cleared for ${displayName}.`
-                    : `Safety lock enabled: risky high-impact or joint-stress exercises will be hidden for ${displayName}.`}
+                    : `Safety lock enabled: incompatible jumps/exercises will be hidden for ${displayName} across Home, Discover & Reminders.`}
                 </Text>
               </View>
             </View>
@@ -437,21 +647,51 @@ export default function OnboardingScreen() {
                 ))}
               </View>
 
-              <Text style={styles.label}>DINNER TIME & MEALS / DAY</Text>
+              <Text style={styles.label}>DINNER TIME &amp; EVENING SNACK</Text>
               <View style={styles.wrapChips}>
                 {DINNER_TIMES.map((t) => (
                   <TouchableOpacity key={t} style={[styles.timeChip, dinnerTime === t && styles.pillChipOn]} onPress={() => setDinnerTime(t)}>
-                    <Text style={[styles.pillChipText, dinnerTime === t && styles.pillChipTextOn]}>{t}</Text>
+                    <Text style={[styles.pillChipText, dinnerTime === t && styles.pillChipTextOn]}>Dinner {t}</Text>
                   </TouchableOpacity>
                 ))}
-                {['3', '4+'].map((m) => (
-                  <TouchableOpacity key={m} style={[styles.timeChip, mealsPerDay === m && styles.pillChipOn]} onPress={() => setMealsPerDay(m)}>
-                    <Text style={[styles.pillChipText, mealsPerDay === m && styles.pillChipTextOn]}>{m} meals</Text>
+                {SNACK_TIMES.map((t) => (
+                  <TouchableOpacity key={`sn-${t}`} style={[styles.timeChip, snackTime === t && styles.pillChipOn]} onPress={() => setSnackTime(t)}>
+                    <Text style={[styles.pillChipText, snackTime === t && styles.pillChipTextOn]}>{t === 'No Snack' ? t : `Snack ${t}`}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <Text style={styles.label}>WAKE UP & BEDTIME</Text>
+              <Text style={styles.label}>MEALS / DAY &amp; DAILY WATER INTAKE</Text>
+              <View style={styles.wrapChips}>
+                {['3', '4+', '5+ Muscle'].map((m) => (
+                  <TouchableOpacity key={m} style={[styles.timeChip, mealsPerDay === m && styles.pillChipOn]} onPress={() => setMealsPerDay(m)}>
+                    <Text style={[styles.pillChipText, mealsPerDay === m && styles.pillChipTextOn]}>{m} meals</Text>
+                  </TouchableOpacity>
+                ))}
+                {WATER_OPTIONS.map((w) => (
+                  <TouchableOpacity key={w} style={[styles.timeChip, waterIntake === w && styles.pillChipOn]} onPress={() => setWaterIntake(w)}>
+                    <Text style={[styles.pillChipText, waterIntake === w && styles.pillChipTextOn]}>{w}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.label}>WORKOUT NUTRITION &amp; DIGESTION HABIT</Text>
+              <View style={styles.wrapChips}>
+                {WORKOUT_MEAL_TIMINGS.map((wm) => (
+                  <TouchableOpacity key={wm} style={[styles.pillChip, workoutMealTiming === wm && styles.pillChipOn]} onPress={() => setWorkoutMealTiming(wm)}>
+                    <Text style={[styles.pillChipText, workoutMealTiming === wm && styles.pillChipTextOn]}>{wm}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={[styles.wrapChips, { marginTop: 8 }]}>
+                {EATING_HABITS.map((eh) => (
+                  <TouchableOpacity key={eh} style={[styles.pillChip, eatingHabit === eh && styles.pillChipOn]} onPress={() => setEatingHabit(eh)}>
+                    <Text style={[styles.pillChipText, eatingHabit === eh && styles.pillChipTextOn]}>{eh}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.label}>WAKE UP, BEDTIME &amp; SLEEP HOURS</Text>
               <View style={styles.wrapChips}>
                 {WAKE_TIMES.map((t) => (
                   <TouchableOpacity key={`w-${t}`} style={[styles.timeChip, wakeTime === t && styles.pillChipOn]} onPress={() => setWakeTime(t)}>
@@ -466,8 +706,15 @@ export default function OnboardingScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+              <View style={[styles.wrapChips, { marginTop: 8 }]}>
+                {SLEEP_DURATIONS.map((sd) => (
+                  <TouchableOpacity key={sd} style={[styles.timeChip, sleepHours === sd && styles.pillChipOn]} onPress={() => setSleepHours(sd)}>
+                    <Text style={[styles.pillChipText, sleepHours === sd && styles.pillChipTextOn]}>{SLEEP_LABELS[sd]}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
 
-              <Text style={styles.label}>BEST TIME TO WORK OUT</Text>
+              <Text style={styles.label}>BEST WORKOUT WINDOW &amp; DAILY WALK GOAL</Text>
               <View style={styles.row3}>
                 {TRAIN_SLOTS.map((s) => (
                   <TouchableOpacity
@@ -476,6 +723,13 @@ export default function OnboardingScreen() {
                     onPress={() => setPreferredWorkoutSlot(s.value)}
                   >
                     <Text style={[styles.chipText, preferredWorkoutSlot === s.value && styles.chipTextOn]}>{s.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={[styles.wrapChips, { marginTop: 8 }]}>
+                {WALK_KM_OPTIONS.map((km) => (
+                  <TouchableOpacity key={km} style={[styles.timeChip, walkTargetKm === km && styles.pillChipOn]} onPress={() => setWalkTargetKm(km)}>
+                    <Text style={[styles.pillChipText, walkTargetKm === km && styles.pillChipTextOn]}>Walk {km} km</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -704,7 +958,23 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   metricLabel: { color: '#A1A1AA', fontSize: 11, fontWeight: '700', marginBottom: 4 },
-  metricInput: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', paddingVertical: 2 },
+  metricInput: {
+    color: '#FFFFFF', fontSize: 18, fontWeight: '900', minHeight: 36,
+    paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center',
+  },
+  noteInput: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 48,
+    color: '#FFFFFF',
+    fontSize: 14,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
   infoBox: {
     flexDirection: 'row',
     alignItems: 'center',

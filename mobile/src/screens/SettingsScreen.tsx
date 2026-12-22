@@ -242,11 +242,8 @@ export default function SettingsScreen() {
               icon="flame"
               iconBg="#260B0E"
               title="AI Intake Q&A & Diet Profile"
-              subtitle="Re-ask Groq AI questions & update meal/bedtime filter"
-              onPress={async () => {
-                await useAppStore.getState().restartOnboarding();
-                resetTo('Onboarding');
-              }}
+              subtitle="4-step health, pain, diet, lifestyle & Groq AI exercise filter"
+              onPress={() => nav.navigate('Onboarding', { fromSettings: true })}
             />
 
             {isNewer && !!appUpdateUrl && (

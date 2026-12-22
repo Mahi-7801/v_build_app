@@ -886,7 +886,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#121216', borderRadius: 999, paddingHorizontal: 16, height: 44,
     borderWidth: 1, borderColor: '#23232C',
   },
-  searchInput: { flex: 1, fontSize: 13, color: '#FFFFFF' },
+  searchInput: {
+    flex: 1, fontSize: 13, color: '#FFFFFF',
+    height: '100%', paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center',
+  },
   healthRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 18, marginTop: 10,

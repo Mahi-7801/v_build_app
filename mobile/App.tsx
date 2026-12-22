@@ -111,7 +111,9 @@ export default function App() {
   useEffect(() => {
     if (!ready || showSplash) return;
     if (!navigationRef.isReady()) return;
-    const curr = navigationRef.getCurrentRoute()?.name;
+    const activeRoute = navigationRef.getCurrentRoute();
+    const curr = activeRoute?.name;
+    const fromSettings = curr === 'Onboarding' && !!(activeRoute?.params as any)?.fromSettings;
     const isIntakeDone = !!(settings?.intake_complete || settings?.onboarding_complete);
     if (!user) {
       if (curr && curr !== 'Auth') resetTo('Auth');
@@ -122,7 +124,7 @@ export default function App() {
       : isIntakeDone
         ? 'Main'
         : 'Onboarding';
-    if (curr === 'Auth' || (curr === 'Onboarding' && isIntakeDone)) {
+    if (curr === 'Auth' || (curr === 'Onboarding' && isIntakeDone && !fromSettings)) {
       resetTo(target);
     }
   }, [ready, user?.id, user?.is_admin, settings?.intake_complete, settings?.onboarding_complete, showSplash]);

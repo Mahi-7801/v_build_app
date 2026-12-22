@@ -40,7 +40,7 @@ export type MainTabParamList = {
 
 export type RootStackParamList = {
   Main: undefined;
-  Onboarding: undefined;
+  Onboarding: { fromSettings?: boolean } | undefined;
   Auth: undefined;
   WorkoutDetail: { workoutId?: number; planCode?: string; planId?: number };
   ExerciseDetail: { exerciseId?: number; actionId?: number; name?: string; lottiePath?: string | null };

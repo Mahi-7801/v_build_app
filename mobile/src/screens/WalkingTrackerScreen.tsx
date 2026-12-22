@@ -261,8 +261,16 @@ export default function WalkingTrackerScreen() {
   const [activeTab, setActiveTab] = useState<WalkTab>('live');
   const [nowClock, setNowClock] = useState<Date>(() => new Date());
 
-  // Pre-walk AI planning questions state
-  const [targetKmInput, setTargetKmInput] = useState('2.0');
+  // Pre-walk AI planning questions state (initialized from saved AI intake target if set)
+  const savedWalkKm = useMemo(() => {
+    try {
+      const es = typeof settings?.eating_schedule_json === 'string'
+        ? JSON.parse(settings.eating_schedule_json)
+        : settings?.eating_schedule_json;
+      return es?.walkTargetKm ? String(es.walkTargetKm) : '2.0';
+    } catch { return '2.0'; }
+  }, [settings?.eating_schedule_json]);
+  const [targetKmInput, setTargetKmInput] = useState(savedWalkKm);
   const [walkMode, setWalkMode] = useState<'brisk_liss' | 'gym_recovery' | 'light_stroll'>('brisk_liss');
   const [preFeeling, setPreFeeling] = useState<'fresh' | 'after_meal' | 'tired' | 'sore'>('fresh');
   const [prePlanLoading, setPrePlanLoading] = useState(false);
@@ -270,6 +278,9 @@ export default function WalkingTrackerScreen() {
 
   // Live tracking state
   const [walkState, setWalkState] = useState<WalkState>('idle');
+  useEffect(() => {
+    if (walkState === 'idle' && savedWalkKm) setTargetKmInput(savedWalkKm);
+  }, [savedWalkKm, walkState]);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [distanceMeters, setDistanceMeters] = useState(0);
   const [path, setPath] = useState<CoordPoint[]>([]);
@@ -846,6 +857,8 @@ export default function WalkingTrackerScreen() {
                     keyboardType="decimal-pad"
                     placeholder="km"
                     placeholderTextColor="#71717A"
+                    maxLength={5}
+                    multiline={false}
                   />
                 </View>
 
@@ -1180,8 +1193,9 @@ const styles = StyleSheet.create({
   presetText: { color: '#D4D4D8', fontSize: 11, fontWeight: '700' },
   presetTextOn: { color: '#FFFFFF', fontWeight: '900' },
   kmInput: {
-    width: 56, height: 30, backgroundColor: '#0E0E13', borderWidth: 1, borderColor: '#343440',
-    borderRadius: 8, paddingHorizontal: 8, color: '#FFFFFF', fontSize: 12, fontWeight: '800', textAlign: 'center',
+    minWidth: 68, height: 38, backgroundColor: '#0E0E13', borderWidth: 1, borderColor: '#343440',
+    borderRadius: 10, paddingHorizontal: 10, paddingVertical: 0, includeFontPadding: false,
+    textAlignVertical: 'center', color: '#FFFFFF', fontSize: 13, fontWeight: '800', textAlign: 'center',
   },
   askAiBtn: {
     marginTop: 10, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A',

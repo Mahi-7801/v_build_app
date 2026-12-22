@@ -573,7 +573,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.md, height: 46, ...shadows.card,
   },
-  searchInput: { flex: 1, ...typography.caption, color: colors.text },
+  searchInput: {
+    flex: 1, ...typography.caption, color: colors.text,
+    height: '100%', paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center',
+  },
   searchCount: { ...typography.tiny, color: colors.primaryLight, marginHorizontal: spacing.lg, marginTop: 8, fontWeight: '800' },
 
   weeklyCard: {

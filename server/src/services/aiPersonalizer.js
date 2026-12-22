@@ -51,9 +51,10 @@ function canonicalPainList(rawList = [], healthConditions = []) {
   for (const cond of healthConditions || []) {
     const s = norm(cond);
     if (!s || /healthy|none/.test(s)) continue;
-    if (/bp|heart|asthma|breath|fatigue|diabet/.test(s)) push('ankle', cond);
-    else if (/back|spine|posture/.test(s)) push('lower_back', cond);
-    else if (/knee|joint|injury/.test(s)) push('knee', cond);
+    if (/bp|heart|asthma|breath|fatigue|diabet|thyroid|pcos|surgery|dizz|reflux/.test(s)) push('ankle', cond);
+    else if (/back|spine|posture|sciatica|disc/.test(s)) push('lower_back', cond);
+    else if (/knee|joint|injury|click/.test(s)) push('knee', cond);
+    else if (/wrist/.test(s)) push('wrist', cond);
   }
   return out;
 }
@@ -257,13 +258,18 @@ function buildContextFallbackQuestions(profile = {}, userName = 'Member') {
  */
 async function generateDynamicIntakeQuestions(profile = {}, userName = 'Member') {
   const goal = normalizeGoal(profile.goal);
-  const pains = canonicalPainList(profile.concerns, profile.healthConditions);
+  const pains = canonicalPainList(profile.concerns, [
+    ...(profile.healthConditions || []),
+    ...(Array.isArray(profile.exerciseTriggers) ? profile.exerciseTriggers : []),
+    profile.healthNote || '',
+  ]);
   const { bmi, bmiCategory } = computeBmi(profile.weightKg, profile.heightCm);
   const eatingStr = summarizeEating(profile.eatingSchedule);
   const bedtime = profile.bedtimeTime || '23:00';
   const wakeTime = profile.wakeTime || '06:30';
   const focusList = Array.isArray(profile.focusAreas) && profile.focusAreas.length ? profile.focusAreas : ['Full Body'];
   const healthList = Array.isArray(profile.healthConditions) ? profile.healthConditions : [];
+  const triggersList = Array.isArray(profile.exerciseTriggers) ? profile.exerciseTriggers : [];
   const langLabel = profile.lang === 'te' ? 'English (simple natural terms)' : 'English';
 
   const systemPrompt = `You are an elite personal trainer & sports nutritionist interviewing a newly registered app user to strictly filter every workout they will see in the app.
@@ -291,14 +297,15 @@ Return ONLY valid JSON:
 - Gender: ${profile.gender || 'not specified'}, Age: ${profile.age || 'adult'}
 - Goal: ${goal} (${goal === 'build_muscle' ? 'muscle gain / physique building' : goal === 'lose_weight' ? 'fat loss / weight reduction' : 'fitness, mobility & daily vitality'})
 - Focus Body Areas: ${focusList.join(', ')}
-- Level: ${profile.pushupLevel || 'beginner'}
+- Level: ${profile.pushupLevel || 'beginner'}, Equipment: ${profile.trainingEquipment || 'flexible'}, Lifestyle: ${profile.lifestyleType || 'moderate'}
 - Body Metrics: Weight=${profile.weightKg || '?'} kg, Height=${profile.heightCm || '?'} cm${bmi ? ` (BMI ${bmi} - ${bmiCategory})` : ''}
 - Health Conditions: ${healthList.length ? healthList.join(', ') : 'None reported'}
-- Joint Pain Areas: ${pains.length ? pains.map((p) => p.label).join(', ') : 'None reported'}
-- Diet Type: ${profile.dietType || 'balanced'}
-- Eating / Meal Schedule: ${eatingStr}
-- Wake Time: ${wakeTime}, Bedtime: ${bedtime}
-- Preferred Workout Window: ${profile.preferredWorkoutSlot || 'flexible'}
+- Joint Pain Areas (${profile.painSeverity || 'mild'}): ${pains.length ? pains.map((p) => p.label).join(', ') : 'None reported'}
+- Exercise Triggers / Stress: ${triggersList.length ? triggersList.join(', ') : 'None'}; Stress=${profile.stressLevel || 'moderate'}${profile.healthNote ? `; Note="${profile.healthNote}"` : ''}
+- Diet Type: ${profile.dietType || 'balanced'}; Habits: ${profile.eatingSchedule?.eatingHabit || 'balanced'}; Water: ${profile.eatingSchedule?.waterIntake || '2-2.5L'}
+- Eating / Meal Schedule: ${eatingStr}; Workout Meal Timing: ${profile.eatingSchedule?.workoutMealTiming || 'flexible'}
+- Wake Time: ${wakeTime}, Bedtime: ${bedtime}, Sleep Hours: ${profile.eatingSchedule?.sleepHours || '7-8'}
+- Preferred Workout Window: ${profile.preferredWorkoutSlot || 'flexible'}; Daily Walk Goal: ${profile.eatingSchedule?.walkTargetKm || '2.0'} km
 - Output Language: ${langLabel}
 
 Make each question hyper-specific to THIS person (e.g., if gym/muscle builder, probe weights vs calisthenics, pre/post-meal protein window around ${profile.eatingSchedule?.lunchTime || '13:30'} & ${profile.eatingSchedule?.dinnerTime || '20:30'}, hypertrophy split & sleep recovery before ${bedtime}; if weight loss or pain/health issue, probe joint impact, energy peaks, meal-to-bedtime gap & sustainable stamina). Every option array must have 3 distinct choices.`;
@@ -368,7 +375,13 @@ function formatClockMinutes(total) {
 
 function buildDeterministicFilterSpec(profile = {}, qaPairs = [], userName = 'Member') {
   const goal = normalizeGoal(profile.goal);
-  const pains = canonicalPainList(profile.concerns, profile.healthConditions);
+  const eatingObj = (profile.eatingSchedule && typeof profile.eatingSchedule === 'object') ? profile.eatingSchedule : {};
+  const pains = canonicalPainList(profile.concerns, [
+    ...(profile.healthConditions || []),
+    ...(Array.isArray(profile.exerciseTriggers) ? profile.exerciseTriggers : []),
+    ...(Array.isArray(eatingObj.exerciseTriggers) ? eatingObj.exerciseTriggers : []),
+    profile.healthNote || eatingObj.healthNote || '',
+  ]);
   const focusAreas = Array.isArray(profile.focusAreas) && profile.focusAreas.length
     ? profile.focusAreas.map((f) => String(f).trim())
     : ['Full Body'];
@@ -386,18 +399,31 @@ function buildDeterministicFilterSpec(profile = {}, qaPairs = [], userName = 'Me
     qaText.push(`${v} ${lbl}`);
   }
   const combinedQa = qaText.join(' ');
+  const eqPref = norm(profile.trainingEquipment || eatingObj.trainingEquipment || '');
+  const painSeverity = norm(profile.painSeverity || eatingObj.painSeverity || 'mild');
+  const sleepHours = norm(profile.sleepHours || eatingObj.sleepHours || '');
+  const stressLevel = norm(profile.stressLevel || eatingObj.stressLevel || '');
+  const lifestyleType = norm(profile.lifestyleType || profile.activityLevel || eatingObj.lifestyleType || '');
+  const waterIntake = norm(eatingObj.waterIntake || '');
+  const workoutMealTiming = norm(eatingObj.workoutMealTiming || '');
+  const healthNoteStr = norm(profile.healthNote || eatingObj.healthNote || '');
 
-  const bodyweightOnly = /bodyweight|no equipment|without equipment/.test(combinedQa)
+  const bodyweightOnly = eqPref === 'bodyweight_only'
+    || /bodyweight|no equipment|without equipment/.test(combinedQa)
     || qaMap.equipment_style?.v === 'bodyweight_only';
   const lowImpactOnly = pains.length > 0
+    || /moderate|strict/.test(painSeverity) && pains.length > 0
+    || /under_6|< 6/.test(sleepHours)
+    || /high/.test(stressLevel)
+    || /reflux|dizz|shortness|surgery|sciatica|disc/.test(`${healthNoteStr} ${combinedQa}`)
     || /low[- ]?impact|no jumping|joint[- ]?friendly|recovery guard|under_6|asthma|heart|bp/.test(combinedQa)
-    || (profile.healthConditions || []).some((c) => /bp|heart|asthma|breath|fatigue|diabet|joint|injury/i.test(c));
+    || (profile.healthConditions || []).some((c) => /bp|heart|asthma|breath|fatigue|diabet|joint|injury|thyroid|pcos|sciatica|disc|surgery/i.test(c));
   const quickDurationOnly = /quick_10_15|10\s*-\s*15|express|under 6|under_6/.test(combinedQa);
   const preferExtended = /extended_25|25\s*-\s*35/.test(combinedQa);
 
   let maxLevelNum = baseLevelNum;
-  if (lowImpactOnly && pains.length >= 2) maxLevelNum = Math.min(maxLevelNum, 2);
-  if (/under 6|under_6|fatigue|heart|bp/.test(combinedQa) || (profile.healthConditions || []).some((c) => /heart|bp|asthma/i.test(c))) {
+  if (lowImpactOnly && (pains.length >= 2 || /strict|moderate/.test(painSeverity))) maxLevelNum = Math.min(maxLevelNum, 2);
+  if (/under_6|< 6|under 6/.test(sleepHours) || /high/.test(stressLevel) || /under 6|under_6|fatigue|heart|bp/.test(combinedQa) || (profile.healthConditions || []).some((c) => /heart|bp|asthma|surgery|sciatica/i.test(c))) {
     maxLevelNum = Math.min(maxLevelNum, 2);
   }
   if (goal === 'build_muscle' && !lowImpactOnly && baseLevelNum >= 2) {
@@ -439,10 +465,19 @@ function buildDeterministicFilterSpec(profile = {}, qaPairs = [], userName = 'Me
   if (bodyweightOnly) {
     ['dumbbell', 'barbell', 'kettlebell', 'with equipment', 'gym'].forEach((k) => excludeKeywords.add(k));
   }
+  if (/desk|sitting|student/.test(lifestyleType)) {
+    ['stretch', 'posture', 'neck', 'back'].forEach((k) => preferKeywords.add(k));
+  }
   if (lowImpactOnly) {
     ['hiit', 'jump', 'burpee', 'tabata', 'explosive'].forEach((k) => excludeKeywords.add(k));
     preferKeywords.add('stretch');
     preferKeywords.add('low impact');
+  }
+  if (/low|<1\.5|< 1\.5/.test(waterIntake)) {
+    preferKeywords.add('hydration');
+  }
+  if (/reflux/.test(`${workoutMealTiming} ${healthNoteStr}`)) {
+    excludeKeywords.add('crunch');
   }
 
   const eating = profile.eatingSchedule || {};
@@ -460,12 +495,12 @@ function buildDeterministicFilterSpec(profile = {}, qaPairs = [], userName = 'Me
   const suggestedEveningTime = formatClockMinutes(Math.max(1020, Math.min(1260, eveningMin)));
 
   const nutritionAdvice = goal === 'build_muscle'
-    ? `Target 25-30g protein after workouts aligned with your ${eating.breakfastTime || '08:00'} breakfast & ${eating.dinnerTime || '20:30'} dinner.`
+    ? `Target 25-30g protein after workouts aligned with your ${eating.breakfastTime || '08:00'} breakfast & ${eating.dinnerTime || '20:30'} dinner${waterIntake ? ` (${waterIntake} water daily)` : ''}.`
     : goal === 'lose_weight'
-      ? `Keep dinner light around ${eating.dinnerTime || '20:00'} with a 2-3 hour digestion gap before ${profile.bedtimeTime || '23:00'} sleep.`
-      : `Stay hydrated before ${eating.breakfastTime || '08:00'} and finish dinner by ${eating.dinnerTime || '20:30'} for clean energy.`;
+      ? `Keep dinner light around ${eating.dinnerTime || '20:00'} with a 2-3 hour digestion gap before ${profile.bedtimeTime || '23:00'} sleep${waterIntake ? ` & ${waterIntake} water` : ''}.`
+      : `Stay hydrated (${waterIntake || '2.5L'}) before ${eating.breakfastTime || '08:00'} and finish dinner by ${eating.dinnerTime || '20:30'} for clean energy.`;
 
-  const sleepAdvice = `Finish active workouts at least 90 mins before your ${profile.bedtimeTime || '23:00'} bedtime; only gentle stretching fits right before sleep.`;
+  const sleepAdvice = `Finish active workouts at least 90 mins before your ${profile.bedtimeTime || '23:00'} bedtime (${sleepHours || '7-8'} sleep); gentle stretching fits evenings.`;
 
   return {
     userName,
@@ -476,6 +511,9 @@ function buildDeterministicFilterSpec(profile = {}, qaPairs = [], userName = 'Me
     maxDurationMin: quickDurationOnly ? 16 : preferExtended ? 45 : 30,
     equipmentMode: bodyweightOnly ? 'bodyweight_only' : 'flexible',
     lowImpactOnly,
+    painSeverity,
+    lifestyleType: lifestyleType || 'moderate',
+    walkTargetKm: eatingObj.walkTargetKm || '2.0',
     pains: pains.map((p) => p.label),
     painKeys: pains.map((p) => p.key),
     preferKeywords: [...preferKeywords],
@@ -486,7 +524,7 @@ function buildDeterministicFilterSpec(profile = {}, qaPairs = [], userName = 'Me
     suggestedEveningTime,
     filterTag: `${goal.toUpperCase()}_${focusAreas[0]?.toUpperCase().replace(/\s+/g, '_') || 'FULL'}`,
     headline: `${goal === 'build_muscle' ? 'Muscle & Strength' : goal === 'lose_weight' ? 'Fat Burn & Slimming' : 'Fit & Mobility'} · Tailored for ${userName}`,
-    coachingSummary: `Curated strictly for ${userName}'s ${focusAreas.join(' + ')} focus, ${summarizeEating(eating)}, bedtime ${profile.bedtimeTime || '23:00'}${pains.length ? `, and joint safety (${pains.map((p) => p.label).join(', ')})` : ''}.`,
+    coachingSummary: `Curated strictly for ${userName}'s ${focusAreas.join(' + ')} focus, ${lifestyleType || 'daily'} routine, ${summarizeEating(eating)}, bedtime ${profile.bedtimeTime || '23:00'}${pains.length ? `, and health safety (${pains.map((p) => p.label).join(', ')})` : ''}.`,
   };
 }
 
@@ -553,6 +591,12 @@ function buildEffectiveFilterSpec(snap = {}) {
       eatingSchedule: snap.eatingSchedule,
       bedtimeTime: snap.bedtimeTime,
       wakeTime: snap.wakeTime,
+      trainingEquipment: snap.trainingEquipment || snap.eatingSchedule?.trainingEquipment,
+      lifestyleType: snap.lifestyleType || snap.activityLevel || snap.eatingSchedule?.lifestyleType,
+      painSeverity: snap.painSeverity || snap.eatingSchedule?.painSeverity,
+      exerciseTriggers: snap.exerciseTriggers || snap.eatingSchedule?.exerciseTriggers,
+      stressLevel: snap.stressLevel || snap.eatingSchedule?.stressLevel,
+      healthNote: snap.healthNote || snap.eatingSchedule?.healthNote,
     },
     Array.isArray(snap.intakeQa) ? snap.intakeQa : [],
     snap.userName || 'Member',

@@ -173,7 +173,10 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2,
   },
   fieldIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#260B0E', borderWidth: 1, borderColor: '#52141A', alignItems: 'center', justifyContent: 'center' },
-  input: { flex: 1, color: C.white, fontSize: 15, fontWeight: '600' },
+  input: {
+    flex: 1, color: C.white, fontSize: 15, fontWeight: '600',
+    height: '100%', paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center',
+  },
   errorBox: { backgroundColor: '#2A0B0E', borderWidth: 1, borderColor: '#7F1D1D', borderRadius: 12, padding: 12 },
   error: { color: '#FCA5A5', fontSize: 13, fontWeight: '600' },
 

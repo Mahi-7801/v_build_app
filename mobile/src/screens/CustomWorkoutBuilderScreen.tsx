@@ -283,7 +283,8 @@ const styles = StyleSheet.create({
   nameBox: { marginHorizontal: spacing.lg, marginBottom: spacing.xs },
   nameInput: {
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
-    paddingHorizontal: spacing.md, height: 46, color: colors.text, fontSize: 14, fontWeight: '600',
+    paddingHorizontal: spacing.md, paddingVertical: 0, height: 48, color: colors.text, fontSize: 14, fontWeight: '600',
+    includeFontPadding: false, textAlignVertical: 'center',
   },
   filters: { flexGrow: 0, marginTop: spacing.sm },
   filterRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: 4 },

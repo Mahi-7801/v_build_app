@@ -1771,6 +1771,12 @@ router.post('/intake-questions', requireAuth, async (req, res, next) => {
       bedtimeTime: body.bedtimeTime || snap.bedtimeTime || '23:00',
       wakeTime: body.wakeTime || snap.wakeTime || '06:30',
       preferredWorkoutSlot: body.preferredWorkoutSlot || 'flexible',
+      trainingEquipment: body.trainingEquipment || body.eatingSchedule?.trainingEquipment || 'flexible',
+      lifestyleType: body.lifestyleType || body.activityLevel || body.eatingSchedule?.lifestyleType || 'moderate',
+      painSeverity: body.painSeverity || body.eatingSchedule?.painSeverity || 'mild',
+      exerciseTriggers: Array.isArray(body.exerciseTriggers) ? body.exerciseTriggers : (body.eatingSchedule?.exerciseTriggers || []),
+      stressLevel: body.stressLevel || body.eatingSchedule?.stressLevel || 'moderate',
+      healthNote: body.healthNote || body.eatingSchedule?.healthNote || '',
       lang: body.lang || snap.language || 'en',
     };
     const out = await generateDynamicIntakeQuestions(profile, snap.userName || req.user.display_name || 'Member');
@@ -1822,6 +1828,12 @@ router.post('/intake-complete', requireAuth, async (req, res, next) => {
       eatingSchedule,
       bedtimeTime: b.bedtimeTime || '23:00',
       wakeTime: b.wakeTime || '06:30',
+      trainingEquipment: b.trainingEquipment || eatingSchedule?.trainingEquipment,
+      lifestyleType: b.lifestyleType || b.activityLevel || eatingSchedule?.lifestyleType,
+      painSeverity: b.painSeverity || eatingSchedule?.painSeverity,
+      exerciseTriggers: b.exerciseTriggers || eatingSchedule?.exerciseTriggers,
+      stressLevel: b.stressLevel || eatingSchedule?.stressLevel,
+      healthNote: b.healthNote || eatingSchedule?.healthNote,
       lang: activeLang,
     }, qaPairs, userName);
 

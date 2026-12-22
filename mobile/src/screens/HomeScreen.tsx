@@ -1892,7 +1892,10 @@ const styles = StyleSheet.create({
     borderRadius: 999, paddingHorizontal: 16, height: 46,
     borderWidth: 1, borderColor: '#23232C',
   },
-  searchInput: { flex: 1, fontSize: 14, color: '#FFFFFF', fontWeight: '500' },
+  searchInput: {
+    flex: 1, fontSize: 14, color: '#FFFFFF', fontWeight: '500',
+    height: '100%', paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center',
+  },
   searchResultBox: {
     marginHorizontal: 18, marginTop: 8, backgroundColor: '#121216',
     borderRadius: 14, borderWidth: 1, borderColor: '#23232C', overflow: 'hidden', ...shadows.card,
@@ -2172,7 +2175,8 @@ const styles = StyleSheet.create({
   mChipTextOn: { color: colors.white, fontWeight: '800' },
   modalInput: {
     marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
-    paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: colors.text,
+    paddingHorizontal: 12, paddingVertical: 10, minHeight: 46, fontSize: 13, color: colors.text,
+    includeFontPadding: false, textAlignVertical: 'center',
   },
   modalPrimaryBtn: { backgroundColor: '#E50914', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
   modalPrimaryText: { color: colors.white, fontSize: 13, fontWeight: '900' },
