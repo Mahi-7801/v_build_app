@@ -1045,8 +1045,8 @@ async function ensureMissingWorkoutsAndLists() {
 
       if (spec.exploreId) {
         await db.query(
-          'UPDATE explore_workouts SET plan_code = ?, category = ? WHERE id = ?',
-          [spec.code, spec.category, spec.exploreId]
+          'UPDATE explore_workouts SET plan_code = ? WHERE id = ?',
+          [spec.code, spec.exploreId]
         );
       }
     }
