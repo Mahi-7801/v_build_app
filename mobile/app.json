@@ -19,15 +19,16 @@
       "package": "homeworkout.homeworkouts.noequipment.rebuild",
       "versionCode": 26,
       "permissions": [
-        "POST_NOTIFICATIONS",
-        "SCHEDULE_EXACT_ALARM",
-        "RECEIVE_BOOT_COMPLETED",
-        "VIBRATE",
-        "WAKE_LOCK",
-        "READ_MEDIA_IMAGES",
-        "READ_EXTERNAL_STORAGE",
-        "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE",
+        "android.permission.WAKE_LOCK",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -54,10 +55,10 @@
         }
       ]
     ],
-    "owner": "mahi7801",
+    "owner": "mahibujjipapa",
     "extra": {
       "eas": {
-        "projectId": "902d521a-f329-47bf-b059-c8dee19eb549"
+        "projectId": "aadd50a7-1067-44e9-b09e-b8a3a7a192d7"
       }
     }
   }
