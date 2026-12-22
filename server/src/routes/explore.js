@@ -74,7 +74,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
     });
     const filteredWorkouts = validWorkouts.filter((w) => filterExploreWorkout(w, t(w.name_key), t(w.description_key)));
     const freeOrAllPool = isPro ? validWorkouts : validWorkouts.filter((w) => String(w.lock_state || '') !== '1_1');
-    const activeWorkouts = filteredWorkouts.length >= 2 ? filteredWorkouts : freeOrAllPool;
+    const activeWorkouts = userSpec ? filteredWorkouts : freeOrAllPool;
 
     const workoutById = new Map(activeWorkouts.map((w) => [w.id, w]));
     const listById = new Map(lists.map((l) => [l.id, l]));

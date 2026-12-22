@@ -594,8 +594,9 @@ function scorePlanForUser(plan, planExercises, spec) {
     return { allowed: false, hardBlocked: false, reason: 'internal_variant', score: -999 };
   }
   const titleText = norm(`${plan.name || ''} ${plan.category || ''} ${plan.code || ''} ${plan.focus_area || ''}`);
-  const safeTitleText = titleText.replace(/\bno[\s_-]+(?:jumping|jump|push[- ]?ups?|crunch(?:es)?)\b/g, ' ');
+  const safeTitleText = titleText.replace(/\bno[\s_-]+(?:jumping|jump|push[- ]?ups?|crunch(?:es)?|equipment)\b/g, ' ');
   const isStretch = isStretchPlanObj(plan);
+  const explicitlyLowImpact = /\blow[\s_-]?impact\b|\bno[\s_-]+jumping\b/.test(titleText);
 
   // 1. Strict Pain & Health Safety Gate
   for (const pk of spec.painKeys || []) {
@@ -606,8 +607,15 @@ function scorePlanForUser(plan, planExercises, spec) {
       }
     }
   }
-  if (spec.lowImpactOnly && /hiit|tabata|jump|burpee|explosive/i.test(safeTitleText) && !isStretch) {
+  const hasHighImpactExercise = (planExercises || []).some((e) => /\bjump|burpee|\bhop\b|high knee|skipping/i.test(`${e.name || ''} ${e.slug || ''}`));
+  if (spec.lowImpactOnly && !isStretch && (hasHighImpactExercise || (!explicitlyLowImpact && /hiit|tabata|jump|burpee|explosive/i.test(safeTitleText)))) {
     return { allowed: false, hardBlocked: true, reason: 'high_impact_blocked', score: -500 };
+  }
+
+  // Health conditions safety: never allow L3 advanced extreme intensity for heart/BP/asthma/diabetes/fatigue
+  const pLevel = getPlanLevelNum(plan);
+  if (spec.lowImpactOnly && pLevel >= 3 && !isStretch) {
+    return { allowed: false, hardBlocked: true, reason: 'intense_health_guard', score: -450 };
   }
 
   // 2. Strict Opposite-Goal & Equipment Exclusion Gate
@@ -621,21 +629,23 @@ function scorePlanForUser(plan, planExercises, spec) {
     }
   }
 
-  if (spec.equipmentMode === 'bodyweight_only' && /dumbbell|barbell|kettlebell|equipment|gym/i.test(safeTitleText)) {
+  if (spec.equipmentMode === 'bodyweight_only' && /barbell|kettlebell|gym/i.test(safeTitleText)) {
     return { allowed: false, hardBlocked: false, reason: 'requires_equipment', score: -200 };
   }
 
   // Additional AI exclude keywords (soft/hard exclusion)
   for (const kw of spec.excludeKeywords || []) {
-    if (kw && safeTitleText.includes(norm(kw)) && !isStretch) {
+    const nkw = norm(kw);
+    if (!nkw || isStretch) continue;
+    if (/^(hiit|jump)$/.test(nkw) && explicitlyLowImpact) continue;
+    if (safeTitleText.includes(nkw)) {
       return { allowed: false, hardBlocked: false, reason: `exclude_${kw}`, score: -100 };
     }
   }
 
-  // Level check
-  const pLevel = getPlanLevelNum(plan);
+  // Level preference (Discover still keeps health-safe L1/L2 plans for filter chips)
   if (pLevel > (spec.maxLevelNum || 3) && !isStretch) {
-    return { allowed: false, hardBlocked: false, reason: 'above_level', score: -80 };
+    return { allowed: false, hardBlocked: false, reason: 'above_level', score: -40 };
   }
 
   // Duration check (normalize multi-day aggregate durations)
@@ -751,16 +761,30 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
     .filter((s) => s.allowed)
     .sort((a, b) => b.score - a.score);
 
-  // Filter out internal raw difficulty variants & stretch/day floods from general selection
-  if (matchedAll.length < 6) {
-    const fallbackAllowed = scored
-      .filter((s) => !s.allowed && !s.hardBlocked && s.reason !== 'internal_variant' && !String(s.reason || '').startsWith('off_goal_') && s.reason !== 'requires_equipment')
-      .sort((a, b) => b.score - a.score);
-    matchedAll = [...matchedAll, ...fallbackAllowed.slice(0, 6 - matchedAll.length)];
+  // Discover catalog: strictly enforce health/pain safety, off-goal & excludeKeywords & PRO gate,
+  // while keeping health-safe L1/L2 levels and >=15 min durations available for filter chips.
+  const discoverAll = scored
+    .filter((s) => {
+      if (s.allowed) return true;
+      if (s.hardBlocked) return false;
+      if (s.reason === 'above_level' || s.reason === 'too_long') {
+        const lvl = getPlanLevelNum(s.plan);
+        if (spec.lowImpactOnly && lvl >= 3 && !isStretchPlanObj(s.plan)) return false;
+        return true;
+      }
+      return false;
+    })
+    .sort((a, b) => (b.allowed ? 1000 : 0) + b.score - ((a.allowed ? 1000 : 0) + a.score));
+
+  if (matchedAll.length < 4) {
+    const existingIds = new Set(matchedAll.map((m) => m.plan.id));
+    const safeExtra = discoverAll.filter((s) => !existingIds.has(s.plan.id));
+    matchedAll = [...matchedAll, ...safeExtra.slice(0, 4 - matchedAll.length)];
   }
 
-  const proLockedCount = matchedAll.filter((m) => !!m.plan.is_pro).length;
+  const proLockedCount = discoverAll.filter((m) => !!m.plan.is_pro).length;
   const matched = isPro ? matchedAll : matchedAll.filter((m) => !m.plan.is_pro);
+  const discoverMatched = isPro ? discoverAll : discoverAll.filter((m) => !m.plan.is_pro);
 
   const cards = matched.map((m) => formatPlanCard({
     ...m.plan,
@@ -768,13 +792,27 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
     _matchScore: m.score,
   }));
 
+  const discoverCards = discoverMatched.map((m) => formatPlanCard({
+    ...m.plan,
+    _matchReason: `Health-safe for ${spec.pains.length ? spec.pains.join(', ') : spec.goal.replace('_', ' ')}`,
+    _matchScore: m.score,
+  }));
+
+  const hasHealthIntake = !!(
+    snap.intakeComplete
+    || (Array.isArray(snap.concerns) && snap.concerns.some((c) => c && !/no pain|none/i.test(c)))
+    || (Array.isArray(snap.healthConditions) && snap.healthConditions.some((c) => c && !/healthy|none/i.test(c)))
+    || (snap.aiFilterProfile && typeof snap.aiFilterProfile === 'object')
+  );
+
   const nonStretchCards = cards.filter((c) => !isStretchPlanObj(c));
+  const nonStretchDiscover = discoverCards.filter((c) => !isStretchPlanObj(c));
   const heroChallenge = nonStretchCards.find((c) => /full[\s_-]?body|challenge|chest|\barm\b|fat burn|sculpt/i.test(c.name)) || nonStretchCards[0] || cards[0] || null;
-  const challenges = nonStretchCards.filter((c) => /challenge|28|days|chest|\barm\b|fat burn|full body|sculpt/i.test(`${c.name} ${c.category}`)).slice(0, 4);
-  const picksForYou = nonStretchCards.filter((c) => !c.isPro || c.matchScore >= 25).slice(0, 4);
-  const forBeginners = nonStretchCards.filter((c) => c.levelNum === 1).slice(0, 4);
-  const fastWorkouts = nonStretchCards.filter((c) => c.minutes <= 16).slice(0, 4);
-  const stretchPlans = cards.filter((c) => isStretchPlanObj(c)).slice(0, 6);
+  const challenges = (nonStretchCards.length ? nonStretchCards : nonStretchDiscover).filter((c) => /challenge|28|days|chest|\barm\b|fat burn|full body|sculpt/i.test(`${c.name} ${c.category}`)).slice(0, 4);
+  const picksForYou = (nonStretchCards.filter((c) => !c.isPro || c.matchScore >= 25).length ? nonStretchCards : nonStretchDiscover).slice(0, 4);
+  const forBeginners = nonStretchDiscover.filter((c) => c.levelNum === 1).slice(0, 4);
+  const fastWorkouts = (nonStretchCards.filter((c) => c.minutes <= 16).length ? nonStretchCards.filter((c) => c.minutes <= 16) : nonStretchDiscover.filter((c) => c.minutes <= 16)).slice(0, 4);
+  const stretchPlans = discoverCards.filter((c) => isStretchPlanObj(c)).slice(0, 6);
 
   // Order Body Focus tabs starting with the user's chosen focusAreas (never static order for everyone!)
   const canonicalTabs = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'];
@@ -893,16 +931,17 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
   return {
     proActive: isPro,
     proLockedCount,
+    hasHealthIntake,
     filterProfile: spec,
-    filteredPlans: cards,
+    filteredPlans: discoverCards,
     sections: {
       heroChallenge,
-      challenges: challenges.length ? challenges : cards.slice(0, 3),
-      picksForYou: picksForYou.length ? picksForYou : cards.slice(0, 4),
-      forBeginners: forBeginners.length ? forBeginners : cards.slice(0, 4),
-      fastWorkouts: fastWorkouts.length ? fastWorkouts : cards.slice(0, 4),
-      stretchPlans: stretchPlans.length ? stretchPlans : cards.slice(-3),
-      popularGoals: popularGoals.length ? popularGoals : cards.slice(0, 4),
+      challenges: challenges.length ? challenges : nonStretchDiscover.slice(0, 3),
+      picksForYou: picksForYou.length ? picksForYou : nonStretchDiscover.slice(0, 4),
+      forBeginners: forBeginners.length ? forBeginners : nonStretchDiscover.slice(0, 4),
+      fastWorkouts: fastWorkouts.length ? fastWorkouts : nonStretchDiscover.slice(0, 4),
+      stretchPlans,
+      popularGoals: popularGoals.length ? popularGoals : nonStretchDiscover.slice(0, 4),
       bodyFocusTabs: safeTabs,
       bodyFocusWorkouts,
       justForYouExercises: safeExercises.slice(0, 12),

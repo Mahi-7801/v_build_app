@@ -7,7 +7,7 @@ import {
 import type { Settings, User } from '../types';
 import type { LevelKey } from '../data/workoutFilters';
 
-export type WorkoutFilter = { category: string; level: LevelKey };
+export type WorkoutFilter = { category: string; level: LevelKey; minMinutes?: number };
 
 // Versioned so installing the 10-step onboarding always shows it first,
 // even if an older build previously stored the 4-step onboarding flag.
@@ -173,7 +173,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   quote: 'The body achieves what the mind believes.',
   catalogVersion: 0,
   bumpCatalog: () => set((s) => ({ catalogVersion: s.catalogVersion + 1 })),
-  workoutFilter: { category: '', level: 'all' },
+  workoutFilter: { category: '', level: 'all', minMinutes: 0 },
   setWorkoutFilter: (patch) => set((s) => ({ workoutFilter: { ...s.workoutFilter, ...patch } })),
 
   init: async () => {

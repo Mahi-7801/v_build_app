@@ -4,14 +4,17 @@ export type LevelKey = 'all' | '1' | '2' | '3' | 'pro';
 const CATEGORY_ALIASES: Record<string, string> = {
   'full body': 'full_body',
   fullbody: 'full_body',
-  'keep fit': 'full_body',
-  keep_fit: 'full_body',
+  'keep fit': 'keep_fit',
+  keep_fit: 'keep_fit',
   shoulders: 'shoulder',
   shoulder: 'shoulder',
   arm: 'arms',
   arms: 'arms',
   'arm & shoulder': 'arms',
   forearm: 'arms',
+  'with equipment': 'equipment',
+  equipment: 'equipment',
+  dumbbell: 'equipment',
   'build muscle': 'arms',
   build_muscle: 'arms',
   abs: 'abs',
@@ -24,8 +27,8 @@ const CATEGORY_ALIASES: Record<string, string> = {
   'butt & leg': 'legs',
   'lower body': 'legs',
   hiit: 'hiit',
-  'burn fat': 'hiit',
-  fat_burn: 'hiit',
+  'burn fat': 'fat_burn',
+  fat_burn: 'fat_burn',
   stretch: 'stretch',
   stretches: 'stretch',
   stretching: 'stretch',
@@ -115,6 +118,16 @@ export function matchesCategoryFilter(
     if (cat === 'full_body' && !/\bupper body\b/.test(title)) return true;
     if (cat === 'hiit' && /burn|fat|calorie|7[\s_-]?min|stay in shape/.test(title)) return true;
     return false;
+  }
+  if (target === 'equipment') {
+    return cat === 'arms' || /dumbbell|resistance|equipment|band|bicep|tricep|forearm|\barm\b/.test(title);
+  }
+  if (target === 'fat_burn') {
+    return cat === 'hiit' || /fat burn|burn|lose fat|calorie|hiit|tabata|full body low impact/.test(title);
+  }
+  if (target === 'keep_fit') {
+    if (/last longer|stamina_core_pelvic/.test(title)) return false;
+    return cat === 'full_body' || cat === 'abs' || cat === 'arms' || cat === 'legs' || /keep fit|low impact|toning|core|mobility/.test(title);
   }
   if (target === 'hiit') {
     return cat === 'hiit' || /hiit|tabata|fat burn/.test(title);

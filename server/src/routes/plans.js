@@ -5,6 +5,38 @@ const { loadUserFilterSpecForUserId, scorePlanForUser } = require('../services/a
 
 const router = express.Router();
 
+const CATEGORY_ALIASES = {
+  'full body': 'full_body',
+  fullbody: 'full_body',
+  'keep fit': 'full_body',
+  keep_fit: 'full_body',
+  shoulders: 'shoulder',
+  shoulder: 'shoulder',
+  arm: 'arms',
+  arms: 'arms',
+  'arm & shoulder': 'arms',
+  forearm: 'arms',
+  'build muscle': 'arms',
+  build_muscle: 'arms',
+  chest: 'chest',
+  abs: 'abs',
+  core: 'abs',
+  legs: 'legs',
+  leg: 'legs',
+  'burn fat': 'hiit',
+  fat_burn: 'hiit',
+  hiit: 'hiit',
+  stretches: 'stretch',
+  stretching: 'stretch',
+  stretch: 'stretch',
+  challenge: 'challenge',
+};
+
+function normalizePlanCategory(raw) {
+  const k = String(raw || '').trim().toLowerCase();
+  return CATEGORY_ALIASES[k] || k;
+}
+
 /**
  * GET /api/plans
  * Filtered strictly by the authenticated user's payment status (is_pro) and health/AI profile.
@@ -20,21 +52,6 @@ router.get('/', optionalAuth, async (req, res, next) => {
       const uRow = await db.one('SELECT is_pro FROM users WHERE id = ?', [req.user.id]).catch(() => null);
       isPro = !!(uRow?.is_pro || req.user?.is_pro);
     }
-
-const CATEGORY_ALIASES = {
-  'full body': 'full_body',
-  fullbody: 'full_body',
-  shoulders: 'shoulder',
-  arm: 'arms',
-  leg: 'legs',
-  stretches: 'stretch',
-  stretching: 'stretch',
-};
-
-function normalizePlanCategory(raw) {
-  const k = String(raw || '').trim().toLowerCase();
-  return CATEGORY_ALIASES[k] || k;
-}
 
     const where = ["p.code NOT LIKE 'diff/%'", "p.name NOT LIKE 'Difficulty Variant%'", "p.name NOT LIKE 'd_ch_%'", "p.name NOT LIKE 'l%_d_ch_%'"];
     const params = [];
@@ -78,7 +95,7 @@ function normalizePlanCategory(raw) {
          LIMIT ? OFFSET ?`,
         [...params, limit, offset]
       ),
-      db.query(`SELECT COUNT(*) AS total FROM workout_plans ${whereSql}`, params),
+      db.query(`SELECT COUNT(*) AS total FROM workout_plans p ${whereSql}`, params),
     ]);
 
     if (req.user?.id && !isAdmin && rows.length) {

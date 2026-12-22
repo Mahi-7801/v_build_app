@@ -48,12 +48,23 @@ export function isExerciseSafeForHealth(
   nameOrDesc: string,
   concerns?: string[] | null,
   bmiCategory?: BmiProfile['category'],
+  healthConditions?: string[] | null,
 ): boolean {
   const pains = normalizePainList(concerns);
-  const text = String(nameOrDesc || '').replace(/\bno[\s-]+(?:jumping|jump|push[- ]?ups?|crunch(?:es)?)\b/gi, ' ').trim();
+  const conds = (healthConditions || []).filter((c) => !!c && !/^(healthy|none)/i.test(c.trim()));
+  const raw = String(nameOrDesc || '');
+  const explicitlyLowImpact = /\bno[\s-]+(?:jumping|jump)\b|\blow[\s-]+impact\b/i.test(raw);
+  const text = raw
+    .replace(/\bno[\s-]+(?:jumping|jump|push[- ]?ups?|crunch(?:es)?|equipment)\b/gi, ' ')
+    .replace(/\blow[\s-]+impact\b/gi, ' ')
+    .trim();
   if (!text) return true;
-  if (bmiCategory === 'Obese' && /jump|burpee|hop|hiit|running/i.test(text)) {
+  if (bmiCategory === 'Obese' && (/jump|burpee|hop|running/i.test(text) || (!explicitlyLowImpact && /hiit|tabata/i.test(text)))) {
     return false;
+  }
+  if (conds.some((c) => /bp|heart|asthma|breath|fatigue|diabet/i.test(c))) {
+    if (/burpee|tabata|explosive|sprinting|brutal ladder|\badvanced\b/i.test(text)) return false;
+    if (!explicitlyLowImpact && /\bhiit\b|jump|hop|high knee/i.test(text)) return false;
   }
   for (const p of pains) {
     const rx = PAIN_CONFLICT_RX[p];

@@ -58,14 +58,21 @@ const PEEK_COL_W = Math.round(SCREEN_WIDTH * 0.79);
 const BODY_FOCUS_TABS = ['Full Body', 'Abs', 'Arm', 'Chest', 'Leg', 'Stretch'] as const;
 const POPULAR_GOAL_TABS = ['Burn Fat', 'Build Muscle', 'Keep Fit'] as const;
 
-const QUICK_FILTER_CHIPS: Array<{ label: string; icon: IconName; category?: string; level?: 'all' | '1' | '2' | '3'; action?: 'checkin' }> = [
-  { label: 'Intermediate', icon: 'intermediate', level: '2' },
-  { label: 'Stretch', icon: 'smile', category: 'stretch' },
-  { label: 'Keep Fit', icon: 'heartPulse', category: '' },
-  { label: 'Burn Fat', icon: 'flame', category: 'hiit' },
-  { label: '>15 mins', icon: 'clock', category: 'full_body' },
-  { label: 'Beginner', icon: 'beginner', level: '1' },
-  { label: 'With Equipment', icon: 'dumbbell', category: 'arms' },
+const QUICK_FILTER_CHIPS: Array<{
+  label: string;
+  icon: IconName;
+  category?: string;
+  level?: 'all' | '1' | '2' | '3';
+  minMinutes?: number;
+  action?: 'checkin';
+}> = [
+  { label: 'Intermediate', icon: 'intermediate', category: '', level: '2', minMinutes: 0 },
+  { label: 'Stretch', icon: 'smile', category: 'stretch', level: 'all', minMinutes: 0 },
+  { label: 'Keep Fit', icon: 'heartPulse', category: 'keep_fit', level: 'all', minMinutes: 0 },
+  { label: 'Burn Fat', icon: 'flame', category: 'fat_burn', level: 'all', minMinutes: 0 },
+  { label: '>15 mins', icon: 'clock', category: '', level: 'all', minMinutes: 15 },
+  { label: 'Beginner', icon: 'beginner', category: '', level: '1', minMinutes: 0 },
+  { label: 'With Equipment', icon: 'dumbbell', category: 'equipment', level: 'all', minMinutes: 0 },
   { label: 'Daily Check-In', icon: 'bell', action: 'checkin' },
 ];
 
@@ -494,10 +501,11 @@ export default function HomeScreen() {
     });
   };
 
-  const openDiscoverWith = (opts: { category?: string; level?: 'all' | '1' | '2' | '3' }) => {
+  const openDiscoverWith = (opts: { category?: string; level?: 'all' | '1' | '2' | '3'; minMinutes?: number }) => {
     setWorkoutFilter({
       category: normalizeCategory(opts.category || ''),
       level: opts.level || 'all',
+      minMinutes: Number(opts.minMinutes || 0),
     });
     nav.navigate('Workouts');
   };
@@ -1264,7 +1272,7 @@ export default function HomeScreen() {
                             if (!isPro) { nav.navigate('Pro'); return; }
                             setCheckinModalOpen(true);
                           } else {
-                            openDiscoverWith({ category: q.category, level: q.level });
+                            openDiscoverWith({ category: q.category, level: q.level, minMinutes: q.minMinutes });
                           }
                         }}
                       >
