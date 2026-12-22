@@ -8,6 +8,7 @@ const {
   generateDynamicIntakeQuestions,
   deriveUserFilterProfile,
   buildPersonalizedCatalog,
+  buildPreWalkPlan,
   analyzeWalkPhysiology,
 } = require('../services/aiPersonalizer');
 
@@ -1003,28 +1004,82 @@ function parseJsonSafe(raw, fallback = null) {
   try { return JSON.parse(raw); } catch { return fallback; }
 }
 
-function buildFriendlyTeluguReminder({ userName, missedSlot, pains = [], morningDone, eveningDone, dayNumber = 1 }) {
+const MORNING_QUOTES = [
+  {
+    en: 'You do not have to be extreme, just consistent. Start with 10 minutes today!',
+    te: 'రోజుకు 10 నిమిషాలైనా సరే — క్రమశిక్షణతో మొదలుపెడితే ఫలితం తప్పకుండా వస్తుంది!',
+  },
+  {
+    en: 'Discipline beats motivation when mornings feel busy. Show up for your body today!',
+    te: 'బిజీగా ఉన్నా సరే శరీరం కోసం 10 నిమిషాలు కేటాయించండి — ఆరోగ్యమే అసలైన సంపద!',
+  },
+  {
+    en: 'Small morning efforts compound into massive strength week after week.',
+    te: 'ప్రతిరోజు చేసే చిన్న ప్రయత్నమే మిమ్మల్ని బలంగా, ఆరోగ్యంగా మారుస్తుంది!',
+  },
+];
+
+const EVENING_QUOTES = [
+  {
+    en: 'One evening workout beats zero regrets tomorrow. Finish strong before rest!',
+    te: 'ఈరోజు మిస్ అవ్వకండి — నిద్రకు ముందే 10 నిమిషాలు వ్యాయామం చేసి రోజును గెలవండి!',
+  },
+  {
+    en: 'The body achieves what the mind decides. A quick recovery session keeps your streak alive!',
+    te: 'మనసు నిశ్చయించుకుంటే శరీరం సహకరిస్తుంది — ఇప్పుడే చిన్న సెషన్ పూర్తి చేయండి!',
+  },
+  {
+    en: 'Never skip twice. Even light stretching tonight keeps your metabolism and momentum flowing.',
+    te: 'వరుసగా రెండు రోజులు మిస్ అవ్వద్దు — ఈ రాత్రి తేలికపాటి స్ట్రెచింగ్ అయినా చేయండి!',
+  },
+];
+
+function buildFriendlyTeluguReminder({ userName, missedSlot, pains = [], morningDone, eveningDone, dayNumber = 1, lang = 'en' }) {
   const name = String(userName || '').trim() || 'మిత్రమా';
+  const enName = String(userName || '').trim() || 'friend';
   const painNoteTe = pains.length
     ? `మీ ${pains.map((p) => p.label).join(', ')} నొప్పికి ఇబ్బంది కలగని సులభమైన వ్యాయామాలు సిద్ధంగా ఉన్నాయి.`
     : 'మీ ఆరోగ్య పరిస్థితికి తగిన వ్యాయామాలు సిద్ధంగా ఉన్నాయి.';
+  const qIdx = Math.max(0, (Number(dayNumber || 1) + new Date().getDate()) % 3);
+  const mQuote = MORNING_QUOTES[qIdx];
+  const eQuote = EVENING_QUOTES[qIdx];
+
   if (missedSlot === 'evening') {
     const en = morningDone
-      ? `Hey ${userName || 'there'}! You rocked your morning workout, and your quick evening recovery session is waiting. ${pains.length ? `Let's ease your ${pains.map((p) => p.label).join(', ')} safely.` : 'Do a light evening stretch before rest!'}`
-      : `Hey ${userName || 'there'}! You missed today's workout window. Even a gentle 10-minute session will keep your Day ${dayNumber} streak alive!`;
+      ? `Hey ${enName}! You rocked your morning session, and your evening workout is waiting. ${pains.length ? `Let's ease your ${pains.map((p) => p.label).join(', ')} safely.` : 'Do a light evening stretch before rest!'}`
+      : `Hey ${enName}! You missed today's workout. Do not let the day end without moving—even 10 minutes keeps your Day ${dayNumber} streak alive!`;
     const te = morningDone
-      ? `హలో ${name} గారు! ఈరోజు ఉదయం మీరు వర్కౌట్ పూర్తి చేశారు, చాలా బాగుంది. కానీ సాయంత్రం వర్కౌట్ ఇంకా మిస్ అయ్యారు. ${painNoteTe} ఇప్పుడే చిన్న సెషన్ చేయండి!`
+      ? `హలో ${name} గారు! ఈరోజు ఉదయం మీరు వర్కౌట్ పూర్తి చేశారు, చాలా బాగుంది. కానీ సాయంత్రం వర్కౌట్ మిస్ అవుతున్నారు. ${painNoteTe} ఇప్పుడే చిన్న సెషన్ చేయండి!`
       : `నమస్తే ${name} గారు! ఈరోజు మీరు ఉదయం మరియు సాయంత్రం వర్కౌట్ మిస్ అయ్యారు. పర్వాలేదు! ${painNoteTe} రోజు ${dayNumber} కంటిన్యూ చేయడానికి చిన్న 10 నిమిషాల వర్కౌట్ ప్రారంభించండి.`;
-    return { en, te };
+    return {
+      en,
+      te,
+      motivationalQuoteEn: eQuote.en,
+      motivationalQuoteTe: eQuote.te,
+      motivationalQuote: lang === 'te' ? eQuote.te : eQuote.en,
+    };
   }
   if (missedSlot === 'morning') {
-    const en = `Good afternoon ${userName || 'friend'}! You missed your morning workout today — no worries, we moved your Day ${dayNumber} routine to a quick afternoon/evening session.`;
-    const te = `నమస్తే ${name} గారు! ఈరోజు ఉదయం మీరు వర్కౌట్ మిస్ అయ్యారు. పర్వాలేదు! ${painNoteTe} మీ రోజు ${dayNumber} శక్తిని కొనసాగించడానికి సాయంత్రం ప్లాన్ సిద్ధం చేశాము.`;
-    return { en, te };
+    const en = `Hey ${enName}! You missed your morning workout today — no worries, knock out a focused 10-minute session now to keep your Day ${dayNumber} streak going!`;
+    const te = `నమస్తే ${name} గారు! ఈరోజు ఉదయం మీరు వర్కౌట్ మిస్ అయ్యారు. పర్వాలేదు! ${painNoteTe} మీ రోజు ${dayNumber} లక్ష్యం కోసం ఇప్పుడే 10 నిమిషాల సెషన్ చేయండి.`;
+    return {
+      en,
+      te,
+      motivationalQuoteEn: mQuote.en,
+      motivationalQuoteTe: mQuote.te,
+      motivationalQuote: lang === 'te' ? mQuote.te : mQuote.en,
+    };
   }
-  const en = `Welcome back ${userName || 'friend'}! Your Day ${dayNumber} AI coach tailored workouts to your health profile${pains.length ? ` and ${pains[0].label} care` : ''}.`;
+  const en = `Welcome back ${enName}! Your Day ${dayNumber} AI coach tailored workouts to your health profile${pains.length ? ` and ${pains[0].label} care` : ''}.`;
   const te = `స్వాగతం ${name} గారు! మీ ఆరోగ్య స్థితికి తగ్గట్టుగా రోజు ${dayNumber} AI వర్కౌట్ సిద్ధంగా ఉంది. ${painNoteTe}`;
-  return { en, te };
+  const defaultQuote = (new Date().getHours() >= 16) ? eQuote : mQuote;
+  return {
+    en,
+    te,
+    motivationalQuoteEn: defaultQuote.en,
+    motivationalQuoteTe: defaultQuote.te,
+    motivationalQuote: lang === 'te' ? defaultQuote.te : defaultQuote.en,
+  };
 }
 
 /** Search MySQL workout_plans + workout_plan_items for a safe DB workout matching user evening availability & pains. */
@@ -1317,7 +1372,7 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
     let missedSlot = null;
     if (localHour >= eveningHour + 1 && !eveningDone) {
       missedSlot = 'evening';
-    } else if (localHour >= Math.max(11, morningHour + 3) && localHour < eveningHour && !morningDone) {
+    } else if (localHour >= Math.max(10, morningHour + 2) && localHour < eveningHour && !morningDone) {
       missedSlot = 'morning';
     }
 
@@ -1331,13 +1386,15 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
     const needsDayFeedback = !needsHealthOnboarding && (morningDone || eveningDone || snap.completedToday > 0) && !feedbackDone && (eveningDone || localHour >= 20);
     const dayNumber = Number(todayRow?.day_number || snap.performanceInput?.dayNumber || 1);
     const pains = canonicalPain(snap.concerns || []);
-    const { en, te } = buildFriendlyTeluguReminder({
+    const activeLang = snap.language === 'te' ? 'te' : (snap.language || 'en');
+    const reminderData = buildFriendlyTeluguReminder({
       userName: snap.userName || req.user.display_name,
       missedSlot,
       pains,
       morningDone,
       eveningDone,
       dayNumber,
+      lang: activeLang,
     });
 
     return res.json({
@@ -1356,9 +1413,12 @@ router.get('/coach-state', requireAuth, async (req, res, next) => {
       needsMorningCheckin,
       needsDayFeedback,
       reliefAlert,
-      friendlyMessageEn: en,
-      friendlyMessageTe: te,
-      preferredVoiceLang: snap.language === 'te' ? 'te' : (snap.language || 'en'),
+      friendlyMessageEn: reminderData.en,
+      friendlyMessageTe: reminderData.te,
+      motivationalQuote: reminderData.motivationalQuote,
+      motivationalQuoteEn: reminderData.motivationalQuoteEn,
+      motivationalQuoteTe: reminderData.motivationalQuoteTe,
+      preferredVoiceLang: activeLang,
       morningTime: snap.morningTime || '07:30',
       afternoonEnabled: !!settingsRow?.afternoon_enabled,
       afternoonTime: settingsRow?.afternoon_time || '14:00',
@@ -1900,6 +1960,18 @@ router.get('/personalized-catalog', requireAuth, async (req, res, next) => {
       intakeComplete: !!snap.intakeComplete,
       ...result,
     });
+  } catch (e) { next(e); }
+});
+
+/**
+ * POST /api/ai/walk-plan
+ * Asks AI / physiology engine before walk starts based on planned distance, mode & feeling.
+ */
+router.post('/walk-plan', requireAuth, async (req, res, next) => {
+  try {
+    const snap = await loadUserSnapshot(req, req.body || {});
+    const preWalkPlan = await buildPreWalkPlan(req.body || {}, snap);
+    res.json({ ok: true, preWalkPlan });
   } catch (e) { next(e); }
 });
 

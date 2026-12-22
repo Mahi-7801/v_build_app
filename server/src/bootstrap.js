@@ -129,11 +129,40 @@ async function ensureUserOpenEventsTable() {
   }
 }
 
+async function ensureWalkSessionsTable() {
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS walk_sessions (
+        id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        user_id                BIGINT UNSIGNED NOT NULL,
+        walk_date              DATE            NOT NULL,
+        started_at             DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        duration_sec           INT             NOT NULL DEFAULT 0,
+        distance_meters        INT             NOT NULL DEFAULT 0,
+        target_distance_meters INT             NULL,
+        steps                  INT             NOT NULL DEFAULT 0,
+        calories               INT             NOT NULL DEFAULT 0,
+        fat_grams              DECIMAL(6,2)    NOT NULL DEFAULT 0,
+        avg_speed_kmh          DECIMAL(5,2)    NOT NULL DEFAULT 0,
+        met_value              DECIMAL(4,2)    NOT NULL DEFAULT 3.50,
+        walk_mode              VARCHAR(32)     NULL,
+        analysis_json          LONGTEXT        NULL,
+        PRIMARY KEY (id),
+        KEY idx_walk_user_date (user_id, walk_date, started_at),
+        CONSTRAINT fk_walk_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+  } catch (e) {
+    console.error('[bootstrap] walk_sessions table:', e.message);
+  }
+}
+
 async function bootstrap() {
   await ensurePaymentsTable();
   await ensureFeatureSuggestionsTable();
   await ensureUserDailyAiPlansTable();
   await ensureUserOpenEventsTable();
+  await ensureWalkSessionsTable();
   await ensureColumn('exercises', 'audio_url', 'VARCHAR(512) NULL', 'lottie_path');
   for (const [col, def] of [
     ['focus_areas_json', 'TEXT NULL'],

@@ -45,7 +45,8 @@ type CoachPopup = {
   slot?: 'morning' | 'evening';
   title: string;
   bodyEn: string;
-  bodyTe: string;
+  bodyTe?: string;
+  quote?: string;
   actionPlan?: any;
   actionLabel?: string;
 };
@@ -347,46 +348,55 @@ export default function HomeScreen() {
               const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
               const isTe = activeLang === 'te';
               const alertKey = `${currentUid}-${today}-${cs.missedSlot || (cs.reliefAlert?.showAlert ? 'relief' : 'none')}`;
-              // Daily Check-In, Day Feedback & Voice Alert popups require V_BUILD_PRO
-              if (user?.is_pro) {
-                if ((cs.missedSlot || cs.reliefAlert?.showAlert) && handledSessionAlertKey !== alertKey) {
-                  handledSessionAlertKey = alertKey;
-                  const isRelief = !!cs.reliefAlert?.showAlert && !cs.missedSlot;
-                  const popupTitle = isRelief
-                    ? (cs.reliefAlert.title || 'Pain-Relief Workout Ready')
-                    : `Friendly ${cs.missedSlot === 'morning' ? 'Morning' : 'Evening'} Reminder`;
-                  const bodyEn = isRelief ? cs.reliefAlert.message : cs.friendlyMessageEn;
-                  const bodyTe = isRelief ? (cs.reliefAlert.messageTe || cs.friendlyMessageTe) : cs.friendlyMessageTe;
-                  const activeVoiceText = isTe ? (bodyTe || bodyEn) : bodyEn;
-                  const slot = cs.missedSlot === 'morning' ? 'morning' : 'evening';
 
-                  const notiKey = `@homeworkout/notified-${alertKey}`;
-                  if (!(await AsyncStorage.getItem(notiKey))) {
-                    await AsyncStorage.setItem(notiKey, '1');
-                    triggerReliefVoiceNotification({
-                      title: popupTitle,
-                      body: activeVoiceText,
-                      voiceScript: activeVoiceText,
-                      slot,
-                      lang: activeLang,
-                    }).catch(() => { });
-                  }
-                  if (settings?.voice_enabled !== false && activeVoiceText) {
-                    setSpeakingTelugu(true);
-                    speakCoachText(activeVoiceText, activeLang, settings?.voice_rate, () => setSpeakingTelugu(false));
-                  }
-                  setCoachPopup({
-                    kind: isRelief ? 'relief' : 'missed',
-                    slot,
+              // Missed Morning / Evening Alert + Motivational Quote + Relief Alert runs for EVERY user in their chosen language
+              if ((cs.missedSlot || cs.reliefAlert?.showAlert) && handledSessionAlertKey !== alertKey) {
+                handledSessionAlertKey = alertKey;
+                const isRelief = !!cs.reliefAlert?.showAlert && !cs.missedSlot;
+                const popupTitle = isRelief
+                  ? (cs.reliefAlert.title || 'Pain-Relief Workout Ready')
+                  : cs.missedSlot === 'morning'
+                    ? (isTe ? 'ఈరోజు ఉదయం వర్కౌట్ మిస్ అయ్యారు!' : "Missed Today's Morning Workout")
+                    : (isTe ? 'ఈరోజు సాయంత్రం వర్కౌట్ మిస్ అవుతున్నారు!' : "Missed Today's Evening Workout");
+                const bodyEn = isRelief ? cs.reliefAlert.message : cs.friendlyMessageEn;
+                const bodyTe = isRelief ? (cs.reliefAlert.messageTe || cs.friendlyMessageTe) : cs.friendlyMessageTe;
+                const activeQuote = isTe
+                  ? (cs.motivationalQuoteTe || cs.motivationalQuote)
+                  : (cs.motivationalQuoteEn || cs.motivationalQuote);
+                const mainBodyText = isTe ? (bodyTe || bodyEn) : bodyEn;
+                const fullScript = activeQuote ? `${mainBodyText} ${activeQuote}` : mainBodyText;
+                const slot = cs.missedSlot === 'morning' ? 'morning' : 'evening';
+
+                const notiKey = `@homeworkout/notified-${alertKey}`;
+                if (!(await AsyncStorage.getItem(notiKey))) {
+                  await AsyncStorage.setItem(notiKey, '1');
+                  triggerReliefVoiceNotification({
                     title: popupTitle,
-                    bodyEn,
-                    bodyTe: isTe ? bodyTe : undefined,
-                    actionPlan: latestHomeFeed?.eveningPlan || latestHomeFeed?.heroPlan,
-                    actionLabel: isRelief ? 'Start Relief Workout' : 'Quick Session Now',
-                  });
-                  return;
+                    body: fullScript,
+                    voiceScript: fullScript,
+                    slot,
+                    lang: activeLang,
+                  }).catch(() => { });
                 }
+                if (settings?.voice_enabled !== false && fullScript) {
+                  setSpeakingTelugu(true);
+                  speakCoachText(fullScript, activeLang, settings?.voice_rate, () => setSpeakingTelugu(false));
+                }
+                setCoachPopup({
+                  kind: isRelief ? 'relief' : 'missed',
+                  slot,
+                  title: popupTitle,
+                  bodyEn,
+                  bodyTe: isTe ? bodyTe : undefined,
+                  quote: activeQuote || undefined,
+                  actionPlan: latestHomeFeed?.eveningPlan || latestHomeFeed?.heroPlan,
+                  actionLabel: isRelief ? 'Start Relief Workout' : 'Quick Session Now',
+                });
+                return;
+              }
 
+              // Daily optional check-in & timing popups require V_BUILD_PRO
+              if (user?.is_pro) {
                 if (cs.needsMorningCheckin) {
                   const modeKey = `@homeworkout/prompted-ci-${currentUid}-${today}-${cs.checkinPromptMode || 'day'}`;
                   if (!(await AsyncStorage.getItem(modeKey))) {
@@ -666,14 +676,10 @@ export default function HomeScreen() {
   const dayNum = Number(homeFeed?.dayNumber || effectivePerf.dayNumber || 1);
   const isReliefHero = !!(homeFeed?.reliefAlert?.showAlert || coachState?.reliefAlert?.showAlert);
 
-  // Body Focus 3-row columns: selected tab first, followed by adjacent tabs so horizontal scroll feels seamless
+  // Body Focus list: strictly show workouts matching ONLY the selected focusArea tab
   const focusColumns = useMemo(() => {
     const catSections = personalizedCat?.sections;
     const catBodyMap = catSections?.bodyFocusWorkouts || {};
-    const availableTabs: string[] = Array.isArray(catSections?.bodyFocusTabs) && catSections.bodyFocusTabs.length
-      ? catSections.bodyFocusTabs
-      : [...BODY_FOCUS_TABS];
-    const ordered = [focusArea, ...availableTabs.filter((a) => a !== focusArea)].slice(0, 3);
     const goalKey = String(personalizedCat?.filterProfile?.goal || profile.goal || settings?.main_goal || 'keep_fit').toLowerCase();
     const excludeKws: string[] = Array.isArray(personalizedCat?.filterProfile?.excludeKeywords)
       ? personalizedCat.filterProfile.excludeKeywords
@@ -685,27 +691,29 @@ export default function HomeScreen() {
       if ((goalKey.includes('lose') || goalKey.includes('fat')) && /bigger arms|chest mass|bulk|mass gain/i.test(t)) return false;
       return true;
     };
-    return ordered.map((area) => {
-      const dbAreaPlans = Array.isArray(catBodyMap[area]) ? catBodyMap[area] : [];
-      if (dbAreaPlans.length) {
-        return {
-          area,
-          items: dbAreaPlans.slice(0, 3).map((p: any) => ({
-            name: p.name,
-            meta: `${p.minutes || 12} mins · ${p.totalExercises || 8} Exercises`,
-            level: Number(p.levelNum || 1),
-            planId: p.id,
-            planCode: p.code,
-          })),
-        };
-      }
-      const raw = BODY_FOCUS_WORKOUTS[area] || [];
-      const healthFiltered = raw.filter((it: any) => safeMatch(it.name || ''));
-      return {
-        area,
-        items: (healthFiltered.length ? healthFiltered : raw).slice(0, 3),
-      };
-    });
+
+    const dbAreaPlans = Array.isArray(catBodyMap[focusArea]) ? catBodyMap[focusArea] : [];
+    let selectedItems: any[] = [];
+    if (dbAreaPlans.length) {
+      selectedItems = dbAreaPlans.slice(0, 6).map((p: any) => ({
+        name: p.name,
+        meta: `${p.minutes || 12} mins · ${p.totalExercises || 8} Exercises`,
+        level: Number(p.levelNum || 1),
+        planId: p.id,
+        planCode: p.code,
+      }));
+    } else if (!personalizedCat) {
+      const raw = BODY_FOCUS_WORKOUTS[focusArea] || [];
+      selectedItems = raw.filter((it: any) => safeMatch(it.name || '')).slice(0, 6);
+    }
+    if (!selectedItems.length) {
+      return [];
+    }
+    const cols: Array<{ area: string; items: any[] }> = [];
+    for (let i = 0; i < selectedItems.length; i += 3) {
+      cols.push({ area: focusArea, items: selectedItems.slice(i, i + 3) });
+    }
+    return cols;
   }, [focusArea, personalizedCat, profile.goal, settings?.main_goal]);
 
   // Popular Goals 3-row cards ordered cleanly by active goal tab & user's AI filter profile
@@ -945,7 +953,46 @@ export default function HomeScreen() {
             })()}
           </View>
 
-          {/* 4. Challenge Section + Personalized Blue Hero Card */}
+          {/* Missed Morning / Evening Motivation Banner (Language-Aware) */}
+          {!!coachState?.missedSlot && (() => {
+            const activeLang = lang === 'te' ? 'te' : (lang || 'en');
+            const isTe = activeLang === 'te';
+            const msg = isTe ? (coachState.friendlyMessageTe || coachState.friendlyMessageEn) : coachState.friendlyMessageEn;
+            const quote = isTe ? (coachState.motivationalQuoteTe || coachState.motivationalQuote) : (coachState.motivationalQuoteEn || coachState.motivationalQuote);
+            return (
+              <View style={styles.missedBannerCard}>
+                <View style={styles.missedBannerHead}>
+                  <Icon name="bell" size={15} color="#EF4444" />
+                  <Text style={styles.missedBannerKicker}>
+                    {coachState.missedSlot === 'morning'
+                      ? (isTe ? 'ఉదయం వర్కౌట్ మిస్ అయ్యారు' : "MISSED TODAY'S MORNING WORKOUT")
+                      : (isTe ? 'సాయంత్రం వర్కౌట్ మిస్ అవుతున్నారు' : "MISSED TODAY'S EVENING WORKOUT")}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => speakCoachText(`${msg} ${quote || ''}`, activeLang, settings?.voice_rate)}
+                    style={styles.missedSpeakMini}
+                  >
+                    <Icon name="volume" size={13} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.missedBannerBody}>{msg}</Text>
+                {!!quote && (
+                  <View style={styles.missedQuoteBox}>
+                    <Text style={styles.missedQuoteText}>“{quote}”</Text>
+                  </View>
+                )}
+                <TouchableOpacity
+                  style={styles.missedStartBtn}
+                  onPress={() => heroPlan ? playWorkoutPlan(heroPlan) : openDiscoverWith({ category: '' })}
+                >
+                  <Text style={styles.missedStartBtnText}>{isTe ? 'ఇప్పుడే ప్రారంభించండి' : 'Start Quick Workout Now'}</Text>
+                  <Icon name="arrowRight" size={14} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+            );
+          })()}
+
+          {/* 4. Challenge Section + Personalized Red Hero Card */}
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionHeading}>Challenge</Text>
             <TouchableOpacity style={styles.moreLinkBtn} onPress={() => openDiscoverWith({ category: 'challenge' })}>
@@ -1107,7 +1154,7 @@ export default function HomeScreen() {
           </ScrollView>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.peekColsWrap}>
-            {focusColumns.map((col) => (
+            {focusColumns.length ? focusColumns.map((col) => (
               <View key={col.area} style={styles.peekCol}>
                 {col.items.map((item: any, idx: number) => (
                   <TouchableOpacity
@@ -1126,7 +1173,14 @@ export default function HomeScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
-            ))}
+            )) : (
+              <View style={styles.emptyFocusBox}>
+                <Text style={styles.emptyFocusTitle}>No {focusArea}-only workouts for your current health &amp; goal filter.</Text>
+                <TouchableOpacity style={styles.emptyFocusBtn} onPress={() => openDiscoverWith({ category: normalizeCategory(focusArea) })}>
+                  <Text style={styles.emptyFocusBtnText}>Browse Matched Plans</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </ScrollView>
 
           {/* 6. Two-Row Quick Filter Chips */}
@@ -1400,17 +1454,20 @@ export default function HomeScreen() {
                 <Icon name="close" size={20} color="#9CA3AF" />
               </TouchableOpacity>
             </View>
-            <Text style={styles.popupBodyEn}>{coachPopup?.bodyEn}</Text>
-            {useAppStore.getState().lang === 'te' && !!coachPopup?.bodyTe && (
+            <Text style={styles.popupBodyEn}>
+              {useAppStore.getState().lang === 'te' && coachPopup?.bodyTe ? coachPopup.bodyTe : coachPopup?.bodyEn}
+            </Text>
+            {!!coachPopup?.quote && (
               <View style={styles.popupTeBox}>
-                <Text style={styles.popupTeText}>{coachPopup.bodyTe}</Text>
+                <Text style={styles.popupTeText}>“{coachPopup.quote}”</Text>
               </View>
             )}
             <View style={styles.popupBtns}>
-              {!!(coachPopup?.bodyEn || coachPopup?.bodyTe) && (() => {
+              {!!(coachPopup?.bodyEn || coachPopup?.bodyTe || coachPopup?.quote) && (() => {
                 const activeLang = useAppStore.getState().lang === 'te' ? 'te' : (useAppStore.getState().lang || 'en');
                 const isTe = activeLang === 'te';
-                const speakText = isTe ? (coachPopup?.bodyTe || coachPopup?.bodyEn) : (coachPopup?.bodyEn || '');
+                const baseMsg = isTe ? (coachPopup?.bodyTe || coachPopup?.bodyEn) : (coachPopup?.bodyEn || '');
+                const speakText = [baseMsg, coachPopup?.quote].filter(Boolean).join('. ');
                 if (!speakText) return null;
                 return (
                   <TouchableOpacity
@@ -2044,4 +2101,44 @@ const styles = StyleSheet.create({
   },
   modalPrimaryBtn: { backgroundColor: '#E50914', borderRadius: radius.pill, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
   modalPrimaryText: { color: colors.white, fontSize: 13, fontWeight: '900' },
+  missedBannerCard: {
+    marginHorizontal: 18,
+    marginTop: 14,
+    backgroundColor: '#190A0C',
+    borderWidth: 1,
+    borderColor: '#52141A',
+    borderRadius: 18,
+    padding: 14,
+    gap: 8,
+  },
+  missedBannerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  missedBannerKicker: { flex: 1, color: '#EF4444', fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
+  missedSpeakMini: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#E50914', alignItems: 'center', justifyContent: 'center' },
+  missedBannerBody: { color: '#FFFFFF', fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  missedQuoteBox: { backgroundColor: '#110708', borderLeftWidth: 3, borderLeftColor: '#EF4444', borderRadius: 8, padding: 10 },
+  missedQuoteText: { color: '#FCA5A5', fontSize: 12, fontStyle: 'italic', lineHeight: 18, fontWeight: '700' },
+  missedStartBtn: {
+    marginTop: 2,
+    backgroundColor: '#E50914',
+    borderRadius: 999,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  missedStartBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  emptyFocusBox: {
+    width: PEEK_COL_W,
+    backgroundColor: '#121216',
+    borderWidth: 1,
+    borderColor: '#262632',
+    borderRadius: 16,
+    padding: 16,
+    gap: 10,
+  },
+  emptyFocusTitle: { color: '#D4D4D8', fontSize: 13, fontWeight: '600' },
+  emptyFocusBtn: { alignSelf: 'flex-start', backgroundColor: '#E50914', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  emptyFocusBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
 });

@@ -754,23 +754,36 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
     const match = canonicalTabs.find((t) => norm(t) === norm(fa) || norm(fa).includes(norm(t)));
     if (match && !userTabs.includes(match)) userTabs.push(match);
   }
-  const orderedTabs = [...userTabs, ...canonicalTabs.filter((t) => !userTabs.includes(t))];
+  const candidateTabs = [...userTabs, ...canonicalTabs.filter((t) => !userTabs.includes(t))];
 
-  const tabRegex = {
-    'Full Body': /full body|total|burn|cardio|challenge/i,
-    Abs: /abs|core|belly|plank|six pack/i,
-    Arm: /arm|bicep|tricep|shoulder|upper|push/i,
-    Chest: /chest|pec|upper|push/i,
-    Leg: /leg|lower|thigh|glute|calf|squat/i,
-    Stretch: /stretch|mobility|relief|posture|cool/i,
+  const matchTabPlan = (c, tab) => {
+    const cat = norm(c.category || '');
+    const text = norm(`${c.name || ''} ${c.code || ''} ${c.description || ''}`);
+    if (tab === 'Full Body') {
+      if (cat === 'full_body' || cat === 'full body' || /full[\s_-]?body|total[\s_-]?body|7[\s_-]?min|classic workout|all body/.test(text)) {
+        return true;
+      }
+      // Do not mix single-muscle Chest/Arm/Abs/Leg/Stretch plans into Full Body
+      if (/chest|man boobs|\barm\b|arms|bicep|tricep|\babs\b|six pack|\bleg\b|legs|thigh|glute|stretch|mobility/.test(text)) {
+        return false;
+      }
+      return /burn|fat|cardio|hiit|keep fit|morning/.test(text);
+    }
+    if (tab === 'Abs') return cat === 'abs' || /abs|core|belly|plank|six pack|abdominal|crunch/.test(text);
+    if (tab === 'Arm') return cat === 'arms' || cat === 'arm' || /\barm\b|arms|bicep|tricep|forearm|dip/.test(text);
+    if (tab === 'Chest') return cat === 'chest' || /chest|pec|man boobs|push[- ]?up/.test(text);
+    if (tab === 'Leg') return cat === 'legs' || cat === 'leg' || cat === 'lower' || /\bleg\b|legs|lower body|thigh|glute|calf|squat|butt/.test(text);
+    if (tab === 'Stretch') return cat === 'stretch' || /stretch|mobility|relief|posture|cool down|flexibility/.test(text);
+    return text.includes(norm(tab));
   };
 
   const bodyFocusWorkouts = {};
-  for (const tab of orderedTabs) {
-    const rx = tabRegex[tab] || new RegExp(tab, 'i');
-    const hit = cards.filter((c) => rx.test(`${c.name} ${c.category}`));
-    bodyFocusWorkouts[tab] = (hit.length ? hit : cards).slice(0, 4);
+  for (const tab of candidateTabs) {
+    const hit = cards.filter((c) => matchTabPlan(c, tab));
+    bodyFocusWorkouts[tab] = hit.slice(0, 6);
   }
+  const orderedTabs = candidateTabs.filter((t) => (bodyFocusWorkouts[t] || []).length > 0);
+  const safeTabs = orderedTabs.length ? orderedTabs : candidateTabs;
 
   const popularGoals = cards
     .filter((c) => /fat|muscle|abs|arm|chest|leg|fit|hiit|posture|stretch/i.test(c.name))
@@ -812,7 +825,7 @@ function buildPersonalizedCatalog(snap, plans = [], itemsByPlan = new Map(), exR
       fastWorkouts: fastWorkouts.length ? fastWorkouts : cards.slice(0, 4),
       stretchPlans: stretchPlans.length ? stretchPlans : cards.slice(-3),
       popularGoals: popularGoals.length ? popularGoals : cards.slice(0, 4),
-      bodyFocusTabs: orderedTabs,
+      bodyFocusTabs: safeTabs,
       bodyFocusWorkouts,
       justForYouExercises: safeExercises.slice(0, 12),
     },
@@ -916,6 +929,72 @@ Lifestyle: Breakfast=${breakfast}, Bedtime=${bedtime}, Health/Pains=${(snap.conc
   return fallbackResult;
 }
 
+/**
+ * Pre-Walk AI & Compendium MET Planning before GPS tracking starts.
+ */
+async function buildPreWalkPlan(input = {}, snap = {}) {
+  const targetDistanceMeters = Math.max(200, Math.round(Number(input.targetDistanceMeters || 2000)));
+  const km = targetDistanceMeters / 1000;
+  const walkMode = String(input.walkMode || 'brisk_liss');
+  const feeling = String(input.feeling || 'fresh');
+  const pains = Array.isArray(input.pains) ? input.pains : [];
+  const weightKg = Math.max(35, Number(input.weightKg || snap.weightKg || 68));
+  const goal = normalizeGoal(snap.goal);
+  const userName = snap.userName || 'Athlete';
+  const lang = input.lang === 'te' || snap.language === 'te' ? 'te' : 'en';
+
+  const targetSpeedKmh = walkMode === 'light_stroll' || pains.length > 0 || feeling === 'sore'
+    ? 3.8
+    : walkMode === 'gym_recovery'
+      ? 4.6
+      : 5.2;
+  const met = targetSpeedKmh >= 4.8 ? 4.3 : targetSpeedKmh >= 3.8 ? 3.5 : 2.8;
+  const estHours = km / targetSpeedKmh;
+  const estMinutes = Math.max(3, Math.round(estHours * 60));
+  const expectedCalories = Math.max(8, Math.round(met * weightKg * estHours));
+  const fatPct = targetSpeedKmh >= 5.5 ? 55 : 64;
+  const expectedFatGrams = Math.round(((expectedCalories * (fatPct / 100)) / 9) * 10) / 10;
+
+  const fallback = {
+    source: 'physiology_engine',
+    targetDistanceMeters,
+    targetDistanceKm: Math.round(km * 100) / 100,
+    estMinutes,
+    targetSpeedKmh,
+    met,
+    expectedCalories,
+    expectedFatGrams,
+    headline: lang === 'te'
+      ? `${km.toFixed(1)} కి.మీ లక్ష్యం · సుమారు ${expectedCalories} kcal బర్న్`
+      : `${km.toFixed(1)} km Plan · ~${expectedCalories} kcal & ${expectedFatGrams}g Fat Target`,
+    coachTip: lang === 'te'
+      ? `${userName}, ${targetSpeedKmh} km/h వేగంతో ${estMinutes} నిమిషాలు నడిస్తే మీ కండరాలకు ఇబ్బంది లేకుండా కొవ్వు తగ్గుతుంది.`
+      : `Walk steady at ${targetSpeedKmh} km/h (~${estMinutes} mins) to oxidize ~${expectedFatGrams}g fat with ${goal === 'build_muscle' ? 'zero muscle loss interference' : 'steady heart rate fat burn'}.`,
+    postureNote: pains.length
+      ? `Protect ${pains.join(', ')}: use shorter strides & cushioned shoes.`
+      : 'Keep chest tall, relax shoulders, and land lightly mid-foot.',
+  };
+
+  const sysPrompt = `You are a fitness walking coach giving a concise 2-field pre-walk briefing BEFORE GPS tracking begins.
+Return ONLY valid JSON:
+{
+  "headline": "Short 5-8 word goal headline",
+  "coachTip": "1 concise encouraging sentence explaining how this ${km.toFixed(1)} km walk benefits their ${goal} goal"
+}`;
+  const usrPrompt = `User: ${userName}, Weight: ${weightKg}kg, Goal: ${goal}, Planned Distance: ${km.toFixed(1)} km, Walk Mode: ${walkMode}, Feeling: ${feeling}, Pains: ${pains.join(', ') || 'None'}, Language: ${lang === 'te' ? 'Natural Telugu script' : 'English'}`;
+
+  const ai = await groqJsonRequest(sysPrompt, usrPrompt, { temperature: 0.4, maxTokens: 250 });
+  if (ai.ok && ai.data) {
+    return {
+      ...fallback,
+      source: 'groq',
+      headline: String(ai.data.headline || fallback.headline).trim(),
+      coachTip: String(ai.data.coachTip || fallback.coachTip).trim(),
+    };
+  }
+  return fallback;
+}
+
 module.exports = {
   normalizeGoal,
   canonicalPainList,
@@ -925,5 +1004,6 @@ module.exports = {
   loadUserFilterSpecForUserId,
   buildPersonalizedCatalog,
   scorePlanForUser,
+  buildPreWalkPlan,
   analyzeWalkPhysiology,
 };

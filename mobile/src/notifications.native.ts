@@ -496,15 +496,15 @@ export async function syncAiRoutineReminders(opts: {
         ? (slot === 'morning' ? 'telugu_missed_morning.mp3' : 'telugu_missed_evening.mp3')
         : 'default';
       const missTitle = isTe
-        ? (slot === 'morning' ? `హలో ${friendName}! ఉదయం వర్కౌట్ మిస్ అయ్యారు` : `నమస్తే ${friendName}! సాయంత్రం వర్కౌట్ మిస్ అయ్యారు`)
-        : (slot === 'morning' ? `Hi ${friendName}! Morning workout waiting` : `Hey ${friendName}! Evening session waiting`);
+        ? (slot === 'morning' ? `హలో ${friendName}! ఈరోజు ఉదయం వర్కౌట్ మిస్ అయ్యారు` : `నమస్తే ${friendName}! సాయంత్రం వర్కౌట్ మిస్ అవుతున్నారు`)
+        : (slot === 'morning' ? `Hey ${friendName}! You missed today's morning workout` : `Hey ${friendName}! You missed today's evening workout`);
       const missBody = isTe
         ? (slot === 'morning'
-          ? 'పర్వాలేదు — మీ ఆరోగ్యానికి తగిన సులభమైన సెషన్ ఇప్పుడే ప్రారంభించండి.'
-          : 'మీ శరీర నొప్పులు తగ్గడానికి 10 నిమిషాల సేఫ్ రిలీఫ్ వర్కౌట్ చేయండి.')
+          ? 'రోజుకు 10 నిమిషాలైనా సరే — క్రమశిక్షణతో మొదలుపెడితే ఫలితం తప్పకుండా వస్తుంది! ఇప్పుడే ప్రారంభించండి.'
+          : 'ఈరోజు మిస్ అవ్వకండి — నిద్రకు ముందే 10 నిమిషాలు వర్కౌట్ చేసి రోజును గెలవండి!')
         : (slot === 'morning'
-          ? 'No worries — start a quick safe workout matched to your profile now.'
-          : 'Take 10 minutes for a gentle evening recovery session matched to your body.');
+          ? 'You do not have to be extreme, just consistent. Start a quick 10-minute session now!'
+          : 'One evening workout beats zero regrets tomorrow. Finish strong before rest!');
 
       await scheduleWithDelivery({
         identifier: `ai-missed-${slot}`,
